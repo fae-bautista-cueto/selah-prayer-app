@@ -1,0 +1,58 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { z } from "zod";
+
+export const listPrayerRequests = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase
+      .from("prayer_requests")
+      .select("id, message, category, anonymous, created_at, user_id, circle_id")
+      .is("circle_id", null)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) throw new Error("Couldn't load prayer requests.");
+    return data ?? [];
+  });
+
+export const createPrayerRequest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { message: string; anonymous?: boolean; category?: string; circleId?: string }) =>
+    z.object({
+      message: z.string().trim().min(1).max(1000),
+      anonymous: z.boolean().optional(),
+      category: z.string().max(64).optional(),
+      circleId: z.string().uuid().optional(),
+    }).parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const { error, data: row } = await context.supabase
+      .from("prayer_requests")
+      .insert({
+        user_id: context.userId,
+        message: data.message,
+        anonymous: data.anonymous ?? false,
+        category: data.category ?? null,
+        circle_id: data.circleId ?? null,
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error("Couldn't share your request. Please try again.");
+    return { id: row.id };
+  });
+
+export const offerPrayer = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { requestId: string }) =>
+    z.object({ requestId: z.string().uuid() }).parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("prayers_offered")
+      .insert({ request_id: data.requestId, user_id: context.userId });
+    // Ignore unique-violation (already prayed)
+    if (error && !error.message.includes("duplicate")) {
+      throw new Error("Couldn't record your prayer.");
+    }
+    return { ok: true };
+  });
