@@ -106,6 +106,8 @@ export type Database = {
           circle_id: string | null
           created_at: string
           id: string
+          lat: number | null
+          lng: number | null
           message: string
           user_id: string
         }
@@ -115,6 +117,8 @@ export type Database = {
           circle_id?: string | null
           created_at?: string
           id?: string
+          lat?: number | null
+          lng?: number | null
           message: string
           user_id: string
         }
@@ -124,6 +128,8 @@ export type Database = {
           circle_id?: string | null
           created_at?: string
           id?: string
+          lat?: number | null
+          lng?: number | null
           message?: string
           user_id?: string
         }
@@ -192,6 +198,7 @@ export type Database = {
           created_at: string
           id: string
           input_text: string
+          prayer: string
           scripture_ref: string
           scripture_text: string
           understanding: string
@@ -204,6 +211,7 @@ export type Database = {
           created_at?: string
           id?: string
           input_text: string
+          prayer?: string
           scripture_ref: string
           scripture_text: string
           understanding: string
@@ -216,6 +224,7 @@ export type Database = {
           created_at?: string
           id?: string
           input_text?: string
+          prayer?: string
           scripture_ref?: string
           scripture_text?: string
           understanding?: string
