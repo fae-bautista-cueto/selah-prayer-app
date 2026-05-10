@@ -47,17 +47,18 @@ function AuthPage() {
   async function handlePassword(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    let res = await supabase.auth.signInWithPassword({ email, password });
-    if (res.error && res.error.message.toLowerCase().includes("invalid")) {
-      // try sign up
-      res = await supabase.auth.signUp({
+    const signIn = await supabase.auth.signInWithPassword({ email, password });
+    let err = signIn.error;
+    if (err && err.message.toLowerCase().includes("invalid")) {
+      const up = await supabase.auth.signUp({
         email,
         password,
         options: { emailRedirectTo: window.location.origin },
       });
+      err = up.error;
     }
     setBusy(false);
-    if (res.error) toast.error(res.error.message);
+    if (err) toast.error(err.message);
   }
 
   async function handleGoogle() {
