@@ -9,38 +9,175 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthenticatedSearchRouteImport } from './routes/_authenticated/search'
+import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
+import { Route as AuthenticatedPrayerRouteImport } from './routes/_authenticated/prayer'
+import { Route as AuthenticatedJournalRouteImport } from './routes/_authenticated/journal'
+import { Route as AuthenticatedCirclesRouteImport } from './routes/_authenticated/circles'
+import { Route as AuthenticatedPrayerNewRouteImport } from './routes/_authenticated/prayer.new'
+import { Route as AuthenticatedFlowSessionIdRouteImport } from './routes/_authenticated/flow.$sessionId'
+import { Route as AuthenticatedCirclesCircleIdRouteImport } from './routes/_authenticated/circles.$circleId'
 
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedRoute = AuthenticatedRouteImport.update({
+  id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedSearchRoute = AuthenticatedSearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedPrayerRoute = AuthenticatedPrayerRouteImport.update({
+  id: '/prayer',
+  path: '/prayer',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedJournalRoute = AuthenticatedJournalRouteImport.update({
+  id: '/journal',
+  path: '/journal',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedCirclesRoute = AuthenticatedCirclesRouteImport.update({
+  id: '/circles',
+  path: '/circles',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedPrayerNewRoute = AuthenticatedPrayerNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => AuthenticatedPrayerRoute,
+} as any)
+const AuthenticatedFlowSessionIdRoute =
+  AuthenticatedFlowSessionIdRouteImport.update({
+    id: '/flow/$sessionId',
+    path: '/flow/$sessionId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedCirclesCircleIdRoute =
+  AuthenticatedCirclesCircleIdRouteImport.update({
+    id: '/$circleId',
+    path: '/$circleId',
+    getParentRoute: () => AuthenticatedCirclesRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
+  '/circles': typeof AuthenticatedCirclesRouteWithChildren
+  '/journal': typeof AuthenticatedJournalRoute
+  '/prayer': typeof AuthenticatedPrayerRouteWithChildren
+  '/profile': typeof AuthenticatedProfileRoute
+  '/search': typeof AuthenticatedSearchRoute
+  '/circles/$circleId': typeof AuthenticatedCirclesCircleIdRoute
+  '/flow/$sessionId': typeof AuthenticatedFlowSessionIdRoute
+  '/prayer/new': typeof AuthenticatedPrayerNewRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
+  '/circles': typeof AuthenticatedCirclesRouteWithChildren
+  '/journal': typeof AuthenticatedJournalRoute
+  '/prayer': typeof AuthenticatedPrayerRouteWithChildren
+  '/profile': typeof AuthenticatedProfileRoute
+  '/search': typeof AuthenticatedSearchRoute
+  '/circles/$circleId': typeof AuthenticatedCirclesCircleIdRoute
+  '/flow/$sessionId': typeof AuthenticatedFlowSessionIdRoute
+  '/prayer/new': typeof AuthenticatedPrayerNewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_authenticated': typeof AuthenticatedRouteWithChildren
+  '/auth': typeof AuthRoute
+  '/_authenticated/circles': typeof AuthenticatedCirclesRouteWithChildren
+  '/_authenticated/journal': typeof AuthenticatedJournalRoute
+  '/_authenticated/prayer': typeof AuthenticatedPrayerRouteWithChildren
+  '/_authenticated/profile': typeof AuthenticatedProfileRoute
+  '/_authenticated/search': typeof AuthenticatedSearchRoute
+  '/_authenticated/circles/$circleId': typeof AuthenticatedCirclesCircleIdRoute
+  '/_authenticated/flow/$sessionId': typeof AuthenticatedFlowSessionIdRoute
+  '/_authenticated/prayer/new': typeof AuthenticatedPrayerNewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/auth'
+    | '/circles'
+    | '/journal'
+    | '/prayer'
+    | '/profile'
+    | '/search'
+    | '/circles/$circleId'
+    | '/flow/$sessionId'
+    | '/prayer/new'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/auth'
+    | '/circles'
+    | '/journal'
+    | '/prayer'
+    | '/profile'
+    | '/search'
+    | '/circles/$circleId'
+    | '/flow/$sessionId'
+    | '/prayer/new'
+  id:
+    | '__root__'
+    | '/'
+    | '/_authenticated'
+    | '/auth'
+    | '/_authenticated/circles'
+    | '/_authenticated/journal'
+    | '/_authenticated/prayer'
+    | '/_authenticated/profile'
+    | '/_authenticated/search'
+    | '/_authenticated/circles/$circleId'
+    | '/_authenticated/flow/$sessionId'
+    | '/_authenticated/prayer/new'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
+  AuthRoute: typeof AuthRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated': {
+      id: '/_authenticated'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -48,11 +185,113 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/search': {
+      id: '/_authenticated/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof AuthenticatedSearchRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/profile': {
+      id: '/_authenticated/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof AuthenticatedProfileRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/prayer': {
+      id: '/_authenticated/prayer'
+      path: '/prayer'
+      fullPath: '/prayer'
+      preLoaderRoute: typeof AuthenticatedPrayerRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/journal': {
+      id: '/_authenticated/journal'
+      path: '/journal'
+      fullPath: '/journal'
+      preLoaderRoute: typeof AuthenticatedJournalRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/circles': {
+      id: '/_authenticated/circles'
+      path: '/circles'
+      fullPath: '/circles'
+      preLoaderRoute: typeof AuthenticatedCirclesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/prayer/new': {
+      id: '/_authenticated/prayer/new'
+      path: '/new'
+      fullPath: '/prayer/new'
+      preLoaderRoute: typeof AuthenticatedPrayerNewRouteImport
+      parentRoute: typeof AuthenticatedPrayerRoute
+    }
+    '/_authenticated/flow/$sessionId': {
+      id: '/_authenticated/flow/$sessionId'
+      path: '/flow/$sessionId'
+      fullPath: '/flow/$sessionId'
+      preLoaderRoute: typeof AuthenticatedFlowSessionIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/circles/$circleId': {
+      id: '/_authenticated/circles/$circleId'
+      path: '/$circleId'
+      fullPath: '/circles/$circleId'
+      preLoaderRoute: typeof AuthenticatedCirclesCircleIdRouteImport
+      parentRoute: typeof AuthenticatedCirclesRoute
+    }
   }
 }
 
+interface AuthenticatedCirclesRouteChildren {
+  AuthenticatedCirclesCircleIdRoute: typeof AuthenticatedCirclesCircleIdRoute
+}
+
+const AuthenticatedCirclesRouteChildren: AuthenticatedCirclesRouteChildren = {
+  AuthenticatedCirclesCircleIdRoute: AuthenticatedCirclesCircleIdRoute,
+}
+
+const AuthenticatedCirclesRouteWithChildren =
+  AuthenticatedCirclesRoute._addFileChildren(AuthenticatedCirclesRouteChildren)
+
+interface AuthenticatedPrayerRouteChildren {
+  AuthenticatedPrayerNewRoute: typeof AuthenticatedPrayerNewRoute
+}
+
+const AuthenticatedPrayerRouteChildren: AuthenticatedPrayerRouteChildren = {
+  AuthenticatedPrayerNewRoute: AuthenticatedPrayerNewRoute,
+}
+
+const AuthenticatedPrayerRouteWithChildren =
+  AuthenticatedPrayerRoute._addFileChildren(AuthenticatedPrayerRouteChildren)
+
+interface AuthenticatedRouteChildren {
+  AuthenticatedCirclesRoute: typeof AuthenticatedCirclesRouteWithChildren
+  AuthenticatedJournalRoute: typeof AuthenticatedJournalRoute
+  AuthenticatedPrayerRoute: typeof AuthenticatedPrayerRouteWithChildren
+  AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
+  AuthenticatedSearchRoute: typeof AuthenticatedSearchRoute
+  AuthenticatedFlowSessionIdRoute: typeof AuthenticatedFlowSessionIdRoute
+}
+
+const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
+  AuthenticatedCirclesRoute: AuthenticatedCirclesRouteWithChildren,
+  AuthenticatedJournalRoute: AuthenticatedJournalRoute,
+  AuthenticatedPrayerRoute: AuthenticatedPrayerRouteWithChildren,
+  AuthenticatedProfileRoute: AuthenticatedProfileRoute,
+  AuthenticatedSearchRoute: AuthenticatedSearchRoute,
+  AuthenticatedFlowSessionIdRoute: AuthenticatedFlowSessionIdRoute,
+}
+
+const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
+  AuthenticatedRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuthenticatedRoute: AuthenticatedRouteWithChildren,
+  AuthRoute: AuthRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
