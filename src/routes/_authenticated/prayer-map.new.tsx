@@ -1,9 +1,10 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { createPrayerRequest } from "@/lib/prayer.functions";
 import { toast } from "sonner";
-import { MapPin } from "lucide-react";
+import { MapPin, ArrowLeft, X } from "lucide-react";
+import { WorldMap } from "@/components/prayer-map/WorldMap";
 
 export const Route = createFileRoute("/_authenticated/prayer-map/new")({
   component: NewPrayerPage,
@@ -22,16 +23,19 @@ function NewPrayerPage() {
   const [locating, setLocating] = useState(false);
 
   function useMyLocation() {
-    if (!navigator.geolocation) return;
+    if (!navigator.geolocation) {
+      toast.error("Geolocation isn't available.");
+      return;
+    }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (p) => {
-        // Round to ~1 decimal (~11km) for privacy
         setCoords({
           lat: Math.round(p.coords.latitude * 10) / 10,
           lng: Math.round(p.coords.longitude * 10) / 10,
         });
         setLocating(false);
+        toast.success("Location added.");
       },
       () => {
         toast.error("Couldn't get location.");
@@ -64,13 +68,23 @@ function NewPrayerPage() {
   }
 
   return (
-    <div className="max-w-xl mx-auto px-5 md:px-8 py-10 space-y-6 animate-fade-in pb-32">
-      <h1 className="text-xl font-light">Request prayer</h1>
+    <div className="max-w-2xl mx-auto px-5 md:px-8 py-8 md:py-12 space-y-6 animate-fade-in pb-32">
+      <header className="flex items-center justify-between">
+        <Link
+          to="/prayer-map"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" /> Map
+        </Link>
+        <h1 className="text-lg font-light">Request prayer</h1>
+        <span className="w-12" />
+      </header>
+
       <form onSubmit={submit} className="space-y-5">
-        <div className="selah-card p-2">
+        <div className="selah-card p-2 animate-fade-up">
           <textarea
             autoFocus
-            rows={6}
+            rows={5}
             maxLength={1000}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
@@ -79,44 +93,69 @@ function NewPrayerPage() {
           />
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {CATEGORIES.map((c) => (
-            <button
-              type="button"
-              key={c}
-              onClick={() => setCategory(category === c ? null : c)}
-              className={
-                "px-3.5 py-1.5 rounded-full text-sm transition-colors " +
-                (category === c
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-card text-muted-foreground hover:text-foreground")
-              }
-            >
-              {c}
-            </button>
-          ))}
-        </div>
-
-        <div className="selah-card p-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm">
-            <MapPin className="h-4 w-4 text-primary" />
-            <span className="text-muted-foreground">
-              {coords
-                ? `Approx. ${coords.lat.toFixed(1)}, ${coords.lng.toFixed(1)}`
-                : "Add to the map (optional)"}
-            </span>
+        <div className="space-y-2 animate-fade-up">
+          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Category</p>
+          <div className="flex flex-wrap gap-2">
+            {CATEGORIES.map((c) => (
+              <button
+                type="button"
+                key={c}
+                onClick={() => setCategory(category === c ? null : c)}
+                className={
+                  "px-3.5 py-1.5 rounded-full text-sm transition-colors " +
+                  (category === c
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-card text-muted-foreground hover:text-foreground")
+                }
+              >
+                {c}
+              </button>
+            ))}
           </div>
-          <button
-            type="button"
-            onClick={useMyLocation}
-            disabled={locating}
-            className="text-sm text-primary hover:opacity-80 disabled:opacity-50"
-          >
-            {coords ? "Update" : locating ? "…" : "Use my location"}
-          </button>
         </div>
 
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+        <div className="space-y-3 animate-fade-up">
+          <div className="flex items-center justify-between">
+            <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+              Place on the map (optional)
+            </p>
+            <div className="flex items-center gap-3 text-xs">
+              <button
+                type="button"
+                onClick={useMyLocation}
+                disabled={locating}
+                className="text-primary hover:opacity-80 disabled:opacity-50"
+              >
+                {locating ? "…" : "Use my location"}
+              </button>
+              {coords && (
+                <button
+                  type="button"
+                  onClick={() => setCoords(null)}
+                  className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-3 w-3" /> Clear
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="selah-card p-3">
+            <WorldMap
+              points={[]}
+              pin={coords}
+              onPlace={(lat, lng) => setCoords({ lat, lng })}
+            />
+            <p className="text-[11px] text-center text-muted-foreground pt-2 flex items-center justify-center gap-1.5">
+              <MapPin className="h-3 w-3 text-primary" />
+              {coords
+                ? `Pinned approx. ${coords.lat.toFixed(1)}, ${coords.lng.toFixed(1)}`
+                : "Tap anywhere on the map to place a pin"}
+            </p>
+          </div>
+        </div>
+
+        <label className="flex items-center gap-2 text-sm text-muted-foreground animate-fade-up">
           <input
             type="checkbox"
             checked={anonymous}
@@ -127,7 +166,7 @@ function NewPrayerPage() {
 
         <button
           disabled={!message.trim() || busy}
-          className="w-full px-5 py-2.5 rounded-full bg-primary text-primary-foreground text-sm disabled:opacity-40 shadow-soft"
+          className="w-full px-5 py-3 rounded-full bg-primary text-primary-foreground text-sm disabled:opacity-40 shadow-soft animate-fade-up"
         >
           {busy ? "…" : "Share request"}
         </button>
