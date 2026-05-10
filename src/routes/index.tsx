@@ -17,7 +17,7 @@ export const Route = createFileRoute("/")({
   component: HomePage,
 });
 
-const CHIPS = ["Anxiety", "Fear", "Lust", "Grief", "Anger", "Confusion"];
+const CHIPS = ["Lust", "Fear", "Anxiety", "Grief", "Anger", "Confusion"];
 const PENDING_KEY = "selah:pending-input";
 
 function HomePage() {
@@ -42,7 +42,7 @@ function HomePage() {
     setSubmitting(true);
     try {
       const { sessionId } = await generate({ data: { input, category: category ?? undefined } });
-      navigate({ to: "/flow/$sessionId", params: { sessionId } });
+      navigate({ to: "/truth/$sessionId", params: { sessionId } });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Something didn't work. Try again.");
       setSubmitting(false);
