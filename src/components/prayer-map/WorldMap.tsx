@@ -1,10 +1,14 @@
-import { useId } from "react";
+import { useId, useRef } from "react";
 
 type Point = { id: string; lat: number; lng: number };
 
 type Props = {
   points: Point[];
-  onSelect: (id: string) => void;
+  onSelect?: (id: string) => void;
+  /** When provided, clicking the map calls this with lat/lng. */
+  onPlace?: (lat: number, lng: number) => void;
+  /** Optional pin to render (e.g. the user's chosen location). */
+  pin?: { lat: number; lng: number } | null;
 };
 
 const W = 800;
@@ -16,34 +20,48 @@ function project(lat: number, lng: number) {
   return { x, y };
 }
 
-// Simplified continent silhouettes (equirectangular). Decorative — not geographically precise.
+function unproject(x: number, y: number) {
+  const lng = (x / W) * 360 - 180;
+  const lat = 90 - (y / H) * 180;
+  return { lat, lng };
+}
+
 const CONTINENT_PATHS = [
-  // North America
   "M120 95 Q100 70 140 60 Q200 50 230 80 Q255 110 240 145 Q210 175 175 170 Q140 155 130 130 Z",
-  // Central America
   "M205 175 Q220 195 235 215 Q225 225 215 215 Q200 200 200 185 Z",
-  // South America
   "M255 215 Q280 200 295 230 Q305 280 285 320 Q260 345 245 320 Q235 275 250 235 Z",
-  // Europe
   "M395 90 Q420 75 450 85 Q470 100 460 120 Q435 130 410 120 Q395 110 395 95 Z",
-  // Africa
   "M410 145 Q450 135 480 160 Q495 215 470 270 Q445 295 425 275 Q405 230 405 175 Z",
-  // Asia
   "M475 75 Q540 60 620 80 Q670 105 660 145 Q615 175 555 165 Q500 150 480 120 Z",
-  // Southeast Asia / India
   "M555 165 Q580 175 600 205 Q585 225 565 215 Q550 195 555 170 Z",
-  // Australia
   "M620 270 Q660 260 695 275 Q700 300 670 310 Q635 305 620 290 Z",
 ];
 
-export function WorldMap({ points, onSelect }: Props) {
+export function WorldMap({ points, onSelect, onPlace, pin }: Props) {
   const gradId = useId();
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  function handleClick(e: React.MouseEvent<SVGSVGElement>) {
+    if (!onPlace || !svgRef.current) return;
+    const rect = svgRef.current.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * W;
+    const y = ((e.clientY - rect.top) / rect.height) * H;
+    const { lat, lng } = unproject(x, y);
+    onPlace(
+      Math.round(lat * 10) / 10,
+      Math.round(lng * 10) / 10,
+    );
+  }
+
+  const pinPos = pin ? project(pin.lat, pin.lng) : null;
 
   return (
     <div className="w-full">
       <svg
+        ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full h-auto"
+        onClick={handleClick}
+        className={"w-full h-auto " + (onPlace ? "cursor-crosshair" : "")}
         role="img"
         aria-label="World prayer map"
       >
@@ -56,7 +74,6 @@ export function WorldMap({ points, onSelect }: Props) {
 
         <rect width={W} height={H} fill="transparent" />
 
-        {/* Soft graticule */}
         <g stroke="currentColor" strokeOpacity="0.05" strokeWidth="0.5">
           {[100, 200, 300].map((y) => (
             <line key={`h${y}`} x1="0" y1={y} x2={W} y2={y} />
@@ -66,28 +83,37 @@ export function WorldMap({ points, onSelect }: Props) {
           ))}
         </g>
 
-        {/* Continents */}
         <g fill="currentColor" fillOpacity="0.07">
           {CONTINENT_PATHS.map((d, i) => (
             <path key={i} d={d} />
           ))}
         </g>
 
-        {/* Prayer points */}
         <g>
           {points.map((p) => {
             const { x, y } = project(p.lat, p.lng);
             return (
               <g
                 key={p.id}
-                onClick={() => onSelect(p.id)}
-                style={{ cursor: "pointer" }}
+                onClick={(e) => {
+                  if (!onSelect) return;
+                  e.stopPropagation();
+                  onSelect(p.id);
+                }}
+                style={{ cursor: onSelect ? "pointer" : "default" }}
               >
                 <circle cx={x} cy={y} r={14} fill={`url(#${gradId})`} className="animate-pulse-soft" />
                 <circle cx={x} cy={y} r={3.5} fill="var(--primary)" />
               </g>
             );
           })}
+
+          {pinPos && (
+            <g style={{ pointerEvents: "none" }}>
+              <circle cx={pinPos.x} cy={pinPos.y} r={18} fill={`url(#${gradId})`} />
+              <circle cx={pinPos.x} cy={pinPos.y} r={6} fill="var(--primary)" stroke="var(--background)" strokeWidth={2} />
+            </g>
+          )}
         </g>
       </svg>
     </div>
