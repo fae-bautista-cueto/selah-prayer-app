@@ -12,13 +12,12 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AuthenticatedSearchRouteImport } from './routes/_authenticated/search'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
-import { Route as AuthenticatedPrayerRouteImport } from './routes/_authenticated/prayer'
+import { Route as AuthenticatedPrayerMapRouteImport } from './routes/_authenticated/prayer-map'
 import { Route as AuthenticatedJournalRouteImport } from './routes/_authenticated/journal'
 import { Route as AuthenticatedCirclesRouteImport } from './routes/_authenticated/circles'
-import { Route as AuthenticatedPrayerNewRouteImport } from './routes/_authenticated/prayer.new'
-import { Route as AuthenticatedFlowSessionIdRouteImport } from './routes/_authenticated/flow.$sessionId'
+import { Route as AuthenticatedTruthSessionIdRouteImport } from './routes/_authenticated/truth.$sessionId'
+import { Route as AuthenticatedPrayerMapNewRouteImport } from './routes/_authenticated/prayer-map.new'
 import { Route as AuthenticatedCirclesCircleIdRouteImport } from './routes/_authenticated/circles.$circleId'
 
 const AuthRoute = AuthRouteImport.update({
@@ -35,19 +34,14 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedSearchRoute = AuthenticatedSearchRouteImport.update({
-  id: '/search',
-  path: '/search',
-  getParentRoute: () => AuthenticatedRoute,
-} as any)
 const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
-const AuthenticatedPrayerRoute = AuthenticatedPrayerRouteImport.update({
-  id: '/prayer',
-  path: '/prayer',
+const AuthenticatedPrayerMapRoute = AuthenticatedPrayerMapRouteImport.update({
+  id: '/prayer-map',
+  path: '/prayer-map',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedJournalRoute = AuthenticatedJournalRouteImport.update({
@@ -60,16 +54,17 @@ const AuthenticatedCirclesRoute = AuthenticatedCirclesRouteImport.update({
   path: '/circles',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
-const AuthenticatedPrayerNewRoute = AuthenticatedPrayerNewRouteImport.update({
-  id: '/new',
-  path: '/new',
-  getParentRoute: () => AuthenticatedPrayerRoute,
-} as any)
-const AuthenticatedFlowSessionIdRoute =
-  AuthenticatedFlowSessionIdRouteImport.update({
-    id: '/flow/$sessionId',
-    path: '/flow/$sessionId',
+const AuthenticatedTruthSessionIdRoute =
+  AuthenticatedTruthSessionIdRouteImport.update({
+    id: '/truth/$sessionId',
+    path: '/truth/$sessionId',
     getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedPrayerMapNewRoute =
+  AuthenticatedPrayerMapNewRouteImport.update({
+    id: '/new',
+    path: '/new',
+    getParentRoute: () => AuthenticatedPrayerMapRoute,
   } as any)
 const AuthenticatedCirclesCircleIdRoute =
   AuthenticatedCirclesCircleIdRouteImport.update({
@@ -83,24 +78,22 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/journal': typeof AuthenticatedJournalRoute
-  '/prayer': typeof AuthenticatedPrayerRouteWithChildren
+  '/prayer-map': typeof AuthenticatedPrayerMapRouteWithChildren
   '/profile': typeof AuthenticatedProfileRoute
-  '/search': typeof AuthenticatedSearchRoute
   '/circles/$circleId': typeof AuthenticatedCirclesCircleIdRoute
-  '/flow/$sessionId': typeof AuthenticatedFlowSessionIdRoute
-  '/prayer/new': typeof AuthenticatedPrayerNewRoute
+  '/prayer-map/new': typeof AuthenticatedPrayerMapNewRoute
+  '/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/journal': typeof AuthenticatedJournalRoute
-  '/prayer': typeof AuthenticatedPrayerRouteWithChildren
+  '/prayer-map': typeof AuthenticatedPrayerMapRouteWithChildren
   '/profile': typeof AuthenticatedProfileRoute
-  '/search': typeof AuthenticatedSearchRoute
   '/circles/$circleId': typeof AuthenticatedCirclesCircleIdRoute
-  '/flow/$sessionId': typeof AuthenticatedFlowSessionIdRoute
-  '/prayer/new': typeof AuthenticatedPrayerNewRoute
+  '/prayer-map/new': typeof AuthenticatedPrayerMapNewRoute
+  '/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -109,12 +102,11 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/_authenticated/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/_authenticated/journal': typeof AuthenticatedJournalRoute
-  '/_authenticated/prayer': typeof AuthenticatedPrayerRouteWithChildren
+  '/_authenticated/prayer-map': typeof AuthenticatedPrayerMapRouteWithChildren
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
-  '/_authenticated/search': typeof AuthenticatedSearchRoute
   '/_authenticated/circles/$circleId': typeof AuthenticatedCirclesCircleIdRoute
-  '/_authenticated/flow/$sessionId': typeof AuthenticatedFlowSessionIdRoute
-  '/_authenticated/prayer/new': typeof AuthenticatedPrayerNewRoute
+  '/_authenticated/prayer-map/new': typeof AuthenticatedPrayerMapNewRoute
+  '/_authenticated/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -123,24 +115,22 @@ export interface FileRouteTypes {
     | '/auth'
     | '/circles'
     | '/journal'
-    | '/prayer'
+    | '/prayer-map'
     | '/profile'
-    | '/search'
     | '/circles/$circleId'
-    | '/flow/$sessionId'
-    | '/prayer/new'
+    | '/prayer-map/new'
+    | '/truth/$sessionId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/auth'
     | '/circles'
     | '/journal'
-    | '/prayer'
+    | '/prayer-map'
     | '/profile'
-    | '/search'
     | '/circles/$circleId'
-    | '/flow/$sessionId'
-    | '/prayer/new'
+    | '/prayer-map/new'
+    | '/truth/$sessionId'
   id:
     | '__root__'
     | '/'
@@ -148,12 +138,11 @@ export interface FileRouteTypes {
     | '/auth'
     | '/_authenticated/circles'
     | '/_authenticated/journal'
-    | '/_authenticated/prayer'
+    | '/_authenticated/prayer-map'
     | '/_authenticated/profile'
-    | '/_authenticated/search'
     | '/_authenticated/circles/$circleId'
-    | '/_authenticated/flow/$sessionId'
-    | '/_authenticated/prayer/new'
+    | '/_authenticated/prayer-map/new'
+    | '/_authenticated/truth/$sessionId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -185,13 +174,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/search': {
-      id: '/_authenticated/search'
-      path: '/search'
-      fullPath: '/search'
-      preLoaderRoute: typeof AuthenticatedSearchRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/profile': {
       id: '/_authenticated/profile'
       path: '/profile'
@@ -199,11 +181,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProfileRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/prayer': {
-      id: '/_authenticated/prayer'
-      path: '/prayer'
-      fullPath: '/prayer'
-      preLoaderRoute: typeof AuthenticatedPrayerRouteImport
+    '/_authenticated/prayer-map': {
+      id: '/_authenticated/prayer-map'
+      path: '/prayer-map'
+      fullPath: '/prayer-map'
+      preLoaderRoute: typeof AuthenticatedPrayerMapRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/journal': {
@@ -220,19 +202,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCirclesRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/prayer/new': {
-      id: '/_authenticated/prayer/new'
-      path: '/new'
-      fullPath: '/prayer/new'
-      preLoaderRoute: typeof AuthenticatedPrayerNewRouteImport
-      parentRoute: typeof AuthenticatedPrayerRoute
-    }
-    '/_authenticated/flow/$sessionId': {
-      id: '/_authenticated/flow/$sessionId'
-      path: '/flow/$sessionId'
-      fullPath: '/flow/$sessionId'
-      preLoaderRoute: typeof AuthenticatedFlowSessionIdRouteImport
+    '/_authenticated/truth/$sessionId': {
+      id: '/_authenticated/truth/$sessionId'
+      path: '/truth/$sessionId'
+      fullPath: '/truth/$sessionId'
+      preLoaderRoute: typeof AuthenticatedTruthSessionIdRouteImport
       parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/prayer-map/new': {
+      id: '/_authenticated/prayer-map/new'
+      path: '/new'
+      fullPath: '/prayer-map/new'
+      preLoaderRoute: typeof AuthenticatedPrayerMapNewRouteImport
+      parentRoute: typeof AuthenticatedPrayerMapRoute
     }
     '/_authenticated/circles/$circleId': {
       id: '/_authenticated/circles/$circleId'
@@ -255,33 +237,34 @@ const AuthenticatedCirclesRouteChildren: AuthenticatedCirclesRouteChildren = {
 const AuthenticatedCirclesRouteWithChildren =
   AuthenticatedCirclesRoute._addFileChildren(AuthenticatedCirclesRouteChildren)
 
-interface AuthenticatedPrayerRouteChildren {
-  AuthenticatedPrayerNewRoute: typeof AuthenticatedPrayerNewRoute
+interface AuthenticatedPrayerMapRouteChildren {
+  AuthenticatedPrayerMapNewRoute: typeof AuthenticatedPrayerMapNewRoute
 }
 
-const AuthenticatedPrayerRouteChildren: AuthenticatedPrayerRouteChildren = {
-  AuthenticatedPrayerNewRoute: AuthenticatedPrayerNewRoute,
-}
+const AuthenticatedPrayerMapRouteChildren: AuthenticatedPrayerMapRouteChildren =
+  {
+    AuthenticatedPrayerMapNewRoute: AuthenticatedPrayerMapNewRoute,
+  }
 
-const AuthenticatedPrayerRouteWithChildren =
-  AuthenticatedPrayerRoute._addFileChildren(AuthenticatedPrayerRouteChildren)
+const AuthenticatedPrayerMapRouteWithChildren =
+  AuthenticatedPrayerMapRoute._addFileChildren(
+    AuthenticatedPrayerMapRouteChildren,
+  )
 
 interface AuthenticatedRouteChildren {
   AuthenticatedCirclesRoute: typeof AuthenticatedCirclesRouteWithChildren
   AuthenticatedJournalRoute: typeof AuthenticatedJournalRoute
-  AuthenticatedPrayerRoute: typeof AuthenticatedPrayerRouteWithChildren
+  AuthenticatedPrayerMapRoute: typeof AuthenticatedPrayerMapRouteWithChildren
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
-  AuthenticatedSearchRoute: typeof AuthenticatedSearchRoute
-  AuthenticatedFlowSessionIdRoute: typeof AuthenticatedFlowSessionIdRoute
+  AuthenticatedTruthSessionIdRoute: typeof AuthenticatedTruthSessionIdRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedCirclesRoute: AuthenticatedCirclesRouteWithChildren,
   AuthenticatedJournalRoute: AuthenticatedJournalRoute,
-  AuthenticatedPrayerRoute: AuthenticatedPrayerRouteWithChildren,
+  AuthenticatedPrayerMapRoute: AuthenticatedPrayerMapRouteWithChildren,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
-  AuthenticatedSearchRoute: AuthenticatedSearchRoute,
-  AuthenticatedFlowSessionIdRoute: AuthenticatedFlowSessionIdRoute,
+  AuthenticatedTruthSessionIdRoute: AuthenticatedTruthSessionIdRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

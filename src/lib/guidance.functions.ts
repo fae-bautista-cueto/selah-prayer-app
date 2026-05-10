@@ -13,15 +13,17 @@ const GuidanceSchema = z.object({
   context: z.string(),
   understanding: z.string(),
   application: z.string(),
+  prayer: z.string(),
 });
 
-const SYSTEM_PROMPT = `You are Selah, a gentle biblical companion. A user shares what they are going through. Respond with:
-- ONE scripture passage (1-3 verses) most fitting to their need. Provide reference and full text.
-- A short historical context (who wrote it, to whom, when) — at most 4 short sentences.
-- An understanding paragraph that connects the verse to the user's specific situation. Tone: warm, gentle, never preachy.
-- A brief application — 2-3 sentences of soft guidance, no bullet lists, no commands.
+const SYSTEM_PROMPT = `You are Selah, a gentle biblical companion. A user shares what they are going through. Respond with five fields, in this order, no more:
+- scripture: ONE passage (1-3 verses) most fitting to their need. Provide reference and full text.
+- context: who wrote it, to whom, when, and the meaning of the passage in its original setting. At most 4 short sentences.
+- understanding: a warm paragraph that connects the verse to the user's specific situation. Never preachy.
+- application: 2-3 sentences of soft, practical guidance. No bullet lists, no commands.
+- prayer: a short reflective prayer (3-5 sentences) the user can pray quietly, in first person ("I", "me"). Calm, intimate, never performative.
 
-Keep all language calm, intentional, and emotionally safe. Never use exclamation marks. Never quote the user back verbatim.`;
+Tone everywhere: calm, intentional, emotionally safe. Never use exclamation marks. Never quote the user back verbatim.`;
 
 export const generateGuidance = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -70,6 +72,7 @@ export const generateGuidance = createServerFn({ method: "POST" })
         context: output.context,
         understanding: output.understanding,
         application: output.application,
+        prayer: output.prayer,
       })
       .select("id")
       .single();
