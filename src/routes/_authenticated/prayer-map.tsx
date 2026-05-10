@@ -1,0 +1,125 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { listPrayerRequests, offerPrayer } from "@/lib/prayer.functions";
+import { useState, useMemo } from "react";
+import { toast } from "sonner";
+import { HandHeart, Plus, X } from "lucide-react";
+import { formatDistanceToNow } from "date-fns";
+import { WorldMap } from "@/components/prayer-map/WorldMap";
+
+export const Route = createFileRoute("/_authenticated/prayer-map")({
+  component: PrayerMapPage,
+});
+
+type Req = {
+  id: string;
+  message: string;
+  category: string | null;
+  anonymous: boolean;
+  created_at: string;
+  user_id: string;
+  circle_id: string | null;
+  lat: number | null;
+  lng: number | null;
+};
+
+function PrayerMapPage() {
+  const list = useServerFn(listPrayerRequests);
+  const pray = useServerFn(offerPrayer);
+  const qc = useQueryClient();
+  const [selected, setSelected] = useState<Req | null>(null);
+
+  const { data = [], isLoading } = useQuery({
+    queryKey: ["prayer-requests"],
+    queryFn: () => list(),
+  });
+
+  const m = useMutation({
+    mutationFn: (id: string) => pray({ data: { requestId: id } }),
+    onSuccess: () => {
+      toast.success("Held in prayer.");
+      qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+    },
+    onError: () => toast.error("Couldn't record prayer."),
+  });
+
+  const points = useMemo(
+    () =>
+      (data as Req[])
+        .filter((r) => r.lat != null && r.lng != null)
+        .map((r) => ({ id: r.id, lat: r.lat as number, lng: r.lng as number, request: r })),
+    [data],
+  );
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 md:px-8 py-8 md:py-12 space-y-6 animate-fade-in pb-32">
+      <header className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-light">Prayer Map</h1>
+          <p className="text-xs text-muted-foreground mt-1">
+            Quiet prayers from believers around the world.
+          </p>
+        </div>
+        <Link
+          to="/prayer-map/new"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-primary text-primary-foreground text-sm shadow-soft"
+        >
+          <Plus className="h-3.5 w-3.5" /> Request
+        </Link>
+      </header>
+
+      <div className="selah-card p-3 md:p-5">
+        <WorldMap
+          points={points}
+          onSelect={(id) => setSelected(points.find((p) => p.id === id)?.request ?? null)}
+        />
+        {isLoading ? (
+          <p className="text-xs text-center text-muted-foreground py-3">…</p>
+        ) : points.length === 0 ? (
+          <p className="text-xs text-center text-muted-foreground py-3">
+            No prayers placed on the map yet. Be the first.
+          </p>
+        ) : null}
+      </div>
+
+      {selected && (
+        <div
+          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-foreground/20 backdrop-blur-sm animate-fade-in"
+          onClick={() => setSelected(null)}
+        >
+          <div
+            className="w-full md:max-w-md selah-card p-6 m-3 space-y-4 animate-fade-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                {selected.category && (
+                  <p className="text-[10px] uppercase tracking-[0.2em] text-prayer">{selected.category}</p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  {formatDistanceToNow(new Date(selected.created_at), { addSuffix: true })}
+                </p>
+              </div>
+              <button
+                onClick={() => setSelected(null)}
+                aria-label="Close"
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-base leading-relaxed text-foreground">{selected.message}</p>
+            <button
+              onClick={() => m.mutate(selected.id)}
+              disabled={m.isPending}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-prayer text-primary-foreground text-sm disabled:opacity-50"
+            >
+              <HandHeart className="h-4 w-4" /> Pray for this
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
