@@ -44,13 +44,12 @@ function PrayerMapPage() {
     onError: () => toast.error("Couldn't record prayer."),
   });
 
-  const points = useMemo(
-    () =>
-      (data as Req[])
-        .filter((r) => r.lat != null && r.lng != null)
-        .map((r) => ({ id: r.id, lat: r.lat as number, lng: r.lng as number, request: r })),
-    [data],
-  );
+  const points = useMemo(() => {
+    const arr: Req[] = Array.isArray(data) ? (data as Req[]) : [];
+    return arr
+      .filter((r) => r.lat != null && r.lng != null)
+      .map((r) => ({ id: r.id, lat: r.lat as number, lng: r.lng as number, request: r }));
+  }, [data]);
 
   return (
     <div className="max-w-5xl mx-auto px-4 md:px-8 py-8 md:py-12 space-y-6 animate-fade-in pb-32">
