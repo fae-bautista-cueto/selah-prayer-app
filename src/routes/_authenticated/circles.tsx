@@ -19,7 +19,11 @@ function CirclesPage() {
   const qc = useQueryClient();
   const [name, setName] = useState("");
 
-  const { data = [], isLoading } = useQuery({ queryKey: ["circles"], queryFn: () => list() });
+  const { data = [], isLoading } = useQuery({
+    queryKey: ["circles"],
+    queryFn: () => list(),
+    staleTime: 30_000,
+  });
 
   const m = useMutation({
     mutationFn: (n: string) => create({ data: { name: n } }),
@@ -27,7 +31,7 @@ function CirclesPage() {
       setName("");
       qc.invalidateQueries({ queryKey: ["circles"] });
     },
-    onError: () => toast.error("Couldn't create circle."),
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Couldn't create circle."),
   });
 
   return (
