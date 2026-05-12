@@ -31,7 +31,6 @@ export const createCircle = createServerFn({ method: "POST" })
     if (!row) throw new Error("Couldn't create circle: no row returned.");
     return { id: row.id };
   });
-  });
 
 export const getCircle = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
