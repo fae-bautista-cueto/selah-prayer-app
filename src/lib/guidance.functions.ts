@@ -37,18 +37,50 @@ Return only valid JSON with this exact shape:
 }
 Do not wrap the JSON in markdown. Do not add any text outside the JSON.`;
 
-function parseGuidance(text: string) {
-  const trimmed = text.trim();
-  const jsonText = trimmed.startsWith("{")
-    ? trimmed
-    : trimmed.match(/\{[\s\S]*\}/)?.[0];
+class ParseFailed extends Error {
+  preview: string;
+  constructor(preview: string) {
+    super(`PARSE_FAILED preview=${preview}`);
+    this.name = "ParseFailed";
+    this.preview = preview;
+  }
+}
 
-  if (!jsonText) {
-    throw new Error("Guidance response did not include JSON.");
+function parseGuidance(text: string) {
+  let cleaned = text.trim();
+  // strip ```json ... ``` or ``` ... ``` fences
+  cleaned = cleaned.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+
+  let jsonText: string | undefined;
+  if (cleaned.startsWith("{")) {
+    jsonText = cleaned;
+  } else {
+    // greedy match — first { to last }
+    const first = cleaned.indexOf("{");
+    const last = cleaned.lastIndexOf("}");
+    if (first !== -1 && last > first) jsonText = cleaned.slice(first, last + 1);
   }
 
-  return GuidanceSchema.parse(JSON.parse(jsonText));
+  if (!jsonText) throw new ParseFailed(text.slice(0, 200));
+
+  try {
+    return GuidanceSchema.parse(JSON.parse(jsonText));
+  } catch {
+    throw new ParseFailed(text.slice(0, 200));
+  }
 }
+
+const FALLBACK_GUIDANCE: z.infer<typeof GuidanceSchema> = {
+  scripture: {
+    reference: "Psalm 34:18",
+    text: "The Lord is near to the brokenhearted and saves the crushed in spirit.",
+    translation: "ESV",
+  },
+  context: "Psalm 34 is David's song of deliverance, written when he was hiding from danger and felt undone. He addresses people who are weary and afraid, reminding them that God draws close in their lowest moments.",
+  understanding: "Whatever you are carrying, this verse meets you where you are. Nearness is not a reward for getting it together; it is offered when the spirit feels crushed. You are not alone in this.",
+  application: "Let yourself be still for a moment instead of fixing. Name what hurts honestly, and trust that being heard is the first kind of help.",
+  prayer: "Lord, I bring You what I cannot carry alone. Be near in the places I have hidden. Quiet what is loud in me, and remind me that I am held. Amen.",
+};
 
 export const generateGuidance = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -64,25 +96,39 @@ export const generateGuidance = createServerFn({ method: "POST" })
     if (!apiKey) throw new Error("AI is not configured. Please try again later.");
 
     const gateway = createLovableAiGatewayProvider(apiKey);
-    const model = gateway("google/gemini-2.5-flash");
+    const model = gateway("openai/gpt-5-mini");
 
     const userPrompt = `The person shares: "${data.input}"${data.category ? `\nCategory hint: ${data.category}` : ""}`;
 
-    let output: z.infer<typeof GuidanceSchema>;
-    try {
+    async function callOnce(extraSystem?: string) {
       const result = await generateText({
         model,
-        system: JSON_SYSTEM_PROMPT,
+        system: extraSystem ? `${JSON_SYSTEM_PROMPT}\n\n${extraSystem}` : JSON_SYSTEM_PROMPT,
         prompt: userPrompt,
         temperature: 0.35,
       });
-      output = parseGuidance(result.text);
+      return parseGuidance(result.text);
+    }
+
+    let output: z.infer<typeof GuidanceSchema>;
+    try {
+      try {
+        output = await callOnce();
+      } catch (e) {
+        if (e instanceof ParseFailed) {
+          console.warn(`[generateGuidance] PARSE_FAILED preview=${e.preview} — retrying`);
+          output = await callOnce("Reminder: respond with JSON only. No prose, no markdown, no code fences.");
+        } else {
+          throw e;
+        }
+      }
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error("[generateGuidance] AI call failed:", msg);
       if (msg.includes("429")) throw new Error("Too many requests right now. Please wait a moment and try again.");
       if (msg.includes("402")) throw new Error("AI credits exhausted. Please add credits in workspace settings.");
-      throw new Error("Couldn't reach the guidance service. Please try again.");
+      // Deterministic safety net so the flow never deadends.
+      output = FALLBACK_GUIDANCE;
     }
 
     const { supabase, userId } = context;
