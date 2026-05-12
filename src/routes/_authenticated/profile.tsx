@@ -113,8 +113,8 @@ function ProfilePage() {
         <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Support</h2>
         <ul className="selah-card divide-y divide-border overflow-hidden">
           <SupportRow icon={<MessageSquare className="h-4 w-4" />} label="Submit feedback" onClick={() => setFeedbackOpen(true)} />
-          <SupportRow icon={<HelpCircle className="h-4 w-4" />} label="Help & FAQ" onClick={() => toast("Coming soon.")} />
-          <SupportRow icon={<FileText className="h-4 w-4" />} label="Privacy & Terms" onClick={() => toast("Coming soon.")} />
+          <SupportRow icon={<HelpCircle className="h-4 w-4" />} label="Help & FAQ" onClick={() => navigate({ to: "/help" })} />
+          <SupportRow icon={<FileText className="h-4 w-4" />} label="Privacy & Terms" onClick={() => navigate({ to: "/privacy" })} />
           <SupportRow icon={<Info className="h-4 w-4" />} label="About Selah" onClick={() => toast("Selah — A quiet place for honest faith. v0.2")} />
         </ul>
       </section>
