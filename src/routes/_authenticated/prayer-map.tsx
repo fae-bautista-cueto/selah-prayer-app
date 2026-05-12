@@ -1,10 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { listPrayerRequests, offerPrayer } from "@/lib/prayer.functions";
+import { listPrayerRequests, offerPrayer, type PrayerRequestRow } from "@/lib/prayer.functions";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
-import { Globe2, HandHeart, Plus, X } from "lucide-react";
+import { Globe2, HandHeart, Plus, X, RefreshCw } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { WorldMap } from "@/components/prayer-map/WorldMap";
 
@@ -12,36 +12,20 @@ export const Route = createFileRoute("/_authenticated/prayer-map")({
   component: PrayerMapPage,
 });
 
-type Req = {
-  id: string;
-  message: string;
-  category: string | null;
-  anonymous: boolean;
-  created_at: string;
-  user_id: string;
-  circle_id: string | null;
-  lat: number | null;
-  lng: number | null;
-};
-
 function PrayerMapPage() {
   const list = useServerFn(listPrayerRequests);
   const pray = useServerFn(offerPrayer);
   const qc = useQueryClient();
-  const [selected, setSelected] = useState<Req | null>(null);
+  const [selected, setSelected] = useState<PrayerRequestRow | null>(null);
 
-  const { data = [], isLoading } = useQuery({
+  const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ["prayer-requests"],
-    queryFn: async () => {
-      try {
-        return await list();
-      } catch (error) {
-        console.error("[PrayerMapPage] listPrayerRequests failed:", error);
-        toast.error("Prayer requests couldn't be loaded right now.");
-        return [];
-      }
-    },
+    queryFn: () => list(),
+    staleTime: 30_000,
   });
+
+  const items = data?.items ?? [];
+  const loadError = data?.error ?? null;
 
   const m = useMutation({
     mutationFn: (id: string) => pray({ data: { requestId: id } }),
@@ -52,12 +36,16 @@ function PrayerMapPage() {
     onError: () => toast.error("Couldn't record prayer."),
   });
 
-  const points = useMemo(() => {
-    const arr: Req[] = Array.isArray(data) ? (data as Req[]) : [];
-    return arr
-      .filter((r) => r.lat != null && r.lng != null)
-      .map((r) => ({ id: r.id, lat: r.lat as number, lng: r.lng as number, request: r }));
-  }, [data]);
+  const points = useMemo(
+    () =>
+      items
+        .filter((r) => r.lat != null && r.lng != null)
+        .map((r) => ({ id: r.id, lat: r.lat as number, lng: r.lng as number })),
+    [items],
+  );
+
+  const pinless = useMemo(() => items.filter((r) => r.lat == null || r.lng == null), [items]);
+  const byId = useMemo(() => new Map(items.map((r) => [r.id, r])), [items]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 pb-32 md:px-8 md:py-14 space-y-8 animate-fade-in">
@@ -79,22 +67,63 @@ function PrayerMapPage() {
         </Link>
       </header>
 
+      {loadError && (
+        <div className="glass flex items-center justify-between gap-3 p-4 text-sm shadow-soft">
+          <p className="text-muted-foreground">Couldn't load prayer requests right now.</p>
+          <button
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--gradient-cta)] px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3 w-3 ${isFetching ? "animate-spin" : ""}`} /> Retry
+          </button>
+        </div>
+      )}
+
       <div className="glass relative overflow-hidden p-3 shadow-soft md:p-5">
         <div className="pointer-events-none absolute inset-0 opacity-60 bg-[var(--gradient-hero)]" />
         <div className="relative">
           <WorldMap
             points={points}
-            onSelect={(id) => setSelected(points.find((p) => p.id === id)?.request ?? null)}
+            onSelect={(id) => setSelected(byId.get(id) ?? null)}
           />
         </div>
         {isLoading ? (
           <p className="text-xs text-center text-muted-foreground py-3">…</p>
-        ) : points.length === 0 ? (
+        ) : points.length === 0 && !loadError ? (
           <p className="text-xs text-center text-muted-foreground py-3">
             No prayers placed on the map yet. Be the first.
           </p>
         ) : null}
       </div>
+
+      {pinless.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
+            Recent prayers
+          </h2>
+          <ul className="space-y-2">
+            {pinless.slice(0, 20).map((r) => (
+              <li key={r.id}>
+                <button
+                  onClick={() => setSelected(r)}
+                  className="glass w-full text-left p-4 shadow-soft transition-transform hover:scale-[1.005] animate-fade-up"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    {r.category && (
+                      <span className="text-[10px] uppercase tracking-[0.2em] text-prayer">{r.category}</span>
+                    )}
+                    <span className="text-[11px] text-muted-foreground">
+                      {formatDistanceToNow(new Date(r.created_at), { addSuffix: true })}
+                    </span>
+                  </div>
+                  <p className="mt-2 line-clamp-2 text-sm text-foreground/90">{r.message}</p>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {selected && (
         <div
