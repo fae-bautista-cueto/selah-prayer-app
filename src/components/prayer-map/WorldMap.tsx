@@ -111,3 +111,6 @@ function WorldMapImpl({ points, onSelect, onPlace, pin }: Props) {
     </div>
   );
 }
+
+export const WorldMap = memo(WorldMapImpl);
+
