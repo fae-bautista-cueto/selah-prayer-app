@@ -39,7 +39,7 @@ export const generateGuidance = createServerFn({ method: "POST" })
     if (!apiKey) throw new Error("AI is not configured. Please try again later.");
 
     const gateway = createLovableAiGatewayProvider(apiKey);
-    const model = gateway("google/gemini-3-flash-preview");
+    const model = gateway("google/gemini-2.5-flash");
 
     const userPrompt = `The person shares: "${data.input}"${data.category ? `\nCategory hint: ${data.category}` : ""}`;
 
@@ -53,6 +53,7 @@ export const generateGuidance = createServerFn({ method: "POST" })
       });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
+      console.error("[generateGuidance] AI call failed:", msg);
       if (msg.includes("429")) throw new Error("Too many requests right now. Please wait a moment and try again.");
       if (msg.includes("402")) throw new Error("AI credits exhausted. Please add credits in workspace settings.");
       throw new Error("Couldn't reach the guidance service. Please try again.");
