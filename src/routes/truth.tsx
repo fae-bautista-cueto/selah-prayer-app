@@ -92,12 +92,8 @@ function TruthPage() {
 
   async function goDeeper(verse: Verse) {
     if (!user) {
-      const isGuest = typeof window !== "undefined" && localStorage.getItem(GUEST_KEY) === "true";
-      if (isGuest) {
-        toast("Save your journey to dive deeper.", { action: { label: "Sign up", onClick: () => navigate({ to: "/onboarding/account" }) } });
-      } else {
-        navigate({ to: "/auth" });
-      }
+      if (isGuest()) setSignupOpen(true);
+      else navigate({ to: "/auth" });
       return;
     }
     setDiving(verse.id);
