@@ -88,7 +88,7 @@ function RootShell({ children }: { children: React.ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const hideChrome = path === "/auth";
+  const hideChrome = path === "/auth" || path.startsWith("/onboarding") || path === "/";
 
   return (
     <QueryClientProvider client={queryClient}>

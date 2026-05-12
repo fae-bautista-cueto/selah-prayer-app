@@ -3,7 +3,7 @@ import { BookOpen, Globe2, Sparkles, User, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const items = [
-  { to: "/", icon: Sparkles, label: "Truth" },
+  { to: "/truth", icon: Sparkles, label: "Truth" },
   { to: "/prayer-map", icon: Globe2, label: "Prayer Map" },
   { to: "/circles", icon: Users, label: "Circles" },
   { to: "/journal", icon: BookOpen, label: "Journal" },
@@ -11,7 +11,6 @@ const items = [
 ] as const;
 
 function isActive(path: string, to: string) {
-  if (to === "/") return path === "/" || path.startsWith("/truth");
   return path === to || path.startsWith(`${to}/`);
 }
 
@@ -48,7 +47,7 @@ export function DesktopSidebar() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   return (
     <aside className="hidden md:flex w-60 shrink-0 flex-col px-5 py-8 sticky top-0 h-screen bg-background/55 backdrop-blur-md">
-      <Link to="/" className="mb-8 px-3 text-xl font-semibold tracking-tight">
+      <Link to="/truth" className="mb-8 px-3 text-xl font-semibold tracking-tight">
         Selah
       </Link>
       <ul className="space-y-1">

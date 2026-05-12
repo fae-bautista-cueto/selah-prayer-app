@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TruthRouteImport } from './routes/truth'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as IndexRouteImport } from './routes/index'
@@ -28,6 +29,11 @@ import { Route as AuthenticatedTruthSessionIdRouteImport } from './routes/_authe
 import { Route as AuthenticatedPrayerMapNewRouteImport } from './routes/_authenticated/prayer-map.new'
 import { Route as AuthenticatedCirclesCircleIdRouteImport } from './routes/_authenticated/circles.$circleId'
 
+const TruthRoute = TruthRouteImport.update({
+  id: '/truth',
+  path: '/truth',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
@@ -124,6 +130,7 @@ const AuthenticatedCirclesCircleIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/truth': typeof TruthRoute
   '/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/journal': typeof AuthenticatedJournalRoute
   '/prayer-map': typeof AuthenticatedPrayerMapRouteWithChildren
@@ -143,6 +150,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/truth': typeof TruthRoute
   '/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/journal': typeof AuthenticatedJournalRoute
   '/prayer-map': typeof AuthenticatedPrayerMapRouteWithChildren
@@ -164,6 +172,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/auth': typeof AuthRoute
+  '/truth': typeof TruthRoute
   '/_authenticated/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/_authenticated/journal': typeof AuthenticatedJournalRoute
   '/_authenticated/prayer-map': typeof AuthenticatedPrayerMapRouteWithChildren
@@ -185,6 +194,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/truth'
     | '/circles'
     | '/journal'
     | '/prayer-map'
@@ -204,6 +214,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/truth'
     | '/circles'
     | '/journal'
     | '/prayer-map'
@@ -224,6 +235,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/truth'
     | '/_authenticated/circles'
     | '/_authenticated/journal'
     | '/_authenticated/prayer-map'
@@ -245,6 +257,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   AuthRoute: typeof AuthRoute
+  TruthRoute: typeof TruthRoute
   OnboardingAccountRoute: typeof OnboardingAccountRoute
   OnboardingBackgroundRoute: typeof OnboardingBackgroundRoute
   OnboardingCarryingRoute: typeof OnboardingCarryingRoute
@@ -257,6 +270,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/truth': {
+      id: '/truth'
+      path: '/truth'
+      fullPath: '/truth'
+      preLoaderRoute: typeof TruthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth': {
       id: '/auth'
       path: '/auth'
@@ -435,6 +455,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   AuthRoute: AuthRoute,
+  TruthRoute: TruthRoute,
   OnboardingAccountRoute: OnboardingAccountRoute,
   OnboardingBackgroundRoute: OnboardingBackgroundRoute,
   OnboardingCarryingRoute: OnboardingCarryingRoute,
