@@ -26,7 +26,6 @@ import { Route as AuthenticatedPrayerMapRouteImport } from './routes/_authentica
 import { Route as AuthenticatedJournalRouteImport } from './routes/_authenticated/journal'
 import { Route as AuthenticatedCirclesRouteImport } from './routes/_authenticated/circles'
 import { Route as AuthenticatedTruthSessionIdRouteImport } from './routes/_authenticated/truth.$sessionId'
-import { Route as AuthenticatedPrayerMapNewRouteImport } from './routes/_authenticated/prayer-map.new'
 import { Route as AuthenticatedCirclesCircleIdRouteImport } from './routes/_authenticated/circles.$circleId'
 
 const TruthRoute = TruthRouteImport.update({
@@ -114,12 +113,6 @@ const AuthenticatedTruthSessionIdRoute =
     path: '/truth/$sessionId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
-const AuthenticatedPrayerMapNewRoute =
-  AuthenticatedPrayerMapNewRouteImport.update({
-    id: '/new',
-    path: '/new',
-    getParentRoute: () => AuthenticatedPrayerMapRoute,
-  } as any)
 const AuthenticatedCirclesCircleIdRoute =
   AuthenticatedCirclesCircleIdRouteImport.update({
     id: '/$circleId',
@@ -133,7 +126,7 @@ export interface FileRoutesByFullPath {
   '/truth': typeof TruthRoute
   '/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/journal': typeof AuthenticatedJournalRoute
-  '/prayer-map': typeof AuthenticatedPrayerMapRouteWithChildren
+  '/prayer-map': typeof AuthenticatedPrayerMapRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/onboarding/account': typeof OnboardingAccountRoute
   '/onboarding/background': typeof OnboardingBackgroundRoute
@@ -144,7 +137,6 @@ export interface FileRoutesByFullPath {
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/circles/$circleId': typeof AuthenticatedCirclesCircleIdRoute
-  '/prayer-map/new': typeof AuthenticatedPrayerMapNewRoute
   '/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
 }
 export interface FileRoutesByTo {
@@ -153,7 +145,7 @@ export interface FileRoutesByTo {
   '/truth': typeof TruthRoute
   '/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/journal': typeof AuthenticatedJournalRoute
-  '/prayer-map': typeof AuthenticatedPrayerMapRouteWithChildren
+  '/prayer-map': typeof AuthenticatedPrayerMapRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/onboarding/account': typeof OnboardingAccountRoute
   '/onboarding/background': typeof OnboardingBackgroundRoute
@@ -164,7 +156,6 @@ export interface FileRoutesByTo {
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/onboarding': typeof OnboardingIndexRoute
   '/circles/$circleId': typeof AuthenticatedCirclesCircleIdRoute
-  '/prayer-map/new': typeof AuthenticatedPrayerMapNewRoute
   '/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
 }
 export interface FileRoutesById {
@@ -175,7 +166,7 @@ export interface FileRoutesById {
   '/truth': typeof TruthRoute
   '/_authenticated/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/_authenticated/journal': typeof AuthenticatedJournalRoute
-  '/_authenticated/prayer-map': typeof AuthenticatedPrayerMapRouteWithChildren
+  '/_authenticated/prayer-map': typeof AuthenticatedPrayerMapRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/onboarding/account': typeof OnboardingAccountRoute
   '/onboarding/background': typeof OnboardingBackgroundRoute
@@ -186,7 +177,6 @@ export interface FileRoutesById {
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/_authenticated/circles/$circleId': typeof AuthenticatedCirclesCircleIdRoute
-  '/_authenticated/prayer-map/new': typeof AuthenticatedPrayerMapNewRoute
   '/_authenticated/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
 }
 export interface FileRouteTypes {
@@ -208,7 +198,6 @@ export interface FileRouteTypes {
     | '/onboarding/welcome'
     | '/onboarding/'
     | '/circles/$circleId'
-    | '/prayer-map/new'
     | '/truth/$sessionId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -228,7 +217,6 @@ export interface FileRouteTypes {
     | '/onboarding/welcome'
     | '/onboarding'
     | '/circles/$circleId'
-    | '/prayer-map/new'
     | '/truth/$sessionId'
   id:
     | '__root__'
@@ -249,7 +237,6 @@ export interface FileRouteTypes {
     | '/onboarding/welcome'
     | '/onboarding/'
     | '/_authenticated/circles/$circleId'
-    | '/_authenticated/prayer-map/new'
     | '/_authenticated/truth/$sessionId'
   fileRoutesById: FileRoutesById
 }
@@ -389,13 +376,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTruthSessionIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/prayer-map/new': {
-      id: '/_authenticated/prayer-map/new'
-      path: '/new'
-      fullPath: '/prayer-map/new'
-      preLoaderRoute: typeof AuthenticatedPrayerMapNewRouteImport
-      parentRoute: typeof AuthenticatedPrayerMapRoute
-    }
     '/_authenticated/circles/$circleId': {
       id: '/_authenticated/circles/$circleId'
       path: '/$circleId'
@@ -417,24 +397,10 @@ const AuthenticatedCirclesRouteChildren: AuthenticatedCirclesRouteChildren = {
 const AuthenticatedCirclesRouteWithChildren =
   AuthenticatedCirclesRoute._addFileChildren(AuthenticatedCirclesRouteChildren)
 
-interface AuthenticatedPrayerMapRouteChildren {
-  AuthenticatedPrayerMapNewRoute: typeof AuthenticatedPrayerMapNewRoute
-}
-
-const AuthenticatedPrayerMapRouteChildren: AuthenticatedPrayerMapRouteChildren =
-  {
-    AuthenticatedPrayerMapNewRoute: AuthenticatedPrayerMapNewRoute,
-  }
-
-const AuthenticatedPrayerMapRouteWithChildren =
-  AuthenticatedPrayerMapRoute._addFileChildren(
-    AuthenticatedPrayerMapRouteChildren,
-  )
-
 interface AuthenticatedRouteChildren {
   AuthenticatedCirclesRoute: typeof AuthenticatedCirclesRouteWithChildren
   AuthenticatedJournalRoute: typeof AuthenticatedJournalRoute
-  AuthenticatedPrayerMapRoute: typeof AuthenticatedPrayerMapRouteWithChildren
+  AuthenticatedPrayerMapRoute: typeof AuthenticatedPrayerMapRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedTruthSessionIdRoute: typeof AuthenticatedTruthSessionIdRoute
 }
@@ -442,7 +408,7 @@ interface AuthenticatedRouteChildren {
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedCirclesRoute: AuthenticatedCirclesRouteWithChildren,
   AuthenticatedJournalRoute: AuthenticatedJournalRoute,
-  AuthenticatedPrayerMapRoute: AuthenticatedPrayerMapRouteWithChildren,
+  AuthenticatedPrayerMapRoute: AuthenticatedPrayerMapRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedTruthSessionIdRoute: AuthenticatedTruthSessionIdRoute,
 }
@@ -468,3 +434,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}
