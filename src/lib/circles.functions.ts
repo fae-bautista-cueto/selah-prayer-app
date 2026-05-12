@@ -23,13 +23,14 @@ export const createCircle = createServerFn({ method: "POST" })
       .from("circles")
       .insert({ name: data.name, owner_id: context.userId })
       .select("id")
-      .single();
+      .maybeSingle();
     if (error) {
-      console.error("createCircle insert error:", error);
+      console.error("[createCircle] supabase error:", error);
       throw new Error(`Couldn't create circle: ${error.message}`);
     }
     if (!row) throw new Error("Couldn't create circle: no row returned.");
     return { id: row.id };
+  });
   });
 
 export const getCircle = createServerFn({ method: "GET" })
