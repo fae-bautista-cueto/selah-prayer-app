@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { createLovableAiGatewayProvider } from "./ai-gateway";
-import { generateText, Output } from "ai";
+import { generateText } from "ai";
 import { z } from "zod";
 
 const GuidanceSchema = z.object({
@@ -25,6 +25,31 @@ const SYSTEM_PROMPT = `You are Selah, a gentle biblical companion. A user shares
 
 Tone everywhere: calm, intentional, emotionally safe. Never use exclamation marks. Never quote the user back verbatim.`;
 
+const JSON_SYSTEM_PROMPT = `${SYSTEM_PROMPT}
+
+Return only valid JSON with this exact shape:
+{
+  "scripture": { "reference": "", "text": "", "translation": "ESV" },
+  "context": "",
+  "understanding": "",
+  "application": "",
+  "prayer": ""
+}
+Do not wrap the JSON in markdown. Do not add any text outside the JSON.`;
+
+function parseGuidance(text: string) {
+  const trimmed = text.trim();
+  const jsonText = trimmed.startsWith("{")
+    ? trimmed
+    : trimmed.match(/\{[\s\S]*\}/)?.[0];
+
+  if (!jsonText) {
+    throw new Error("Guidance response did not include JSON.");
+  }
+
+  return GuidanceSchema.parse(JSON.parse(jsonText));
+}
+
 export const generateGuidance = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { input: string; category?: string }) => {
@@ -43,14 +68,15 @@ export const generateGuidance = createServerFn({ method: "POST" })
 
     const userPrompt = `The person shares: "${data.input}"${data.category ? `\nCategory hint: ${data.category}` : ""}`;
 
-    let result;
+    let output: z.infer<typeof GuidanceSchema>;
     try {
-      result = await generateText({
+      const result = await generateText({
         model,
-        system: SYSTEM_PROMPT,
+        system: JSON_SYSTEM_PROMPT,
         prompt: userPrompt,
-        experimental_output: Output.object({ schema: GuidanceSchema }),
+        temperature: 0.35,
       });
+      output = parseGuidance(result.text);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error("[generateGuidance] AI call failed:", msg);
@@ -58,8 +84,6 @@ export const generateGuidance = createServerFn({ method: "POST" })
       if (msg.includes("402")) throw new Error("AI credits exhausted. Please add credits in workspace settings.");
       throw new Error("Couldn't reach the guidance service. Please try again.");
     }
-
-    const output = result.experimental_output;
 
     const { supabase, userId } = context;
     const { data: session, error } = await supabase

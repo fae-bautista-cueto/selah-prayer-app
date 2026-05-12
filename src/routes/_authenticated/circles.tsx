@@ -5,7 +5,7 @@ import { listMyCircles, createCircle } from "@/lib/circles.functions";
 import { EmptyState } from "@/components/EmptyState";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Users } from "lucide-react";
+import { Sparkles, Users } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/circles")({
   component: CirclesPage,
@@ -31,10 +31,13 @@ function CirclesPage() {
   });
 
   return (
-    <div className="max-w-2xl mx-auto px-5 md:px-8 py-10 space-y-8 animate-fade-in pb-32">
+    <div className="mx-auto max-w-3xl px-5 py-10 pb-32 md:px-8 space-y-8 animate-fade-in">
       <header className="space-y-1">
-        <h1 className="text-2xl font-light">Circles</h1>
-        <p className="text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-2 rounded-full bg-[var(--gradient-cta)] px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
+          <Sparkles className="h-3 w-3" /> Private Circles
+        </span>
+        <h1 className="mt-4 text-3xl font-semibold md:text-[42px]">Prayer with trusted people.</h1>
+        <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground md:text-base">
           Private groups for the people closest to you.
         </p>
       </header>
@@ -46,7 +49,7 @@ function CirclesPage() {
         }}
         className="space-y-3"
       >
-        <div className="selah-card p-2 flex gap-2">
+        <div className="glass flex gap-2 p-2 shadow-soft">
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -56,7 +59,7 @@ function CirclesPage() {
           />
           <button
             disabled={!name.trim() || m.isPending}
-            className="px-4 py-2 rounded-full bg-primary text-primary-foreground text-sm disabled:opacity-40"
+            className="rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-40"
           >
             Create
           </button>
@@ -67,7 +70,7 @@ function CirclesPage() {
               type="button"
               key={s}
               onClick={() => setName(s)}
-              className="px-3 py-1 rounded-full text-xs bg-card text-muted-foreground hover:text-foreground"
+              className="rounded-full bg-background/60 px-3 py-1 text-xs text-muted-foreground hover:text-foreground"
             >
               {s}
             </button>
@@ -89,7 +92,7 @@ function CirclesPage() {
               <Link
                 to="/circles/$circleId"
                 params={{ circleId: c.id }}
-                className="selah-card p-5 flex items-center justify-between hover:shadow-soft transition-shadow animate-fade-up"
+                className="glass flex items-center justify-between p-5 shadow-soft transition-transform hover:scale-[1.01] animate-fade-up"
               >
                 <div className="flex items-center gap-3">
                   <div className="h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center">

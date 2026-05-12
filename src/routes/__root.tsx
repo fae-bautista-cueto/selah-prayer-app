@@ -10,7 +10,6 @@ import {
 } from "@tanstack/react-router";
 import { Toaster } from "@/components/ui/sonner";
 import { BottomNav, DesktopSidebar } from "@/components/nav/AppNav";
-import "@/integrations/supabase/server-fn-fetch.client";
 
 import appCss from "../styles.css?url";
 

@@ -21,10 +21,13 @@ function JournalPage() {
   const { data = [], isLoading } = useQuery({ queryKey: ["journal"], queryFn: () => list() });
 
   return (
-    <div className="max-w-2xl mx-auto px-5 md:px-8 py-10 space-y-8 animate-fade-in pb-32">
+    <div className="mx-auto max-w-3xl px-5 py-10 pb-32 md:px-8 space-y-8 animate-fade-in">
       <header className="space-y-1">
-        <h1 className="text-2xl font-light">Journal</h1>
-        <p className="text-xs text-muted-foreground">A quiet record of what you've held.</p>
+        <span className="inline-flex items-center gap-2 rounded-full bg-[var(--gradient-journal)] px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
+          <BookOpen className="h-3 w-3" /> Journal
+        </span>
+        <h1 className="mt-4 text-3xl font-semibold md:text-[42px]">A quiet record of grace.</h1>
+        <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground md:text-base">Saved verses, prayers, and reflections stay here.</p>
       </header>
 
       {isLoading ? (
@@ -41,7 +44,7 @@ function JournalPage() {
             const meta = KIND_META[e.kind] ?? KIND_META.reflection;
             const Icon = meta.icon;
             return (
-              <li key={e.id} className="selah-card p-5 space-y-2 animate-fade-up">
+              <li key={e.id} className="glass p-5 space-y-2 shadow-soft animate-fade-up">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Icon className={`h-3.5 w-3.5 ${meta.color}`} />
