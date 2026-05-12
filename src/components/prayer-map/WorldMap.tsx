@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { useRef } from "react";
 
 type Point = { id: string; lat: number; lng: number };
 
@@ -38,7 +38,6 @@ const CONTINENT_PATHS = [
 ];
 
 export function WorldMap({ points, onSelect, onPlace, pin }: Props) {
-  const gradId = useId();
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   function handleClick(e: React.MouseEvent<SVGSVGElement>) {
@@ -65,13 +64,6 @@ export function WorldMap({ points, onSelect, onPlace, pin }: Props) {
         role="img"
         aria-label="World prayer map"
       >
-        <defs>
-          <radialGradient id={gradId} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.9" />
-            <stop offset="100%" stopColor="var(--primary)" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-
         <rect width={W} height={H} fill="transparent" />
 
         <g stroke="currentColor" strokeOpacity="0.12" strokeWidth="0.5">
