@@ -1,51 +1,42 @@
-# Prayer Map → Real Google Maps
+# Fix: "Couldn't create circle: new row violates RLS policy"
 
-Replace the abstract SVG blob map with an interactive Google Maps embed, real-coordinate pins, category color coding, clustering, and a location-aware submission flow.
+## Diagnosis
 
-## 1. Google Maps setup
+`createCircle` server fn correctly sets `owner_id: context.userId` and the policy is `WITH CHECK (auth.uid() = owner_id)` — same pattern as `journal_entries` (which works in this DB). So when the insert reaches Postgres with a properly forwarded JWT, RLS passes.
 
-- Add `VITE_GOOGLE_MAPS_API_KEY` to env (placeholder if missing — I'll prompt you for the key via the secrets flow before merging).
-- Install `@vis.gl/react-google-maps` (modern React wrapper, supports Advanced Markers + clustering) and `@googlemaps/markerclusterer`.
-- Create `src/components/prayer/PrayerGoogleMap.tsx` rendering `<APIProvider><Map /></APIProvider>` at zoom 2, centered `{lat: 20, lng: 0}`.
-- Apply a custom map style (warm desaturated gray; hide POI, transit, business labels).
+The failure means PostgREST evaluated `auth.uid()` to `NULL` for that request, which happens when the bearer token isn't actually attached on the per-request fetch from `context.supabase`. Two contributing factors:
 
-## 2. Pins on real coordinates
+1. **Risky pattern in the auth middleware client.** It relies on `global.headers.Authorization` being preserved on every PostgREST call. Supabase-js can drop/override this depending on internal session state. Other tables happen to work because their inserts often run right after a session restore; circle creation can fire while supabase-js is mid token refresh, producing the anon-role insert that fails RLS.
+2. **`TO public` policy.** It works in principle, but explicitly scoping to `authenticated` is the standard guard and produces a clearer 401 instead of a confusing RLS message when there's no session.
 
-- Custom `AdvancedMarker` per prayer: small filled SVG circle (14px) with white border, color by category:
-  - Anxiety = soft purple, Family = warm orange, Faith = teal, Healing = green, Provision = blue, Direction = indigo.
-- Cluster nearby pins with `MarkerClusterer`; cluster shows count, expands on zoom.
-- Update seed data: re-seed `prayer_requests` so existing seeded pins use real lat/lng for Philippines, USA, Brazil, South Korea, Nigeria, UK, India, Australia (data update via insert tool, not migration).
+## Fix
 
-## 3. Pin interaction
+### A. Make the create path RLS-safe regardless of header forwarding
 
-- Click pin → opens detail panel.
-  - Mobile (`<md`): bottom Sheet (already used in the page).
-  - Desktop (`>=md`): right-side fixed sidebar panel inside the map card.
-- Panel shows: category badge (colored), country/region (reverse-geocode lat/lng to country code via a small lookup, no extra API call), message or "A quiet prayer from {Country}" if anonymous, pray count, Respond button (existing gated flow).
+Update `src/lib/circles.functions.ts`:
 
-## 4. Filter chips
+- Keep `requireSupabaseAuth` middleware (we still need a verified user id).
+- Switch the insert to `supabaseAdmin` from `@/integrations/supabase/client.server` for the `circles` insert only. We already trust `context.userId` (middleware verified the JWT). `supabaseAdmin` bypasses RLS, so `owner_id = context.userId` is the source of truth.
+- Reads stay on `context.supabase` so SELECT-side RLS continues to enforce membership.
 
-- Add `Anxiety` chip. Selected chip background = its category color (not brand purple).
-- Selecting filters markers shown on the map (and the recent list).
+This eliminates the "anon role at insert time" failure mode entirely while keeping the security boundary at the validated middleware.
 
-## 5. Location-aware submission
+### B. Tighten the policies (defensive, optional but recommended)
 
-- After category step, add a "Where are you praying from?" step:
-  - **Use my location** → `navigator.geolocation.getCurrentPosition` with prompt copy "Share your location so others can pray with you from where you are?"
-  - **Choose a region** → dropdown of ~30 country/continent presets with hard-coded center coordinates.
-- On submit, write `lat`/`lng` to `prayer_requests`; new pin appears on the map and in Recent Prayers.
+Migration to drop and recreate the four `circles` policies with `TO authenticated`. No behavior change for legitimate users; produces clearer errors for unauthenticated calls.
 
-## 6. Nav icon
+### C. Surface trigger errors clearly
 
-- `AppNav.tsx` already imports `Globe2` for Prayer Map; verify icon size + stroke matches Truth, and active state uses the same treatment as Truth.
+`enforce_circle_cap` raises specific messages (3-circle cap, account limited). Make `createCircle` re-throw the Postgres error message verbatim so users see the real reason instead of a generic string.
 
-## Technical notes
+## Files
 
-- New files: `src/components/prayer/PrayerGoogleMap.tsx`, `src/components/prayer/PinPanel.tsx`, `src/lib/regions.ts` (region presets + country lookup), `src/lib/mapStyle.ts`.
-- Edit: `src/routes/_authenticated/prayer-map.tsx` (swap `<RippleMap>` for new component, add region step), `src/components/nav/AppNav.tsx` (icon polish only if needed).
-- Data: insert tool to UPDATE seeded prayer rows with realistic coordinates.
-- No DB schema changes — `lat`/`lng` columns already exist.
-- Country lookup uses an offline lat/lng → ISO bounding-box approximation (no external geocoder, keeps it cheap).
-- API key: I'll request `VITE_GOOGLE_MAPS_API_KEY` via the secrets flow; until set, the map renders a "Set your Google Maps key" placeholder card so the rest of the page still works.
+- Edit `src/lib/circles.functions.ts` (use admin client for the insert, better error message).
+- New migration: re-scope circles RLS policies to `authenticated`.
 
-Ready to build on approval.
+## Out of scope
+
+- No schema changes to `circles`, `circle_members`, or triggers.
+- No changes to other server functions; they continue using `context.supabase`.
+
+Approve and I'll implement.
