@@ -62,12 +62,15 @@ function CirclesPage() {
             className="flex-1 bg-transparent px-3 py-2 text-sm focus:outline-none"
           />
           <button
-            disabled={!name.trim() || m.isPending}
-            className="rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-40"
+            disabled={!name.trim() || m.isPending || data.length >= 3}
+            className="rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Create
           </button>
         </div>
+        <p className="text-[11px] text-muted-foreground px-1">
+          {data.length}/3 circles · up to 50 members each · keep it close.
+        </p>
         <div className="flex flex-wrap gap-2">
           {SUGGESTED.map((s) => (
             <button
