@@ -12,15 +12,16 @@ export type PrayerRequestRow = {
   circle_id: string | null;
   lat: number | null;
   lng: number | null;
+  status: "open" | "answered" | "removed";
 };
 
 export const listPrayerRequests = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<{ items: PrayerRequestRow[]; error: string | null }> => {
-    // RLS already restricts visibility to public requests + the user's circles.
     const { data, error } = await context.supabase
       .from("prayer_requests")
-      .select("id, message, category, anonymous, created_at, user_id, circle_id, lat, lng")
+      .select("id, message, category, anonymous, created_at, user_id, circle_id, lat, lng, status")
+      .neq("status", "removed")
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) {
@@ -70,6 +71,48 @@ export const createPrayerRequest = createServerFn({ method: "POST" })
     return { id: row?.id ?? null };
   });
 
+export const updatePrayerRequest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string; message?: string; category?: string }) =>
+    z.object({
+      id: z.string().uuid(),
+      message: z.string().trim().min(1).max(1000).optional(),
+      category: z.string().max(64).optional(),
+    }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const patch: { message?: string; category?: string } = {};
+    if (data.message !== undefined) patch.message = data.message;
+    if (data.category !== undefined) patch.category = data.category;
+    const { error } = await context.supabase
+      .from("prayer_requests").update(patch)
+      .eq("id", data.id).eq("user_id", context.userId);
+    if (error) throw new Error(`Couldn't update request: ${error.message}`);
+    return { ok: true };
+  });
+
+export const markPrayerAnswered = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string }) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("prayer_requests").update({ status: "answered" })
+      .eq("id", data.id).eq("user_id", context.userId);
+    if (error) throw new Error(`Couldn't mark as answered: ${error.message}`);
+    return { ok: true };
+  });
+
+export const removePrayerRequest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string }) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("prayer_requests").delete()
+      .eq("id", data.id).eq("user_id", context.userId);
+    if (error) throw new Error(`Couldn't remove request: ${error.message}`);
+    return { ok: true };
+  });
+
 export const offerPrayer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { requestId: string }) =>
@@ -83,5 +126,52 @@ export const offerPrayer = createServerFn({ method: "POST" })
       console.error("[offerPrayer] supabase error:", error);
       throw new Error("Couldn't record your prayer.");
     }
+    return { ok: true };
+  });
+
+export const respondToRequest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { requestId: string }) => z.object({ requestId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("prayer_responses")
+      .insert({ request_id: data.requestId, responder_id: context.userId, status: "pending" });
+    if (error) throw new Error(`Couldn't send: ${error.message}`);
+    return { ok: true };
+  });
+
+export const requestConnect = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { requestId: string; recipientId: string }) =>
+    z.object({ requestId: z.string().uuid(), recipientId: z.string().uuid() }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    if (data.recipientId === context.userId) throw new Error("That's your own request.");
+    const { error } = await context.supabase
+      .from("connect_requests")
+      .insert({ request_id: data.requestId, requester_id: context.userId, recipient_id: data.recipientId });
+    if (error) throw new Error(`Couldn't connect: ${error.message}`);
+    return { ok: true };
+  });
+
+export const reportContent = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { subjectType: "prayer" | "comment"; subjectId: string; reason?: string }) =>
+    z.object({
+      subjectType: z.enum(["prayer", "comment"]),
+      subjectId: z.string().uuid(),
+      reason: z.string().max(500).optional(),
+    }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("reports")
+      .insert({
+        subject_type: data.subjectType,
+        subject_id: data.subjectId,
+        reporter_id: context.userId,
+        reason: data.reason ?? null,
+      });
+    if (error) throw new Error(`Couldn't report: ${error.message}`);
     return { ok: true };
   });

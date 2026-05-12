@@ -1,0 +1,229 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useState, useMemo } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { useServerFn } from "@tanstack/react-start";
+import { generateGuidance } from "@/lib/guidance.functions";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, BookOpen, ChevronDown, Search, Sparkles } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { GUEST_KEY } from "@/components/onboarding/OnboardingLayout";
+
+export const Route = createFileRoute("/truth")({
+  head: () => ({
+    meta: [
+      { title: "Truth — Selah" },
+      { name: "description", content: "Search your struggle and find biblical truth from across the Bible." },
+    ],
+  }),
+  component: TruthPage,
+});
+
+const CHIPS = ["Anxiety", "Fear", "Grief", "Anger", "Lust", "Confusion"] as const;
+const TAG_MAP: Record<string, string> = {
+  Anxiety: "anxiety", Fear: "fear", Grief: "grief", Anger: "anger", Lust: "lust", Confusion: "confusion",
+};
+
+type Verse = {
+  id: string; reference: string; text: string;
+  book_category: string; tags: string[]; why_applies: string | null;
+};
+
+function TruthPage() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  const [emotion, setEmotion] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState<{ q: string; e: string | null } | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [diving, setDiving] = useState<string | null>(null);
+  const generate = useServerFn(generateGuidance);
+
+  const { data, isFetching } = useQuery({
+    queryKey: ["truth-search", submitted?.q ?? "", submitted?.e ?? ""],
+    enabled: submitted !== null,
+    queryFn: async () => {
+      const tag = submitted?.e ? TAG_MAP[submitted.e] : null;
+      let q = supabase.from("verses").select("*").limit(50);
+      if (tag) q = q.contains("tags", [tag]);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      let rows = (data ?? []) as Verse[];
+      const needle = submitted?.q?.toLowerCase() ?? "";
+      if (needle.length > 1) {
+        if (!tag) {
+          for (const [kw, t] of Object.entries(TAG_MAP)) {
+            if (needle.includes(kw.toLowerCase())) { rows = rows.filter(v => v.tags.includes(t)); break; }
+          }
+        }
+        rows = rows
+          .map(v => ({ v, s: (v.text.toLowerCase().includes(needle) ? 2 : 0) + (v.reference.toLowerCase().includes(needle) ? 1 : 0) }))
+          .sort((a, b) => b.s - a.s)
+          .map(x => x.v);
+      }
+      const seen = new Set<string>();
+      const diverse: Verse[] = [];
+      for (const v of rows) {
+        if (!seen.has(v.book_category)) { diverse.push(v); seen.add(v.book_category); }
+        if (diverse.length >= 5) break;
+      }
+      for (const v of rows) {
+        if (diverse.length >= 5) break;
+        if (!diverse.includes(v)) diverse.push(v);
+      }
+      return diverse.slice(0, 5);
+    },
+    staleTime: 30_000,
+  });
+
+  function submit(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (!query.trim() && !emotion) return;
+    setSubmitted({ q: query.trim(), e: emotion });
+  }
+
+  function toggleEmotion(c: string) {
+    const next = emotion === c ? null : c;
+    setEmotion(next);
+    if (next || query.trim()) setSubmitted({ q: query.trim(), e: next });
+  }
+
+  async function goDeeper(verse: Verse) {
+    if (!user) {
+      const isGuest = typeof window !== "undefined" && localStorage.getItem(GUEST_KEY) === "true";
+      if (isGuest) {
+        toast("Save your journey to dive deeper.", { action: { label: "Sign up", onClick: () => navigate({ to: "/onboarding/account" }) } });
+      } else {
+        navigate({ to: "/auth" });
+      }
+      return;
+    }
+    setDiving(verse.id);
+    try {
+      const { sessionId } = await generate({ data: { input: query.trim() || verse.reference, category: emotion ?? undefined } });
+      navigate({ to: "/truth/$sessionId", params: { sessionId } });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't go deeper.");
+      setDiving(null);
+    }
+  }
+
+  const results = useMemo(() => data ?? [], [data]);
+
+  return (
+    <div className="mx-auto max-w-3xl px-5 py-10 pb-32 md:px-8 md:py-14 space-y-8 animate-fade-in">
+      <header className="space-y-3">
+        <span className="inline-flex items-center gap-2 rounded-full bg-[var(--gradient-truth)] px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
+          <Sparkles className="h-3 w-3" /> The Truth Layer
+        </span>
+        <h1 className="text-3xl md:text-[42px] font-semibold tracking-tight text-balance">
+          What are you going through?
+        </h1>
+        <p className="text-muted-foreground text-pretty">
+          Search a struggle or tap an emotion. We'll surface verses from across the Bible.
+        </p>
+      </header>
+
+      <form onSubmit={submit} className="selah-card selah-glow p-3">
+        <div className="relative flex items-center gap-2">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="I'm anxious about the future…"
+            className="flex-1 bg-transparent py-3 pl-10 pr-2 text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
+          />
+          <button
+            type="submit"
+            aria-label="Find truth"
+            disabled={!query.trim() && !emotion}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-40 active:scale-[0.97] transition"
+          >
+            <span className="hidden sm:inline">Find Truth</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </form>
+
+      <div className="flex flex-wrap gap-2">
+        {CHIPS.map((c) => {
+          const active = emotion === c;
+          return (
+            <button
+              key={c} type="button" onClick={() => toggleEmotion(c)}
+              aria-pressed={active}
+              className={cn(
+                "rounded-full px-4 py-1.5 text-sm font-medium border transition-all active:scale-[0.97]",
+                active
+                  ? "bg-[var(--gradient-cta)] text-primary-foreground border-transparent shadow-soft"
+                  : "bg-background/60 text-foreground border-border hover:border-primary/40"
+              )}
+            >
+              {c}
+            </button>
+          );
+        })}
+      </div>
+
+      {submitted && (
+        <section className="space-y-3">
+          <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
+            {isFetching ? "Searching…" : `${results.length} ${results.length === 1 ? "verse" : "verses"} for you`}
+          </h2>
+          {results.length === 0 && !isFetching && (
+            <p className="selah-card p-5 text-sm text-muted-foreground">
+              Nothing matched yet. Try a different word or pick an emotion.
+            </p>
+          )}
+          <ul className="space-y-3">
+            {results.map((v) => {
+              const isOpen = expanded === v.id;
+              return (
+                <li key={v.id} className="selah-card p-4 md:p-5 space-y-3 animate-fade-up">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] uppercase tracking-[0.25em] text-truth">{v.reference}</p>
+                      <p className="mt-2 text-base leading-relaxed text-foreground">{v.text}</p>
+                      {v.why_applies && (
+                        <p className="mt-2 text-xs text-muted-foreground italic">{v.why_applies}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => setExpanded(isOpen ? null : v.id)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-card/80 border border-border px-3.5 py-1.5 text-xs hover:bg-accent active:scale-[0.97]"
+                    >
+                      <BookOpen className="h-3 w-3" />
+                      {isOpen ? "Hide context" : "Show context"}
+                      <ChevronDown className={cn("h-3 w-3 transition-transform", isOpen && "rotate-180")} />
+                    </button>
+                    <button
+                      onClick={() => goDeeper(v)}
+                      disabled={diving === v.id}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[var(--gradient-cta)] px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50 active:scale-[0.97]"
+                    >
+                      {diving === v.id ? "…" : "Go deeper"} <ArrowRight className="h-3 w-3" />
+                    </button>
+                  </div>
+                  {isOpen && (
+                    <div className="rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground leading-relaxed animate-fade-in">
+                      Tap "Go deeper" for a personalized reflection with context, understanding, application, and a written prayer based on your situation.
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {!submitted && (
+        <p className="text-xs text-center text-muted-foreground py-6">
+          Type a struggle or tap an emotion to begin.
+        </p>
+      )}
+    </div>
+  );
+}

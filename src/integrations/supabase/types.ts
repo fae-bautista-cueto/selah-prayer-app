@@ -45,22 +45,76 @@ export type Database = {
       }
       circles: {
         Row: {
+          comments_open: boolean
           created_at: string
           id: string
           name: string
           owner_id: string
         }
         Insert: {
+          comments_open?: boolean
           created_at?: string
           id?: string
           name: string
           owner_id: string
         }
         Update: {
+          comments_open?: boolean
           created_at?: string
           id?: string
           name?: string
           owner_id?: string
+        }
+        Relationships: []
+      }
+      connect_requests: {
+        Row: {
+          created_at: string
+          id: string
+          recipient_id: string
+          request_id: string | null
+          requester_id: string
+          status: Database["public"]["Enums"]["connect_status"]
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          recipient_id: string
+          request_id?: string | null
+          requester_id: string
+          status?: Database["public"]["Enums"]["connect_status"]
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          recipient_id?: string
+          request_id?: string | null
+          requester_id?: string
+          status?: Database["public"]["Enums"]["connect_status"]
+        }
+        Relationships: []
+      }
+      feedback: {
+        Row: {
+          body: string
+          category: string
+          created_at: string
+          id: string
+          user_id: string | null
+        }
+        Insert: {
+          body: string
+          category: string
+          created_at?: string
+          id?: string
+          user_id?: string | null
+        }
+        Update: {
+          body?: string
+          category?: string
+          created_at?: string
+          id?: string
+          user_id?: string | null
         }
         Relationships: []
       }
@@ -69,24 +123,33 @@ export type Database = {
           body: string
           created_at: string
           id: string
+          is_draft: boolean
           kind: Database["public"]["Enums"]["journal_kind"]
           session_id: string | null
+          title: string | null
+          updated_at: string
           user_id: string
         }
         Insert: {
           body: string
           created_at?: string
           id?: string
+          is_draft?: boolean
           kind?: Database["public"]["Enums"]["journal_kind"]
           session_id?: string | null
+          title?: string | null
+          updated_at?: string
           user_id: string
         }
         Update: {
           body?: string
           created_at?: string
           id?: string
+          is_draft?: boolean
           kind?: Database["public"]["Enums"]["journal_kind"]
           session_id?: string | null
+          title?: string | null
+          updated_at?: string
           user_id?: string
         }
         Relationships: [
@@ -99,16 +162,77 @@ export type Database = {
           },
         ]
       }
+      messages: {
+        Row: {
+          body: string
+          connect_id: string
+          created_at: string
+          id: string
+          sender_id: string
+        }
+        Insert: {
+          body: string
+          connect_id: string
+          created_at?: string
+          id?: string
+          sender_id: string
+        }
+        Update: {
+          body?: string
+          connect_id?: string
+          created_at?: string
+          id?: string
+          sender_id?: string
+        }
+        Relationships: []
+      }
+      onboarding_profiles: {
+        Row: {
+          carrying: string[]
+          carrying_other: string | null
+          created_at: string
+          denomination: string | null
+          engage: string[]
+          intentions: string[]
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          carrying?: string[]
+          carrying_other?: string | null
+          created_at?: string
+          denomination?: string | null
+          engage?: string[]
+          intentions?: string[]
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          carrying?: string[]
+          carrying_other?: string | null
+          created_at?: string
+          denomination?: string | null
+          engage?: string[]
+          intentions?: string[]
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       prayer_requests: {
         Row: {
           anonymous: boolean
           category: string | null
           circle_id: string | null
           created_at: string
+          hidden_by_reports: boolean
           id: string
           lat: number | null
           lng: number | null
           message: string
+          pending_review: boolean
+          status: Database["public"]["Enums"]["prayer_status"]
+          updated_at: string
           user_id: string
         }
         Insert: {
@@ -116,10 +240,14 @@ export type Database = {
           category?: string | null
           circle_id?: string | null
           created_at?: string
+          hidden_by_reports?: boolean
           id?: string
           lat?: number | null
           lng?: number | null
           message: string
+          pending_review?: boolean
+          status?: Database["public"]["Enums"]["prayer_status"]
+          updated_at?: string
           user_id: string
         }
         Update: {
@@ -127,10 +255,14 @@ export type Database = {
           category?: string | null
           circle_id?: string | null
           created_at?: string
+          hidden_by_reports?: boolean
           id?: string
           lat?: number | null
           lng?: number | null
           message?: string
+          pending_review?: boolean
+          status?: Database["public"]["Enums"]["prayer_status"]
+          updated_at?: string
           user_id?: string
         }
         Relationships: [
@@ -142,6 +274,36 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      prayer_responses: {
+        Row: {
+          approved_at: string | null
+          body: string | null
+          created_at: string
+          id: string
+          request_id: string
+          responder_id: string
+          status: Database["public"]["Enums"]["response_status"]
+        }
+        Insert: {
+          approved_at?: string | null
+          body?: string | null
+          created_at?: string
+          id?: string
+          request_id: string
+          responder_id: string
+          status?: Database["public"]["Enums"]["response_status"]
+        }
+        Update: {
+          approved_at?: string | null
+          body?: string | null
+          created_at?: string
+          id?: string
+          request_id?: string
+          responder_id?: string
+          status?: Database["public"]["Enums"]["response_status"]
+        }
+        Relationships: []
       }
       prayers_offered: {
         Row: {
@@ -187,6 +349,36 @@ export type Database = {
           created_at?: string
           display_name?: string | null
           id?: string
+        }
+        Relationships: []
+      }
+      reports: {
+        Row: {
+          created_at: string
+          id: string
+          reason: string | null
+          reporter_id: string
+          subject_id: string
+          subject_owner_id: string | null
+          subject_type: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          reason?: string | null
+          reporter_id: string
+          subject_id: string
+          subject_owner_id?: string | null
+          subject_type: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          reason?: string | null
+          reporter_id?: string
+          subject_id?: string
+          subject_owner_id?: string | null
+          subject_type?: string
         }
         Relationships: []
       }
@@ -250,6 +442,81 @@ export type Database = {
         }
         Relationships: []
       }
+      users_limited: {
+        Row: {
+          expires_at: string
+          reason: string | null
+          started_at: string
+          user_id: string
+        }
+        Insert: {
+          expires_at: string
+          reason?: string | null
+          started_at?: string
+          user_id: string
+        }
+        Update: {
+          expires_at?: string
+          reason?: string | null
+          started_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      verses: {
+        Row: {
+          book_category: string
+          created_at: string
+          id: string
+          reference: string
+          tags: string[]
+          text: string
+          why_applies: string | null
+        }
+        Insert: {
+          book_category: string
+          created_at?: string
+          id?: string
+          reference: string
+          tags?: string[]
+          text: string
+          why_applies?: string | null
+        }
+        Update: {
+          book_category?: string
+          created_at?: string
+          id?: string
+          reference?: string
+          tags?: string[]
+          text?: string
+          why_applies?: string | null
+        }
+        Relationships: []
+      }
+      verses_saved: {
+        Row: {
+          created_at: string
+          id: string
+          reference: string
+          text: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          reference: string
+          text: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          reference?: string
+          text?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -270,7 +537,10 @@ export type Database = {
     Enums: {
       app_role: "admin" | "user"
       circle_role: "owner" | "member"
+      connect_status: "pending" | "accepted" | "declined"
       journal_kind: "reflection" | "saved_verse" | "answered_prayer"
+      prayer_status: "open" | "answered" | "removed"
+      response_status: "pending" | "approved" | "declined"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -400,7 +670,10 @@ export const Constants = {
     Enums: {
       app_role: ["admin", "user"],
       circle_role: ["owner", "member"],
+      connect_status: ["pending", "accepted", "declined"],
       journal_kind: ["reflection", "saved_verse", "answered_prayer"],
+      prayer_status: ["open", "answered", "removed"],
+      response_status: ["pending", "approved", "declined"],
     },
   },
 } as const

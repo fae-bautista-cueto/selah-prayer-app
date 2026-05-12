@@ -1,9 +1,13 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/hooks/use-auth";
 import { useState } from "react";
-import { LogOut, Trash2 } from "lucide-react";
+import { LogOut, Trash2, ChevronRight, MessageSquare, HelpCircle, FileText, Info } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { getOnboardingProfile, getMyStats } from "@/lib/onboarding.functions";
+import { submitFeedback } from "@/lib/feedback.functions";
 
 export const Route = createFileRoute("/_authenticated/profile")({
   component: ProfilePage,
@@ -12,79 +16,164 @@ export const Route = createFileRoute("/_authenticated/profile")({
 function ProfilePage() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
+  const getProfile = useServerFn(getOnboardingProfile);
+  const getStats = useServerFn(getMyStats);
+  const sendFeedback = useServerFn(submitFeedback);
+
+  const { data: profile } = useQuery({ queryKey: ["onboarding"], queryFn: () => getProfile() });
+  const { data: stats } = useQuery({ queryKey: ["my-stats"], queryFn: () => getStats() });
+
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [fbCat, setFbCat] = useState<"bug" | "feature" | "content" | "other">("bug");
+  const [fbBody, setFbBody] = useState("");
 
-  async function handleLogout() {
-    await signOut();
-    navigate({ to: "/" });
-  }
+  async function handleLogout() { await signOut(); navigate({ to: "/" }); }
 
   async function handleDelete() {
     setDeleting(true);
     try {
-      // Wipe user-owned rows; auth row will be cleaned up server-side later.
       await Promise.all([
         supabase.from("journal_entries").delete().eq("user_id", user!.id),
         supabase.from("prayer_requests").delete().eq("user_id", user!.id),
         supabase.from("sessions").delete().eq("user_id", user!.id),
+        supabase.from("onboarding_profiles").delete().eq("user_id", user!.id),
       ]);
       await signOut();
       toast.success("Your data has been removed.");
       navigate({ to: "/" });
-    } catch {
-      toast.error("Couldn't delete account.");
-      setDeleting(false);
-    }
+    } catch { toast.error("Couldn't delete account."); setDeleting(false); }
   }
 
+  const sections: { key: string; label: string; values: string[] | null }[] = [
+    { key: "carrying", label: "What you're carrying", values: profile?.carrying ?? null },
+    { key: "engage", label: "How you engage", values: profile?.engage ?? null },
+    { key: "denomination", label: "Faith background", values: profile?.denomination ? [profile.denomination] : null },
+    { key: "intentions", label: "What you hope to find", values: profile?.intentions ?? null },
+  ];
+
+  const statItems = [
+    { label: "Prayers requested", value: stats?.prayersRequested ?? 0 },
+    { label: "Marked answered", value: stats?.prayersAnswered ?? 0 },
+    { label: "I prayed for", value: stats?.prayedForOthers ?? 0 },
+    { label: "Verses saved", value: stats?.versesSaved ?? 0 },
+    { label: "Journal entries", value: stats?.journalEntries ?? 0 },
+    { label: "Circles joined", value: stats?.circlesJoined ?? 0 },
+  ];
+
   return (
-    <div className="max-w-xl mx-auto px-5 md:px-8 py-10 space-y-8 animate-fade-in pb-32">
+    <div className="max-w-2xl mx-auto px-5 md:px-8 py-10 space-y-8 animate-fade-in pb-32">
       <h1 className="text-2xl font-light">Profile</h1>
 
-      <div className="selah-card p-5 space-y-1">
+      <div className="selah-card p-4 md:p-5 space-y-1">
         <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">Email</p>
         <p className="text-sm">{user?.email}</p>
       </div>
 
+      {/* Onboarding profile sections */}
+      <section className="space-y-3">
+        <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Your space</h2>
+        <div className="space-y-3">
+          {sections.map(s => (
+            <div key={s.key} className="selah-card p-4 md:p-5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">{s.label}</p>
+                <Link to="/onboarding/welcome" className="text-xs text-primary hover:underline">Edit</Link>
+              </div>
+              {s.values && s.values.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {s.values.map(v => (
+                    <span key={v} className="text-xs rounded-full bg-muted px-2.5 py-1 text-foreground">{v}</span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground italic">Not set yet.</p>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Stats */}
+      <section className="space-y-3">
+        <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">My Journey</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {statItems.map(s => (
+            <div key={s.label} className="selah-card p-4 text-center">
+              <p className="text-2xl font-semibold">{s.value}</p>
+              <p className="text-[11px] text-muted-foreground mt-1">{s.label}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Support */}
+      <section className="space-y-3">
+        <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Support</h2>
+        <ul className="selah-card divide-y divide-border overflow-hidden">
+          <SupportRow icon={<MessageSquare className="h-4 w-4" />} label="Submit feedback" onClick={() => setFeedbackOpen(true)} />
+          <SupportRow icon={<HelpCircle className="h-4 w-4" />} label="Help & FAQ" onClick={() => toast("Coming soon.")} />
+          <SupportRow icon={<FileText className="h-4 w-4" />} label="Privacy & Terms" onClick={() => toast("Coming soon.")} />
+          <SupportRow icon={<Info className="h-4 w-4" />} label="About Selah" onClick={() => toast("Selah — A quiet place for honest faith. v0.2")} />
+        </ul>
+      </section>
+
       <div className="space-y-3">
-        <button
-          onClick={handleLogout}
-          className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-card text-sm shadow-soft hover:opacity-90"
-        >
+        <button onClick={handleLogout} className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-card border border-border text-sm hover:bg-accent">
           <LogOut className="h-4 w-4" /> Sign out
         </button>
-
         {!confirming ? (
-          <button
-            onClick={() => setConfirming(true)}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full text-sm text-destructive hover:bg-destructive/5"
-          >
+          <button onClick={() => setConfirming(true)} className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full text-sm text-destructive hover:bg-destructive/5">
             <Trash2 className="h-4 w-4" /> Delete account
           </button>
         ) : (
           <div className="selah-card p-4 space-y-3">
-            <p className="text-sm text-foreground">
-              This permanently removes your sessions, journal, and prayer requests.
-            </p>
+            <p className="text-sm">This permanently removes your sessions, journal, prayer requests, and preferences.</p>
             <div className="flex gap-2">
-              <button
-                onClick={() => setConfirming(false)}
-                className="flex-1 px-4 py-2 rounded-full bg-card text-sm"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDelete}
-                disabled={deleting}
-                className="flex-1 px-4 py-2 rounded-full bg-destructive text-destructive-foreground text-sm disabled:opacity-50"
-              >
+              <button onClick={() => setConfirming(false)} className="flex-1 px-4 py-2 rounded-full bg-card border border-border text-sm">Cancel</button>
+              <button onClick={handleDelete} disabled={deleting} className="flex-1 px-4 py-2 rounded-full bg-destructive text-destructive-foreground text-sm disabled:opacity-50">
                 {deleting ? "…" : "Yes, delete"}
               </button>
             </div>
           </div>
         )}
       </div>
+
+      {feedbackOpen && (
+        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-foreground/20 backdrop-blur-sm" onClick={() => setFeedbackOpen(false)}>
+          <div className="selah-card p-5 m-3 w-full md:max-w-md space-y-3" onClick={e => e.stopPropagation()}>
+            <h2 className="text-sm font-medium">Submit feedback</h2>
+            <select value={fbCat} onChange={e => setFbCat(e.target.value as typeof fbCat)} className="w-full rounded-full border border-border bg-card px-3 py-2 text-sm">
+              <option value="bug">Bug</option>
+              <option value="feature">Feature request</option>
+              <option value="content">Content issue</option>
+              <option value="other">Other</option>
+            </select>
+            <textarea value={fbBody} onChange={e => setFbBody(e.target.value)} rows={4} placeholder="Tell us what's on your mind…"
+              className="w-full rounded-2xl border border-border bg-background/60 p-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring" />
+            <div className="flex gap-2 justify-end">
+              <button onClick={() => setFeedbackOpen(false)} className="rounded-full px-4 py-2 text-sm bg-card border border-border">Cancel</button>
+              <button onClick={() => sendFeedback({ data: { category: fbCat, body: fbBody.trim() } }).then(() => { toast.success("Thank you."); setFeedbackOpen(false); setFbBody(""); }).catch((e: Error) => toast.error(e.message))}
+                disabled={fbBody.trim().length < 3}
+                className="rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
+                Send
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+function SupportRow({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
+  return (
+    <li>
+      <button onClick={onClick} className="w-full flex items-center justify-between gap-3 px-4 py-3 hover:bg-accent text-sm">
+        <span className="flex items-center gap-3 text-foreground">{icon}{label}</span>
+        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+      </button>
+    </li>
   );
 }

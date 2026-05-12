@@ -1,0 +1,80 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { z } from "zod";
+
+export type OnboardingProfile = {
+  user_id: string;
+  carrying: string[];
+  carrying_other: string | null;
+  engage: string[];
+  denomination: string | null;
+  intentions: string[];
+};
+
+export const getOnboardingProfile = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<OnboardingProfile | null> => {
+    const { data } = await context.supabase
+      .from("onboarding_profiles")
+      .select("user_id, carrying, carrying_other, engage, denomination, intentions")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    return (data as OnboardingProfile | null) ?? null;
+  });
+
+export const upsertOnboardingProfile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: {
+    carrying?: string[];
+    carrying_other?: string | null;
+    engage?: string[];
+    denomination?: string | null;
+    intentions?: string[];
+  }) =>
+    z.object({
+      carrying: z.array(z.string()).optional(),
+      carrying_other: z.string().nullable().optional(),
+      engage: z.array(z.string()).optional(),
+      denomination: z.string().nullable().optional(),
+      intentions: z.array(z.string()).optional(),
+    }).parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const payload = {
+      user_id: context.userId,
+      carrying: data.carrying ?? [],
+      carrying_other: data.carrying_other ?? null,
+      engage: data.engage ?? [],
+      denomination: data.denomination ?? null,
+      intentions: data.intentions ?? [],
+    };
+    const { error } = await context.supabase
+      .from("onboarding_profiles")
+      .upsert(payload, { onConflict: "user_id" });
+    if (error) throw new Error(`Couldn't save your preferences: ${error.message}`);
+    return { ok: true };
+  });
+
+export const getMyStats = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabase, userId } = context;
+    const [pr, ans, off, jr, sv, cm] = await Promise.all([
+      supabase.from("prayer_requests").select("id", { count: "exact", head: true }).eq("user_id", userId),
+      supabase.from("prayer_requests").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "answered"),
+      supabase.from("prayers_offered").select("id", { count: "exact", head: true }).eq("user_id", userId),
+      supabase.from("journal_entries").select("id", { count: "exact", head: true }).eq("user_id", userId),
+      supabase.from("verses_saved").select("id", { count: "exact", head: true }).eq("user_id", userId),
+      supabase.from("circle_members").select("circle_id", { count: "exact", head: true }).eq("user_id", userId),
+    ]);
+    return {
+      prayersRequested: pr.count ?? 0,
+      prayersAnswered: ans.count ?? 0,
+      prayersOffered: off.count ?? 0,
+      journalEntries: jr.count ?? 0,
+      versesSaved: sv.count ?? 0,
+      circlesJoined: cm.count ?? 0,
+      prayedForOthers: off.count ?? 0,
+      prayedForMe: 0,
+    };
+  });
