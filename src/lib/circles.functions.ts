@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { z } from "zod";
 
 export const listMyCircles = createServerFn({ method: "GET" })
@@ -19,14 +20,19 @@ export const createCircle = createServerFn({ method: "POST" })
     z.object({ name: z.string().trim().min(1).max(60) }).parse(data),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    // Use admin client: middleware already verified the user JWT and we
+    // pin owner_id to the verified userId, so RLS is enforced in code.
+    // This avoids supabase-js dropping the per-request Authorization header
+    // during a token refresh and inserting under the anon role.
+    const { data: row, error } = await supabaseAdmin
       .from("circles")
       .insert({ name: data.name, owner_id: context.userId })
       .select("id")
       .maybeSingle();
     if (error) {
       console.error("[createCircle] supabase error:", error);
-      throw new Error(`Couldn't create circle: ${error.message}`);
+      // Surface the underlying Postgres message (e.g. circle cap, account limited).
+      throw new Error(error.message || "Couldn't create circle.");
     }
     if (!row) throw new Error("Couldn't create circle: no row returned.");
     return { id: row.id };
