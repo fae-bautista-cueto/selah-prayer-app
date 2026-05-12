@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { memo, useRef } from "react";
 
 type Point = { id: string; lat: number; lng: number };
 
