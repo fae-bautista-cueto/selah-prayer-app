@@ -37,18 +37,50 @@ Return only valid JSON with this exact shape:
 }
 Do not wrap the JSON in markdown. Do not add any text outside the JSON.`;
 
-function parseGuidance(text: string) {
-  const trimmed = text.trim();
-  const jsonText = trimmed.startsWith("{")
-    ? trimmed
-    : trimmed.match(/\{[\s\S]*\}/)?.[0];
+class ParseFailed extends Error {
+  preview: string;
+  constructor(preview: string) {
+    super(`PARSE_FAILED preview=${preview}`);
+    this.name = "ParseFailed";
+    this.preview = preview;
+  }
+}
 
-  if (!jsonText) {
-    throw new Error("Guidance response did not include JSON.");
+function parseGuidance(text: string) {
+  let cleaned = text.trim();
+  // strip ```json ... ``` or ``` ... ``` fences
+  cleaned = cleaned.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+
+  let jsonText: string | undefined;
+  if (cleaned.startsWith("{")) {
+    jsonText = cleaned;
+  } else {
+    // greedy match — first { to last }
+    const first = cleaned.indexOf("{");
+    const last = cleaned.lastIndexOf("}");
+    if (first !== -1 && last > first) jsonText = cleaned.slice(first, last + 1);
   }
 
-  return GuidanceSchema.parse(JSON.parse(jsonText));
+  if (!jsonText) throw new ParseFailed(text.slice(0, 200));
+
+  try {
+    return GuidanceSchema.parse(JSON.parse(jsonText));
+  } catch {
+    throw new ParseFailed(text.slice(0, 200));
+  }
 }
+
+const FALLBACK_GUIDANCE: z.infer<typeof GuidanceSchema> = {
+  scripture: {
+    reference: "Psalm 34:18",
+    text: "The Lord is near to the brokenhearted and saves the crushed in spirit.",
+    translation: "ESV",
+  },
+  context: "Psalm 34 is David's song of deliverance, written when he was hiding from danger and felt undone. He addresses people who are weary and afraid, reminding them that God draws close in their lowest moments.",
+  understanding: "Whatever you are carrying, this verse meets you where you are. Nearness is not a reward for getting it together; it is offered when the spirit feels crushed. You are not alone in this.",
+  application: "Let yourself be still for a moment instead of fixing. Name what hurts honestly, and trust that being heard is the first kind of help.",
+  prayer: "Lord, I bring You what I cannot carry alone. Be near in the places I have hidden. Quiet what is loud in me, and remind me that I am held. Amen.",
+};
 
 export const generateGuidance = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
