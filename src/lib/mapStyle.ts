@@ -1,5 +1,6 @@
 // Soft warm-gray Selah map style. Hides POI/transit/business labels.
-export const SELAH_MAP_STYLE: google.maps.MapTypeStyle[] = [
+// Typed loosely to avoid pulling @types/google.maps into the bundle.
+export const SELAH_MAP_STYLE: Array<Record<string, unknown>> = [
   { elementType: "geometry", stylers: [{ color: "#efe9e1" }] },
   { elementType: "labels.text.fill", stylers: [{ color: "#7a6f63" }] },
   { elementType: "labels.text.stroke", stylers: [{ color: "#f5f0ea" }] },
