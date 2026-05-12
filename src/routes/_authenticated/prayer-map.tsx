@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { listPrayerRequests, offerPrayer } from "@/lib/prayer.functions";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
-import { HandHeart, Plus, X } from "lucide-react";
+import { Globe2, HandHeart, Plus, X } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { WorldMap } from "@/components/prayer-map/WorldMap";
 
@@ -52,27 +52,33 @@ function PrayerMapPage() {
   }, [data]);
 
   return (
-    <div className="max-w-5xl mx-auto px-4 md:px-8 py-8 md:py-12 space-y-6 animate-fade-in pb-32">
-      <header className="flex items-center justify-between">
+    <div className="mx-auto max-w-6xl px-4 py-10 pb-32 md:px-8 md:py-14 space-y-8 animate-fade-in">
+      <header className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-light">Prayer Map</h1>
-          <p className="text-xs text-muted-foreground mt-1">
+          <span className="inline-flex items-center gap-2 rounded-full bg-[var(--gradient-prayer)] px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
+            <Globe2 className="h-3 w-3" /> The Prayer Map
+          </span>
+          <h1 className="mt-4 text-3xl font-semibold md:text-[42px]">Prayer around the world.</h1>
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground md:text-base">
             Quiet prayers from believers around the world.
           </p>
         </div>
         <Link
           to="/prayer-map/new"
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-primary text-primary-foreground text-sm shadow-soft"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--gradient-prayer)] px-3.5 py-2 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.02]"
         >
           <Plus className="h-3.5 w-3.5" /> Request
         </Link>
       </header>
 
-      <div className="selah-card p-3 md:p-5">
-        <WorldMap
-          points={points}
-          onSelect={(id) => setSelected(points.find((p) => p.id === id)?.request ?? null)}
-        />
+      <div className="glass relative overflow-hidden p-3 shadow-soft md:p-5">
+        <div className="pointer-events-none absolute inset-0 opacity-60 bg-[var(--gradient-hero)]" />
+        <div className="relative">
+          <WorldMap
+            points={points}
+            onSelect={(id) => setSelected(points.find((p) => p.id === id)?.request ?? null)}
+          />
+        </div>
         {isLoading ? (
           <p className="text-xs text-center text-muted-foreground py-3">…</p>
         ) : points.length === 0 ? (
@@ -88,7 +94,7 @@ function PrayerMapPage() {
           onClick={() => setSelected(null)}
         >
           <div
-            className="w-full md:max-w-md selah-card p-6 m-3 space-y-4 animate-fade-up"
+            className="w-full md:max-w-md glass p-6 m-3 space-y-4 animate-fade-up shadow-soft"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -112,7 +118,7 @@ function PrayerMapPage() {
             <button
               onClick={() => m.mutate(selected.id)}
               disabled={m.isPending}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-prayer text-primary-foreground text-sm disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[var(--gradient-prayer)] px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50"
             >
               <HandHeart className="h-4 w-4" /> Pray for this
             </button>
