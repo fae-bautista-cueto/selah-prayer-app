@@ -39,7 +39,7 @@ export const generateGuidance = createServerFn({ method: "POST" })
     if (!apiKey) throw new Error("AI is not configured. Please try again later.");
 
     const gateway = createLovableAiGatewayProvider(apiKey);
-    const model = gateway("google/gemini-3-flash-preview");
+    const model = gateway("google/gemini-2.5-flash");
 
     const userPrompt = `The person shares: "${data.input}"${data.category ? `\nCategory hint: ${data.category}` : ""}`;
 
