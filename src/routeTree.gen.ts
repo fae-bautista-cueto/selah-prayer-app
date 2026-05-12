@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as TruthRouteImport } from './routes/truth'
+import { Route as HelpRouteImport } from './routes/help'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as IndexRouteImport } from './routes/index'
@@ -31,6 +32,11 @@ import { Route as AuthenticatedCirclesCircleIdRouteImport } from './routes/_auth
 const TruthRoute = TruthRouteImport.update({
   id: '/truth',
   path: '/truth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HelpRoute = HelpRouteImport.update({
+  id: '/help',
+  path: '/help',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -123,6 +129,7 @@ const AuthenticatedCirclesCircleIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/help': typeof HelpRoute
   '/truth': typeof TruthRoute
   '/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/journal': typeof AuthenticatedJournalRoute
@@ -142,6 +149,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/help': typeof HelpRoute
   '/truth': typeof TruthRoute
   '/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/journal': typeof AuthenticatedJournalRoute
@@ -163,6 +171,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/auth': typeof AuthRoute
+  '/help': typeof HelpRoute
   '/truth': typeof TruthRoute
   '/_authenticated/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/_authenticated/journal': typeof AuthenticatedJournalRoute
@@ -184,6 +193,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/help'
     | '/truth'
     | '/circles'
     | '/journal'
@@ -203,6 +213,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/help'
     | '/truth'
     | '/circles'
     | '/journal'
@@ -223,6 +234,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/help'
     | '/truth'
     | '/_authenticated/circles'
     | '/_authenticated/journal'
@@ -244,6 +256,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   AuthRoute: typeof AuthRoute
+  HelpRoute: typeof HelpRoute
   TruthRoute: typeof TruthRoute
   OnboardingAccountRoute: typeof OnboardingAccountRoute
   OnboardingBackgroundRoute: typeof OnboardingBackgroundRoute
@@ -262,6 +275,13 @@ declare module '@tanstack/react-router' {
       path: '/truth'
       fullPath: '/truth'
       preLoaderRoute: typeof TruthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/help': {
+      id: '/help'
+      path: '/help'
+      fullPath: '/help'
+      preLoaderRoute: typeof HelpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth': {
@@ -421,6 +441,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   AuthRoute: AuthRoute,
+  HelpRoute: HelpRoute,
   TruthRoute: TruthRoute,
   OnboardingAccountRoute: OnboardingAccountRoute,
   OnboardingBackgroundRoute: OnboardingBackgroundRoute,
