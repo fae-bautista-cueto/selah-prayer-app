@@ -12,6 +12,14 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as OnboardingIndexRouteImport } from './routes/onboarding.index'
+import { Route as OnboardingWelcomeRouteImport } from './routes/onboarding.welcome'
+import { Route as OnboardingReadyRouteImport } from './routes/onboarding.ready'
+import { Route as OnboardingIntentionsRouteImport } from './routes/onboarding.intentions'
+import { Route as OnboardingEngageRouteImport } from './routes/onboarding.engage'
+import { Route as OnboardingCarryingRouteImport } from './routes/onboarding.carrying'
+import { Route as OnboardingBackgroundRouteImport } from './routes/onboarding.background'
+import { Route as OnboardingAccountRouteImport } from './routes/onboarding.account'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
 import { Route as AuthenticatedPrayerMapRouteImport } from './routes/_authenticated/prayer-map'
 import { Route as AuthenticatedJournalRouteImport } from './routes/_authenticated/journal'
@@ -32,6 +40,46 @@ const AuthenticatedRoute = AuthenticatedRouteImport.update({
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingIndexRoute = OnboardingIndexRouteImport.update({
+  id: '/onboarding/',
+  path: '/onboarding/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingWelcomeRoute = OnboardingWelcomeRouteImport.update({
+  id: '/onboarding/welcome',
+  path: '/onboarding/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingReadyRoute = OnboardingReadyRouteImport.update({
+  id: '/onboarding/ready',
+  path: '/onboarding/ready',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingIntentionsRoute = OnboardingIntentionsRouteImport.update({
+  id: '/onboarding/intentions',
+  path: '/onboarding/intentions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingEngageRoute = OnboardingEngageRouteImport.update({
+  id: '/onboarding/engage',
+  path: '/onboarding/engage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingCarryingRoute = OnboardingCarryingRouteImport.update({
+  id: '/onboarding/carrying',
+  path: '/onboarding/carrying',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingBackgroundRoute = OnboardingBackgroundRouteImport.update({
+  id: '/onboarding/background',
+  path: '/onboarding/background',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingAccountRoute = OnboardingAccountRouteImport.update({
+  id: '/onboarding/account',
+  path: '/onboarding/account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
@@ -80,6 +128,14 @@ export interface FileRoutesByFullPath {
   '/journal': typeof AuthenticatedJournalRoute
   '/prayer-map': typeof AuthenticatedPrayerMapRouteWithChildren
   '/profile': typeof AuthenticatedProfileRoute
+  '/onboarding/account': typeof OnboardingAccountRoute
+  '/onboarding/background': typeof OnboardingBackgroundRoute
+  '/onboarding/carrying': typeof OnboardingCarryingRoute
+  '/onboarding/engage': typeof OnboardingEngageRoute
+  '/onboarding/intentions': typeof OnboardingIntentionsRoute
+  '/onboarding/ready': typeof OnboardingReadyRoute
+  '/onboarding/welcome': typeof OnboardingWelcomeRoute
+  '/onboarding/': typeof OnboardingIndexRoute
   '/circles/$circleId': typeof AuthenticatedCirclesCircleIdRoute
   '/prayer-map/new': typeof AuthenticatedPrayerMapNewRoute
   '/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
@@ -91,6 +147,14 @@ export interface FileRoutesByTo {
   '/journal': typeof AuthenticatedJournalRoute
   '/prayer-map': typeof AuthenticatedPrayerMapRouteWithChildren
   '/profile': typeof AuthenticatedProfileRoute
+  '/onboarding/account': typeof OnboardingAccountRoute
+  '/onboarding/background': typeof OnboardingBackgroundRoute
+  '/onboarding/carrying': typeof OnboardingCarryingRoute
+  '/onboarding/engage': typeof OnboardingEngageRoute
+  '/onboarding/intentions': typeof OnboardingIntentionsRoute
+  '/onboarding/ready': typeof OnboardingReadyRoute
+  '/onboarding/welcome': typeof OnboardingWelcomeRoute
+  '/onboarding': typeof OnboardingIndexRoute
   '/circles/$circleId': typeof AuthenticatedCirclesCircleIdRoute
   '/prayer-map/new': typeof AuthenticatedPrayerMapNewRoute
   '/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
@@ -104,6 +168,14 @@ export interface FileRoutesById {
   '/_authenticated/journal': typeof AuthenticatedJournalRoute
   '/_authenticated/prayer-map': typeof AuthenticatedPrayerMapRouteWithChildren
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
+  '/onboarding/account': typeof OnboardingAccountRoute
+  '/onboarding/background': typeof OnboardingBackgroundRoute
+  '/onboarding/carrying': typeof OnboardingCarryingRoute
+  '/onboarding/engage': typeof OnboardingEngageRoute
+  '/onboarding/intentions': typeof OnboardingIntentionsRoute
+  '/onboarding/ready': typeof OnboardingReadyRoute
+  '/onboarding/welcome': typeof OnboardingWelcomeRoute
+  '/onboarding/': typeof OnboardingIndexRoute
   '/_authenticated/circles/$circleId': typeof AuthenticatedCirclesCircleIdRoute
   '/_authenticated/prayer-map/new': typeof AuthenticatedPrayerMapNewRoute
   '/_authenticated/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
@@ -117,6 +189,14 @@ export interface FileRouteTypes {
     | '/journal'
     | '/prayer-map'
     | '/profile'
+    | '/onboarding/account'
+    | '/onboarding/background'
+    | '/onboarding/carrying'
+    | '/onboarding/engage'
+    | '/onboarding/intentions'
+    | '/onboarding/ready'
+    | '/onboarding/welcome'
+    | '/onboarding/'
     | '/circles/$circleId'
     | '/prayer-map/new'
     | '/truth/$sessionId'
@@ -128,6 +208,14 @@ export interface FileRouteTypes {
     | '/journal'
     | '/prayer-map'
     | '/profile'
+    | '/onboarding/account'
+    | '/onboarding/background'
+    | '/onboarding/carrying'
+    | '/onboarding/engage'
+    | '/onboarding/intentions'
+    | '/onboarding/ready'
+    | '/onboarding/welcome'
+    | '/onboarding'
     | '/circles/$circleId'
     | '/prayer-map/new'
     | '/truth/$sessionId'
@@ -140,6 +228,14 @@ export interface FileRouteTypes {
     | '/_authenticated/journal'
     | '/_authenticated/prayer-map'
     | '/_authenticated/profile'
+    | '/onboarding/account'
+    | '/onboarding/background'
+    | '/onboarding/carrying'
+    | '/onboarding/engage'
+    | '/onboarding/intentions'
+    | '/onboarding/ready'
+    | '/onboarding/welcome'
+    | '/onboarding/'
     | '/_authenticated/circles/$circleId'
     | '/_authenticated/prayer-map/new'
     | '/_authenticated/truth/$sessionId'
@@ -149,6 +245,14 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   AuthRoute: typeof AuthRoute
+  OnboardingAccountRoute: typeof OnboardingAccountRoute
+  OnboardingBackgroundRoute: typeof OnboardingBackgroundRoute
+  OnboardingCarryingRoute: typeof OnboardingCarryingRoute
+  OnboardingEngageRoute: typeof OnboardingEngageRoute
+  OnboardingIntentionsRoute: typeof OnboardingIntentionsRoute
+  OnboardingReadyRoute: typeof OnboardingReadyRoute
+  OnboardingWelcomeRoute: typeof OnboardingWelcomeRoute
+  OnboardingIndexRoute: typeof OnboardingIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -172,6 +276,62 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/': {
+      id: '/onboarding/'
+      path: '/onboarding'
+      fullPath: '/onboarding/'
+      preLoaderRoute: typeof OnboardingIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/welcome': {
+      id: '/onboarding/welcome'
+      path: '/onboarding/welcome'
+      fullPath: '/onboarding/welcome'
+      preLoaderRoute: typeof OnboardingWelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/ready': {
+      id: '/onboarding/ready'
+      path: '/onboarding/ready'
+      fullPath: '/onboarding/ready'
+      preLoaderRoute: typeof OnboardingReadyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/intentions': {
+      id: '/onboarding/intentions'
+      path: '/onboarding/intentions'
+      fullPath: '/onboarding/intentions'
+      preLoaderRoute: typeof OnboardingIntentionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/engage': {
+      id: '/onboarding/engage'
+      path: '/onboarding/engage'
+      fullPath: '/onboarding/engage'
+      preLoaderRoute: typeof OnboardingEngageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/carrying': {
+      id: '/onboarding/carrying'
+      path: '/onboarding/carrying'
+      fullPath: '/onboarding/carrying'
+      preLoaderRoute: typeof OnboardingCarryingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/background': {
+      id: '/onboarding/background'
+      path: '/onboarding/background'
+      fullPath: '/onboarding/background'
+      preLoaderRoute: typeof OnboardingBackgroundRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/account': {
+      id: '/onboarding/account'
+      path: '/onboarding/account'
+      fullPath: '/onboarding/account'
+      preLoaderRoute: typeof OnboardingAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/profile': {
@@ -275,7 +435,25 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   AuthRoute: AuthRoute,
+  OnboardingAccountRoute: OnboardingAccountRoute,
+  OnboardingBackgroundRoute: OnboardingBackgroundRoute,
+  OnboardingCarryingRoute: OnboardingCarryingRoute,
+  OnboardingEngageRoute: OnboardingEngageRoute,
+  OnboardingIntentionsRoute: OnboardingIntentionsRoute,
+  OnboardingReadyRoute: OnboardingReadyRoute,
+  OnboardingWelcomeRoute: OnboardingWelcomeRoute,
+  OnboardingIndexRoute: OnboardingIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}
