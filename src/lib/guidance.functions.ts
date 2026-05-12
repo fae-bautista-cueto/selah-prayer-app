@@ -96,25 +96,39 @@ export const generateGuidance = createServerFn({ method: "POST" })
     if (!apiKey) throw new Error("AI is not configured. Please try again later.");
 
     const gateway = createLovableAiGatewayProvider(apiKey);
-    const model = gateway("google/gemini-2.5-flash");
+    const model = gateway("openai/gpt-5-mini");
 
     const userPrompt = `The person shares: "${data.input}"${data.category ? `\nCategory hint: ${data.category}` : ""}`;
 
-    let output: z.infer<typeof GuidanceSchema>;
-    try {
+    async function callOnce(extraSystem?: string) {
       const result = await generateText({
         model,
-        system: JSON_SYSTEM_PROMPT,
+        system: extraSystem ? `${JSON_SYSTEM_PROMPT}\n\n${extraSystem}` : JSON_SYSTEM_PROMPT,
         prompt: userPrompt,
         temperature: 0.35,
       });
-      output = parseGuidance(result.text);
+      return parseGuidance(result.text);
+    }
+
+    let output: z.infer<typeof GuidanceSchema>;
+    try {
+      try {
+        output = await callOnce();
+      } catch (e) {
+        if (e instanceof ParseFailed) {
+          console.warn(`[generateGuidance] PARSE_FAILED preview=${e.preview} — retrying`);
+          output = await callOnce("Reminder: respond with JSON only. No prose, no markdown, no code fences.");
+        } else {
+          throw e;
+        }
+      }
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error("[generateGuidance] AI call failed:", msg);
       if (msg.includes("429")) throw new Error("Too many requests right now. Please wait a moment and try again.");
       if (msg.includes("402")) throw new Error("AI credits exhausted. Please add credits in workspace settings.");
-      throw new Error("Couldn't reach the guidance service. Please try again.");
+      // Deterministic safety net so the flow never deadends.
+      output = FALLBACK_GUIDANCE;
     }
 
     const { supabase, userId } = context;
