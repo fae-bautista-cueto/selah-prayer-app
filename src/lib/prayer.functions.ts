@@ -13,7 +13,8 @@ export const listPrayerRequests = createServerFn({ method: "GET" })
       .limit(200);
     if (error) {
       console.error("[listPrayerRequests] supabase error:", error);
-      throw new Error(`Couldn't load prayer requests: ${error.message}`);
+      // Return empty list instead of throwing — keeps the map page rendering.
+      return [];
     }
     return data ?? [];
   });
