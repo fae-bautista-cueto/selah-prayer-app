@@ -221,6 +221,12 @@ function TruthPage() {
           Type a struggle or tap an emotion to begin.
         </p>
       )}
+
+      <SoftSignupModal
+        open={signupOpen}
+        onClose={() => setSignupOpen(false)}
+        reason="Save your journey to dive deeper into this verse with reflection, context, and a written prayer."
+      />
     </div>
   );
 }
