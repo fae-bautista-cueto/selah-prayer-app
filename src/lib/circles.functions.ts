@@ -24,7 +24,11 @@ export const createCircle = createServerFn({ method: "POST" })
       .insert({ name: data.name, owner_id: context.userId })
       .select("id")
       .single();
-    if (error) throw new Error("Couldn't create circle.");
+    if (error) {
+      console.error("createCircle insert error:", error);
+      throw new Error(`Couldn't create circle: ${error.message}`);
+    }
+    if (!row) throw new Error("Couldn't create circle: no row returned.");
     return { id: row.id };
   });
 
