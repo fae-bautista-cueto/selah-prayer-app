@@ -2,21 +2,32 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 
+export type PrayerRequestRow = {
+  id: string;
+  message: string;
+  category: string | null;
+  anonymous: boolean;
+  created_at: string;
+  user_id: string;
+  circle_id: string | null;
+  lat: number | null;
+  lng: number | null;
+};
+
 export const listPrayerRequests = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+  .handler(async ({ context }): Promise<{ items: PrayerRequestRow[]; error: string | null }> => {
+    // RLS already restricts visibility to public requests + the user's circles.
     const { data, error } = await context.supabase
       .from("prayer_requests")
       .select("id, message, category, anonymous, created_at, user_id, circle_id, lat, lng")
-      .is("circle_id", null)
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) {
       console.error("[listPrayerRequests] supabase error:", error);
-      // Return empty list instead of throwing — keeps the map page rendering.
-      return [];
+      return { items: [], error: error.message };
     }
-    return data ?? [];
+    return { items: (data ?? []) as PrayerRequestRow[], error: null };
   });
 
 export const createPrayerRequest = createServerFn({ method: "POST" })
@@ -51,9 +62,12 @@ export const createPrayerRequest = createServerFn({ method: "POST" })
         lng: data.lng ?? null,
       })
       .select("id")
-      .single();
-    if (error) throw new Error("Couldn't share your request. Please try again.");
-    return { id: row.id };
+      .maybeSingle();
+    if (error) {
+      console.error("[createPrayerRequest] supabase error:", error);
+      throw new Error(`Couldn't share your request: ${error.message}`);
+    }
+    return { id: row?.id ?? null };
   });
 
 export const offerPrayer = createServerFn({ method: "POST" })
@@ -66,6 +80,7 @@ export const offerPrayer = createServerFn({ method: "POST" })
       .from("prayers_offered")
       .insert({ request_id: data.requestId, user_id: context.userId });
     if (error && !error.message.includes("duplicate")) {
+      console.error("[offerPrayer] supabase error:", error);
       throw new Error("Couldn't record your prayer.");
     }
     return { ok: true };
