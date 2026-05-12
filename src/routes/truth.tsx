@@ -38,6 +38,7 @@ function TruthPage() {
   const [submitted, setSubmitted] = useState<{ q: string; e: string | null } | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [diving, setDiving] = useState<string | null>(null);
+  const [signupOpen, setSignupOpen] = useState(false);
   const generate = useServerFn(generateGuidance);
 
   const { data, isFetching } = useQuery({
