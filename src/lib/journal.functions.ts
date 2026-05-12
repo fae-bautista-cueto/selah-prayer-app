@@ -53,7 +53,7 @@ export const updateJournalEntry = createServerFn({ method: "POST" })
     }).parse(d),
   )
   .handler(async ({ data, context }) => {
-    const patch: Record<string, string | boolean> = {};
+    const patch: { body?: string; title?: string; is_draft?: boolean } = {};
     if (data.body !== undefined) patch.body = data.body;
     if (data.title !== undefined) patch.title = data.title;
     if (data.isDraft !== undefined) patch.is_draft = data.isDraft;

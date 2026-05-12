@@ -81,7 +81,7 @@ export const updatePrayerRequest = createServerFn({ method: "POST" })
     }).parse(d),
   )
   .handler(async ({ data, context }) => {
-    const patch: Record<string, string> = {};
+    const patch: { message?: string; category?: string } = {};
     if (data.message !== undefined) patch.message = data.message;
     if (data.category !== undefined) patch.category = data.category;
     const { error } = await context.supabase
