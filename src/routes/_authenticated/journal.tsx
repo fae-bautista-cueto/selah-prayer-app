@@ -68,9 +68,10 @@ function JournalPage() {
   }
 
   const saveMut = useMutation({
-    mutationFn: () => editingId
-      ? update({ data: { id: editingId, body: body.trim() } })
-      : create({ data: { body: body.trim() } }),
+    mutationFn: async () => {
+      if (editingId) await update({ data: { id: editingId, body: body.trim() } });
+      else await create({ data: { body: body.trim() } });
+    },
     onSuccess: () => {
       toast.success(editingId ? "Updated." : "Saved.");
       localStorage.removeItem(DRAFT_KEY);
