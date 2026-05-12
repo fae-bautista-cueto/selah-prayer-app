@@ -8,7 +8,6 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { BottomNav, DesktopSidebar } from "@/components/nav/AppNav";
 
@@ -90,10 +89,6 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const hideChrome = path === "/auth";
-
-  useEffect(() => {
-    import("@/integrations/supabase/server-fn-fetch.client");
-  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
