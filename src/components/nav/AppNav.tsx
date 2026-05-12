@@ -34,7 +34,7 @@ export function BottomNav() {
                 )}
               >
                 <Icon className="h-5 w-5" />
-                <span className="text-[10px] tracking-wide">{it.label.split(" ")[0]}</span>
+                <span className="text-[9px] tracking-wide">{it.label}</span>
               </Link>
             </li>
           );
