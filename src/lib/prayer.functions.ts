@@ -11,7 +11,10 @@ export const listPrayerRequests = createServerFn({ method: "GET" })
       .is("circle_id", null)
       .order("created_at", { ascending: false })
       .limit(200);
-    if (error) throw new Error("Couldn't load prayer requests.");
+    if (error) {
+      console.error("[listPrayerRequests] supabase error:", error);
+      throw new Error(`Couldn't load prayer requests: ${error.message}`);
+    }
     return data ?? [];
   });
 
