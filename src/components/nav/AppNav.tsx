@@ -19,7 +19,7 @@ export function BottomNav() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   return (
     <nav className="fixed bottom-3 inset-x-3 md:hidden z-40">
-      <ul className="flex items-center justify-around max-w-md mx-auto px-2 py-2 rounded-full bg-card backdrop-blur-xl shadow-soft">
+      <ul className="glass mx-auto flex max-w-md items-center justify-around rounded-full px-2 py-2 shadow-soft">
         {items.map((it) => {
           const active = isActive(path, it.to);
           const Icon = it.icon;
@@ -29,8 +29,8 @@ export function BottomNav() {
                 to={it.to}
                 aria-label={it.label}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-full transition-colors",
-                  active ? "text-primary" : "text-muted-foreground hover:text-foreground",
+                  "flex flex-col items-center justify-center gap-0.5 rounded-full px-3 py-1.5 transition-all",
+                  active ? "bg-[var(--gradient-cta)] text-primary-foreground shadow-soft" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <Icon className="h-5 w-5" />
@@ -47,8 +47,8 @@ export function BottomNav() {
 export function DesktopSidebar() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   return (
-    <aside className="hidden md:flex w-56 shrink-0 bg-background/60 backdrop-blur-md flex-col py-8 px-4 sticky top-0 h-screen">
-      <Link to="/" className="px-3 mb-8 text-xl font-medium tracking-tight">
+    <aside className="hidden md:flex w-60 shrink-0 flex-col px-5 py-8 sticky top-0 h-screen bg-background/55 backdrop-blur-md">
+      <Link to="/" className="mb-8 px-3 text-xl font-semibold tracking-tight">
         Selah
       </Link>
       <ul className="space-y-1">
@@ -60,10 +60,10 @@ export function DesktopSidebar() {
               <Link
                 to={it.to}
                 className={cn(
-                  "flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors",
+                  "flex items-center gap-3 rounded-full px-3 py-2 text-sm transition-all",
                   active
-                    ? "bg-accent text-foreground"
-                    : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+                    ? "bg-[var(--gradient-cta)] text-primary-foreground shadow-soft"
+                    : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
                 )}
               >
                 <Icon className="h-4 w-4" />
