@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, BookOpen, ChevronDown, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { GUEST_KEY } from "@/components/onboarding/OnboardingLayout";
+import { SoftSignupModal, isGuest } from "@/components/SoftSignupModal";
 
 export const Route = createFileRoute("/truth")({
   head: () => ({
@@ -38,6 +38,7 @@ function TruthPage() {
   const [submitted, setSubmitted] = useState<{ q: string; e: string | null } | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [diving, setDiving] = useState<string | null>(null);
+  const [signupOpen, setSignupOpen] = useState(false);
   const generate = useServerFn(generateGuidance);
 
   const { data, isFetching } = useQuery({
@@ -91,12 +92,8 @@ function TruthPage() {
 
   async function goDeeper(verse: Verse) {
     if (!user) {
-      const isGuest = typeof window !== "undefined" && localStorage.getItem(GUEST_KEY) === "true";
-      if (isGuest) {
-        toast("Save your journey to dive deeper.", { action: { label: "Sign up", onClick: () => navigate({ to: "/onboarding/account" }) } });
-      } else {
-        navigate({ to: "/auth" });
-      }
+      if (isGuest()) setSignupOpen(true);
+      else navigate({ to: "/auth" });
       return;
     }
     setDiving(verse.id);
@@ -224,6 +221,12 @@ function TruthPage() {
           Type a struggle or tap an emotion to begin.
         </p>
       )}
+
+      <SoftSignupModal
+        open={signupOpen}
+        onClose={() => setSignupOpen(false)}
+        reason="Save your journey to dive deeper into this verse with reflection, context, and a written prayer."
+      />
     </div>
   );
 }
