@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { listPrayerRequests, offerPrayer } from "@/lib/prayer.functions";
@@ -32,7 +32,15 @@ function PrayerMapPage() {
 
   const { data = [], isLoading } = useQuery({
     queryKey: ["prayer-requests"],
-    queryFn: () => list(),
+    queryFn: async () => {
+      try {
+        return await list();
+      } catch (error) {
+        console.error("[PrayerMapPage] listPrayerRequests failed:", error);
+        toast.error("Prayer requests couldn't be loaded right now.");
+        return [];
+      }
+    },
   });
 
   const m = useMutation({
