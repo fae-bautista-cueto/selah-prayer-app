@@ -61,7 +61,7 @@ export function WorldMap({ points, onSelect, onPlace, pin }: Props) {
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
         onClick={handleClick}
-        className={"w-full h-auto " + (onPlace ? "cursor-crosshair" : "")}
+        className={"h-auto w-full text-foreground/25 " + (onPlace ? "cursor-crosshair" : "")}
         role="img"
         aria-label="World prayer map"
       >
@@ -74,7 +74,7 @@ export function WorldMap({ points, onSelect, onPlace, pin }: Props) {
 
         <rect width={W} height={H} fill="transparent" />
 
-        <g stroke="currentColor" strokeOpacity="0.05" strokeWidth="0.5">
+        <g stroke="currentColor" strokeOpacity="0.12" strokeWidth="0.5">
           {[100, 200, 300].map((y) => (
             <line key={`h${y}`} x1="0" y1={y} x2={W} y2={y} />
           ))}
@@ -83,7 +83,7 @@ export function WorldMap({ points, onSelect, onPlace, pin }: Props) {
           ))}
         </g>
 
-        <g fill="currentColor" fillOpacity="0.07">
+        <g fill="currentColor" fillOpacity="0.22">
           {CONTINENT_PATHS.map((d, i) => (
             <path key={i} d={d} />
           ))}
@@ -102,16 +102,16 @@ export function WorldMap({ points, onSelect, onPlace, pin }: Props) {
                 }}
                 style={{ cursor: onSelect ? "pointer" : "default" }}
               >
-                <circle cx={x} cy={y} r={14} fill={`url(#${gradId})`} className="animate-pulse-soft" />
-                <circle cx={x} cy={y} r={3.5} fill="var(--primary)" />
+                <circle cx={x} cy={y} r={14} fill="var(--prayer)" fillOpacity="0.35" className="animate-selah-pulse" />
+                <circle cx={x} cy={y} r={4} fill="var(--prayer)" stroke="var(--background)" strokeWidth={2} />
               </g>
             );
           })}
 
           {pinPos && (
             <g style={{ pointerEvents: "none" }}>
-              <circle cx={pinPos.x} cy={pinPos.y} r={18} fill={`url(#${gradId})`} />
-              <circle cx={pinPos.x} cy={pinPos.y} r={6} fill="var(--primary)" stroke="var(--background)" strokeWidth={2} />
+              <circle cx={pinPos.x} cy={pinPos.y} r={18} fill="var(--success)" fillOpacity="0.35" className="animate-selah-pulse" />
+              <circle cx={pinPos.x} cy={pinPos.y} r={6} fill="var(--success)" stroke="var(--background)" strokeWidth={2} />
             </g>
           )}
         </g>
