@@ -9,9 +9,11 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
-import { Globe2, HandHeart, X, RefreshCw, MoreVertical, Flag, Link2, MessageCircle, CheckCircle2, Trash2, Pencil } from "lucide-react";
+import { Globe2, HandHeart, X, RefreshCw, MoreVertical, Flag, Link2, MessageCircle, CheckCircle2, Trash2, MapPin } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
-import { WorldMap } from "@/components/prayer-map/WorldMap";
+import { PrayerGoogleMap, type MapPin as MapPinType } from "@/components/prayer/PrayerGoogleMap";
+import { REGIONS, guessCountry } from "@/lib/regions";
+import { categoryColor } from "@/lib/mapStyle";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/prayer-map")({
@@ -19,6 +21,7 @@ export const Route = createFileRoute("/_authenticated/prayer-map")({
 });
 
 const CATEGORIES = ["Anxiety", "Family", "Faith", "Healing", "Provision", "Direction"] as const;
+const GOOGLE_MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? "";
 
 function PrayerMapPage() {
   const { user } = useAuth();
@@ -37,7 +40,8 @@ function PrayerMapPage() {
   const [msg, setMsg] = useState("");
   const [cat, setCat] = useState<string>("");
   const [anon, setAnon] = useState(true);
-  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [pin, setPin] = useState<{ lat: number; lng: number; label: string } | null>(null);
+  const [regionCode, setRegionCode] = useState("");
   const [openMenu, setOpenMenu] = useState<string | null>(null);
 
   const { data, isLoading, refetch, isFetching } = useQuery({
@@ -54,18 +58,12 @@ function PrayerMapPage() {
     [items, filter],
   );
 
-  const points = useMemo(
-    () => filtered.filter(r => r.lat != null && r.lng != null).map(r => ({ id: r.id, lat: r.lat as number, lng: r.lng as number })),
+  const mapPins: MapPinType[] = useMemo(
+    () => filtered
+      .filter(r => r.lat != null && r.lng != null)
+      .map(r => ({ id: r.id, lat: r.lat as number, lng: r.lng as number, category: r.category })),
     [filtered],
   );
-  const counts = useMemo(() => {
-    const m = new Map<string, number>();
-    points.forEach(p => {
-      const k = `${Math.round(p.lat)}_${Math.round(p.lng)}`;
-      m.set(k, (m.get(k) ?? 0) + 1);
-    });
-    return m;
-  }, [points]);
 
   const pinless = useMemo(() => filtered.filter(r => r.lat == null || r.lng == null), [filtered]);
   const byId = useMemo(() => new Map(items.map(r => [r.id, r])), [items]);
@@ -84,7 +82,7 @@ function PrayerMapPage() {
     }}),
     onSuccess: () => {
       toast.success("Prayer shared.");
-      setMsg(""); setCat(""); setPin(null);
+      setMsg(""); setCat(""); setPin(null); setRegionCode("");
       qc.invalidateQueries({ queryKey: ["prayer-requests"] });
     },
     onError: (e: Error) => toast.error(e.message),
@@ -93,6 +91,31 @@ function PrayerMapPage() {
   function ownAction(fn: () => Promise<unknown>, msg: string) {
     fn().then(() => { toast.success(msg); qc.invalidateQueries({ queryKey: ["prayer-requests"] }); setSelected(null); setOpenMenu(null); })
       .catch((e: Error) => toast.error(e.message));
+  }
+
+  function useMyLocation() {
+    if (!("geolocation" in navigator)) {
+      toast.error("Geolocation isn't available on this device.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setPin({ lat, lng, label: guessCountry(lat, lng) });
+        setRegionCode("");
+        toast.success("Location set.");
+      },
+      () => toast.error("Couldn't get your location."),
+      { enableHighAccuracy: false, timeout: 8000 },
+    );
+  }
+
+  function chooseRegion(code: string) {
+    setRegionCode(code);
+    if (!code) { setPin(null); return; }
+    const r = REGIONS.find(x => x.code === code);
+    if (r) setPin({ lat: r.lat, lng: r.lng, label: r.name });
   }
 
   return (
@@ -118,36 +141,39 @@ function PrayerMapPage() {
         </div>
       )}
 
-      {/* Category filter chips */}
+      {/* Category filter chips — colored by category */}
       <div className="flex flex-wrap gap-2">
         <button onClick={() => setFilter(null)} aria-pressed={filter === null}
           className={cn("rounded-full px-3.5 py-1.5 text-xs font-medium border transition-all active:scale-[0.97]",
-            filter === null ? "bg-[var(--gradient-cta)] text-primary-foreground border-transparent" : "bg-card border-border text-foreground hover:border-primary/40")}>
+            filter === null ? "bg-foreground text-background border-transparent" : "bg-card border-border text-foreground hover:border-primary/40")}>
           All
         </button>
         {CATEGORIES.map(c => {
           const active = filter === c;
+          const color = categoryColor(c);
           return (
             <button key={c} onClick={() => setFilter(active ? null : c)} aria-pressed={active}
+              style={active ? { backgroundColor: color, borderColor: color, color: "#fff" } : undefined}
               className={cn("rounded-full px-3.5 py-1.5 text-xs font-medium border transition-all active:scale-[0.97]",
-                active ? "bg-[var(--gradient-cta)] text-primary-foreground border-transparent" : "bg-card border-border text-foreground hover:border-primary/40")}>
-              {c}
+                !active && "bg-card border-border text-foreground hover:border-primary/40")}>
+              <span className="inline-flex items-center gap-1.5">
+                {!active && <span className="h-2 w-2 rounded-full" style={{ background: color }} />}
+                {c}
+              </span>
             </button>
           );
         })}
       </div>
 
       <div className="selah-card relative overflow-hidden p-3 md:p-5">
-        <div className="pointer-events-none absolute inset-0 opacity-60 bg-[var(--gradient-hero)]" />
-        <div className="relative">
-          <WorldMap points={points} pin={pin}
-            onSelect={(id) => setSelected(byId.get(id) ?? null)}
-            onPlace={(lat, lng) => setPin({ lat, lng })}
-          />
-        </div>
+        <PrayerGoogleMap
+          pins={mapPins}
+          apiKey={GOOGLE_MAPS_KEY}
+          onSelect={(id) => setSelected(byId.get(id) ?? null)}
+        />
         {isLoading ? (
           <p className="text-xs text-center text-muted-foreground py-3">…</p>
-        ) : points.length === 0 && !loadError ? (
+        ) : mapPins.length === 0 && !loadError ? (
           <p className="text-xs text-center text-muted-foreground py-3">
             {filter ? `No ${filter.toLowerCase()} prayers placed yet.` : "No prayers placed on the map yet. Be the first below."}
           </p>
@@ -158,13 +184,13 @@ function PrayerMapPage() {
       <section className="selah-card p-4 md:p-5 space-y-3">
         <div>
           <h2 className="text-sm font-medium">Share a prayer</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">Tap the map above to drop a pin (optional).</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Write what's on your heart, then choose where you're praying from.</p>
         </div>
         <textarea value={msg} onChange={e => setMsg(e.target.value)} placeholder="What can we pray for?"
           rows={3} maxLength={1000}
           className="w-full rounded-2xl border border-border bg-background/60 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
         />
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 items-center">
           <select value={cat} onChange={e => setCat(e.target.value)}
             className="rounded-full border border-border bg-card px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring">
             <option value="">Category…</option>
@@ -173,9 +199,35 @@ function PrayerMapPage() {
           <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             <input type="checkbox" checked={anon} onChange={e => setAnon(e.target.checked)} className="rounded" /> Anonymous
           </label>
-          {pin && <span className="text-[11px] text-muted-foreground">📍 {pin.lat.toFixed(1)}, {pin.lng.toFixed(1)} <button onClick={() => setPin(null)} className="underline ml-1">clear</button></span>}
+        </div>
+
+        {/* Location step */}
+        <div className="rounded-2xl border border-border/70 bg-background/40 p-3 space-y-2">
+          <p className="text-xs font-medium">Where are you praying from?</p>
+          <p className="text-[11px] text-muted-foreground">Share your location so others can pray with you from where you are.</p>
+          <div className="flex flex-wrap gap-2 items-center">
+            <button type="button" onClick={useMyLocation}
+              className="inline-flex items-center gap-1.5 rounded-full bg-card border border-border px-3 py-1.5 text-xs hover:bg-accent">
+              <MapPin className="h-3.5 w-3.5" /> Use my location
+            </button>
+            <span className="text-[11px] text-muted-foreground">or</span>
+            <select value={regionCode} onChange={e => chooseRegion(e.target.value)}
+              className="rounded-full border border-border bg-card px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring">
+              <option value="">Choose a region…</option>
+              {REGIONS.map(r => <option key={r.code} value={r.code}>{r.name}</option>)}
+            </select>
+            {pin && (
+              <span className="text-[11px] text-muted-foreground inline-flex items-center gap-1">
+                📍 {pin.label}
+                <button onClick={() => { setPin(null); setRegionCode(""); }} className="underline ml-1">clear</button>
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex justify-end">
           <button onClick={() => submitMut.mutate()} disabled={!msg.trim() || submitMut.isPending}
-            className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-[var(--gradient-prayer)] px-4 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50">
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--gradient-prayer)] px-4 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50">
             {submitMut.isPending ? "…" : "Share prayer"}
           </button>
         </div>
@@ -183,14 +235,14 @@ function PrayerMapPage() {
 
       {pinless.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Recent prayers</h2>
+          <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Recent prayers (no location)</h2>
           <ul className="space-y-2">
             {pinless.slice(0, 20).map(r => (
               <li key={r.id} className="selah-card p-4 animate-fade-up">
                 <div className="flex items-start justify-between gap-3">
                   <button onClick={() => setSelected(r)} className="flex-1 text-left">
                     <div className="flex items-center gap-2">
-                      {r.category && <span className="text-[10px] uppercase tracking-[0.2em] text-prayer">{r.category}</span>}
+                      {r.category && <span className="text-[10px] uppercase tracking-[0.2em]" style={{ color: categoryColor(r.category) }}>{r.category}</span>}
                       {r.status === "answered" && <span className="text-[10px] uppercase tracking-[0.2em] text-success">Answered</span>}
                     </div>
                     <p className="mt-1 line-clamp-3 text-sm text-foreground/90">{r.message}</p>
@@ -248,16 +300,24 @@ function PrayerMapPage() {
           <div className="w-full md:max-w-md selah-card p-6 m-3 space-y-4 animate-fade-up" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                {selected.category && <p className="text-[10px] uppercase tracking-[0.2em] text-prayer">{selected.category}</p>}
+                {selected.category && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.2em] text-white"
+                    style={{ background: categoryColor(selected.category) }}>
+                    {selected.category}
+                  </span>
+                )}
+                {selected.lat != null && selected.lng != null && (
+                  <p className="text-[11px] text-muted-foreground mt-1">From {guessCountry(selected.lat, selected.lng)}</p>
+                )}
                 <p className="text-xs text-muted-foreground">{formatDistanceToNow(new Date(selected.created_at), { addSuffix: true })}</p>
-                {selected.lat != null && selected.lng != null && (() => {
-                  const c = counts.get(`${Math.round(selected.lat)}_${Math.round(selected.lng)}`) ?? 1;
-                  return <p className="text-[11px] text-muted-foreground mt-1">{c} prayer{c > 1 ? "s" : ""} in this region</p>;
-                })()}
               </div>
               <button onClick={() => setSelected(null)} aria-label="Close" className="text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>
             </div>
-            <p className="text-base leading-relaxed text-foreground">{selected.message}</p>
+            <p className="text-base leading-relaxed text-foreground">
+              {selected.anonymous && selected.lat != null && selected.lng != null
+                ? `A quiet prayer from ${guessCountry(selected.lat, selected.lng)}.`
+                : selected.message}
+            </p>
             <div className="flex flex-wrap gap-2">
               <button onClick={() => m.mutate(selected.id)} disabled={m.isPending}
                 className="inline-flex items-center gap-2 rounded-full bg-[var(--gradient-prayer)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50">
