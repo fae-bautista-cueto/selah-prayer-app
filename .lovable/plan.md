@@ -1,38 +1,66 @@
-## Problem
+## Goal
 
-The Home form still surfaces "Couldn't reach the guidance service" when the user clicks Continue. The most recent worker log (preview) shows two issues with the previous attempt:
+Make the Prayer Map (and the surrounding flows it depends on) reliable and fast. Today it loads empty, sometimes errors, and the rest of the app inherits the same auth-race / single() / fragile-error patterns.
 
-```
-[error] [generateGuidance] AI call failed: No object generated: response did not match schema.
-[warn]  AI SDK Warning (lovable.chat / google/gemini-2.5-flash):
-        The feature "responseFormat" is not supported.
-        JSON response format schema is only supported with structuredOutputs
-```
+## What's actually wrong
 
-So even after switching to `google/gemini-2.5-flash`, the AI SDK is still attaching a JSON response_format schema (likely from a stale bundle / cached worker), and Gemini's free response sometimes contains prose around the JSON, which `parseGuidance` then fails to read. The toast then maps every failure to a single generic message, so the user never sees what really went wrong.
+1. **The map is empty because the query hides almost everything.**
+   `listPrayerRequests` filters `.is("circle_id", null)` — it only ever returns *global* requests. Anything posted from a Circle is invisible. Combined with currently zero rows in `prayer_requests`, the map looks broken even when it's working.
 
-## Fix
+2. **Pins never appear** even when a request exists, because `WorldMap` only renders points that have `lat`/`lng`, and the "new request" form makes location optional with no default. So most requests are invisible on the map.
 
-Make `generateGuidance` resilient and informative.
+3. **First paint races the auth token.**
+   `_authenticated.tsx` only redirects in a `useEffect`. Server functions fire from `useQuery` before the Supabase session is hydrated, returning 401. That 401 currently surfaces as a toast and an empty list — feels like "broken map".
 
-1. **Switch model** to `openai/gpt-5-mini` for this call. It honors plain-text JSON instructions reliably through the Lovable AI Gateway and avoids Gemini's `responseFormat` warning entirely. Keep `temperature: 0.35`.
-2. **Harden `parseGuidance`** so it:
-   - Strips ```` ```json ```` / ```` ``` ```` code fences before extraction.
-   - Falls back to a greedy `{ ... }` match.
-   - Returns a typed result; on parse failure, throws an error tagged `PARSE_FAILED` with the first 200 chars of the raw response (logged server-side, not surfaced to user).
-3. **Retry once** on `PARSE_FAILED` with a stricter "JSON ONLY, no prose, no code fences" reminder appended to the system prompt.
-4. **Surface real failure context**: when the final error is not 429 / 402, throw `"Guidance failed: <short reason>"` instead of the generic message, so the toast tells the user something actionable (e.g. "Guidance failed: model returned no JSON"). 429 and 402 keep their friendly copy.
-5. **Keep a deterministic safety net**: if both attempts fail, return a minimal hand-written guidance object (generic scripture + soft prayer) instead of throwing, so the Truth → Prayer flow never deadends. Persist that session normally and navigate to `/truth/:sessionId`. Log the original error server-side.
+4. **`.single()` after insert is fragile.**
+   `createCircle` and `createPrayerRequest` use `.select("id").single()`. If RLS hides the returned row for any reason, `.single()` throws a generic "Couldn't…" error with no diagnostics.
 
-No DB changes. No UI changes. No design changes.
+5. **Errors are swallowed.**
+   `listPrayerRequests` returns `[]` on error and only `console.error`s — the user sees an empty map and no signal to retry. Same pattern in a few other places.
 
-## Files
+6. **Small perf issues.**
+   - `useAuth` calls `supabase.auth.getSession()` inside the patched `fetch` on every server-fn call (network round trip per call).
+   - `WorldMap`'s SVG re-renders on every parent state change.
+   - Auth gate shows "…" full-screen on every navigation while `loading` flips.
 
-- `src/lib/guidance.functions.ts` — model swap, hardened parser, retry + fallback, better error messages.
+## Changes
 
-## Verification
+### Prayer Map data + UX
+- `src/lib/prayer.functions.ts`
+  - Drop the `.is("circle_id", null)` filter; rely on the existing RLS policy (`circle_id IS NULL OR private.is_circle_member(...)`). The user will see global + their circles.
+  - Stop returning `[]` on error — return `{ items, error }` so the UI can show a real "Couldn't load — Retry" state.
+  - Switch insert returns to `.maybeSingle()` and surface the underlying Supabase error message.
+- `src/routes/_authenticated/prayer-map.tsx`
+  - Render a "Couldn't load — Retry" banner instead of silently empty.
+  - Show a separate "Recent prayers" list under the map for requests without coordinates so they aren't invisible.
+  - Memoize `WorldMap` props; wrap `WorldMap` in `React.memo`.
+- `src/routes/_authenticated/prayer-map.new.tsx`
+  - Auto-prompt for geolocation when the map opens (still optional, still skippable). Default to a soft "global" pin (centered on user's locale) when they choose not to share location, so the request still shows on the map.
 
-1. Open `/`, type "I'm anxious about an interview tomorrow", click Continue.
-2. Expect navigation to `/truth/:sessionId` with all five fields rendered.
-3. Re-check `server-function-logs` (preview) — no more `responseFormat is not supported` warnings; on success only a `200`.
-4. Force a parse failure by temporarily mocking the model to return `"hello"` — confirm the user lands on a session populated by the deterministic fallback and the worker log records `[generateGuidance] PARSE_FAILED preview=...`.
+### Auth race / SSR
+- `src/routes/_authenticated.tsx`
+  - Add a `beforeLoad` that awaits `supabase.auth.getUser()` and `throw redirect({ to: "/auth" })` if not signed in. Keeps the runtime gate as a fallback. This stops the 401-on-first-paint pattern across every authenticated route (map, circles, journal, truth).
+- `src/hooks/use-auth.ts`
+  - Cache the access token in module scope and refresh it from `onAuthStateChange` instead of calling `supabase.auth.getSession()` inside every patched `fetch`. Cuts a network round-trip per server-fn call.
+
+### Circles + Truth resilience (same root causes)
+- `src/lib/circles.functions.ts`: `.maybeSingle()` + surface real error (already partly done — finish it).
+- `src/routes/_authenticated/truth.$sessionId.tsx`: add `errorComponent` and a "Try again" button instead of bare "Couldn't load this moment."
+- `src/routes/_authenticated/circles.tsx`: show the underlying error in the toast.
+
+### Small perf pass
+- Wrap `WorldMap` in `React.memo` and stabilize the `points` array reference (already memoized; verify dependency).
+- Replace the auth-gate full-screen "…" with a lightweight skeleton so route transitions don't blank the page.
+- Add `staleTime: 30_000` to `useQuery(["prayer-requests"])` and `["circles"]` to avoid refetch storms on re-mount.
+
+## Out of scope
+- Replacing the hand-drawn SVG map with a real tiling library.
+- Real-time updates on the map (can be a follow-up using Supabase Realtime on `prayer_requests`).
+- Reworking the AI guidance fallback (already handled in a previous pass).
+
+## Validation
+- After changes, create a test prayer request from `/prayer-map/new` with location → it shows as a pin on `/prayer-map`.
+- Create one *without* location → it shows in the "Recent prayers" list under the map.
+- Hard-refresh `/prayer-map` while signed in → no 401 toast, no empty flicker.
+- Force an error (temporarily break the query) → user sees a "Retry" banner, not a blank map.
+- `psql` row count for `prayer_requests` matches what the page shows.

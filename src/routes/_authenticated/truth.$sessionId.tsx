@@ -9,6 +9,17 @@ import { BookmarkPlus, BookOpen, HandHeart, Sparkles, Users } from "lucide-react
 
 export const Route = createFileRoute("/_authenticated/truth/$sessionId")({
   component: TruthSession,
+  errorComponent: ({ error, reset }) => (
+    <div className="mx-auto max-w-md p-8 text-center space-y-4">
+      <p className="text-sm text-muted-foreground">{error.message || "Couldn't load this moment."}</p>
+      <button
+        onClick={() => reset()}
+        className="rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft"
+      >
+        Try again
+      </button>
+    </div>
+  ),
 });
 
 function TruthSession() {

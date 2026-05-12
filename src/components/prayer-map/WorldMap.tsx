@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { memo, useRef } from "react";
 
 type Point = { id: string; lat: number; lng: number };
 
@@ -37,7 +37,7 @@ const CONTINENT_PATHS = [
   "M620 270 Q660 260 695 275 Q700 300 670 310 Q635 305 620 290 Z",
 ];
 
-export function WorldMap({ points, onSelect, onPlace, pin }: Props) {
+function WorldMapImpl({ points, onSelect, onPlace, pin }: Props) {
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   function handleClick(e: React.MouseEvent<SVGSVGElement>) {
@@ -111,3 +111,6 @@ export function WorldMap({ points, onSelect, onPlace, pin }: Props) {
     </div>
   );
 }
+
+export const WorldMap = memo(WorldMapImpl);
+
