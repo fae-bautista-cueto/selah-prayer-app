@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, BookOpen, ChevronDown, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { GUEST_KEY } from "@/components/onboarding/OnboardingLayout";
+import { SoftSignupModal, isGuest } from "@/components/SoftSignupModal";
 
 export const Route = createFileRoute("/truth")({
   head: () => ({
