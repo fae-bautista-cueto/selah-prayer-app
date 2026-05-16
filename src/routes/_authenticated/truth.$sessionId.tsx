@@ -40,16 +40,13 @@ function TruthSession() {
     queryFn: () => fetchSession({ data: { id: sessionId } }),
   });
 
-  if (isLoading) return <div className="min-h-[60vh] flex items-center justify-center text-sm text-muted-foreground">…</div>;
-  if (error || !data) return <div className="p-8 text-center text-sm text-muted-foreground">Couldn't load this moment.</div>;
-
   const saveMut = useMutation({
     mutationFn: () => journal({
       data: {
         kind: "saved_verse",
         sessionId,
-        reference: data.scripture_ref,
-        verseText: data.scripture_text,
+        reference: data?.scripture_ref ?? "",
+        verseText: data?.scripture_text ?? "",
         body: reflection.trim() || undefined,
         mood: mood ?? undefined,
         tags,
@@ -58,6 +55,9 @@ function TruthSession() {
     onSuccess: () => { toast.success("Saved to your journal."); navigate({ to: "/journal" }); },
     onError: (e: Error) => toast.error(e.message || "Couldn't save."),
   });
+
+  if (isLoading) return <div className="min-h-[60vh] flex items-center justify-center text-sm text-muted-foreground">…</div>;
+  if (error || !data) return <div className="p-8 text-center text-sm text-muted-foreground">Couldn't load this moment.</div>;
 
   return (
     <article className="mx-auto max-w-4xl px-5 py-10 pb-32 md:px-8 md:py-14 animate-fade-in">
