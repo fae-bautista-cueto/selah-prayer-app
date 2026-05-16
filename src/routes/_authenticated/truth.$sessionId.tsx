@@ -1,11 +1,14 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { getSession } from "@/lib/guidance.functions";
 import { createJournalEntry } from "@/lib/journal.functions";
 import { toast } from "sonner";
-import { BookmarkPlus, BookOpen, HandHeart, Sparkles, Users } from "lucide-react";
+import { BookmarkPlus, BookOpen, HandHeart, Sparkles, Users, X } from "lucide-react";
+import { MoodPicker } from "@/components/journal/MoodPicker";
+import { TagsEditor } from "@/components/journal/TagsEditor";
+import type { Mood } from "@/components/journal/JournalMeta";
 
 export const Route = createFileRoute("/_authenticated/truth/$sessionId")({
   component: TruthSession,
@@ -27,34 +30,34 @@ function TruthSession() {
   const navigate = useNavigate();
   const fetchSession = useServerFn(getSession);
   const journal = useServerFn(createJournalEntry);
-  const [saving, setSaving] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [reflection, setReflection] = useState("");
+  const [mood, setMood] = useState<Mood | null>(null);
+  const [tags, setTags] = useState<string[]>(["scripture"]);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["session", sessionId],
     queryFn: () => fetchSession({ data: { id: sessionId } }),
   });
 
+  const saveMut = useMutation({
+    mutationFn: () => journal({
+      data: {
+        kind: "saved_verse",
+        sessionId,
+        reference: data?.scripture_ref ?? "",
+        verseText: data?.scripture_text ?? "",
+        body: reflection.trim() || undefined,
+        mood: mood ?? undefined,
+        tags,
+      },
+    }),
+    onSuccess: () => { toast.success("Saved to your journal."); navigate({ to: "/journal" }); },
+    onError: (e: Error) => toast.error(e.message || "Couldn't save."),
+  });
+
   if (isLoading) return <div className="min-h-[60vh] flex items-center justify-center text-sm text-muted-foreground">…</div>;
   if (error || !data) return <div className="p-8 text-center text-sm text-muted-foreground">Couldn't load this moment.</div>;
-
-  async function saveToJournal() {
-    if (saving) return;
-    setSaving(true);
-    try {
-      await journal({
-        data: {
-          body: `${data!.scripture_ref}\n\n${data!.scripture_text}`,
-          kind: "saved_verse",
-          sessionId,
-        },
-      });
-      toast.success("Saved to your journal.");
-      navigate({ to: "/journal" });
-    } catch {
-      toast.error("Couldn't save.");
-      setSaving(false);
-    }
-  }
 
   return (
     <article className="mx-auto max-w-4xl px-5 py-10 pb-32 md:px-8 md:py-14 animate-fade-in">
@@ -91,14 +94,57 @@ function TruthSession() {
 
       <section className="flex justify-center pt-2 animate-fade-in">
         <button
-          onClick={saveToJournal}
-          disabled={saving}
-          className="inline-flex items-center gap-2 rounded-full bg-[var(--gradient-cta)] px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
+          onClick={() => setSheetOpen(true)}
+          className="inline-flex items-center gap-2 rounded-full bg-[var(--gradient-cta)] px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.02]"
         >
           <BookmarkPlus className="h-4 w-4" />
-          {saving ? "Saving…" : "Save to journal"}
+          Save to journal
         </button>
       </section>
+
+      {sheetOpen && (
+        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-foreground/20 backdrop-blur-sm animate-fade-in" onClick={() => setSheetOpen(false)}>
+          <div className="w-full md:max-w-lg selah-card p-5 m-3 space-y-4 animate-fade-up max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-medium">Save verse</h2>
+              <button onClick={() => setSheetOpen(false)} aria-label="Close"><X className="h-4 w-4" /></button>
+            </div>
+
+            <blockquote className="rounded-2xl border-l-[3px] border-l-truth bg-truth/10 p-3">
+              <p className="text-sm italic text-foreground/85">"{data.scripture_text}"</p>
+              <p className="mt-1 text-[11px] uppercase tracking-[0.2em] text-truth">{data.scripture_ref}</p>
+            </blockquote>
+
+            <textarea
+              autoFocus
+              value={reflection}
+              onChange={(e) => setReflection(e.target.value)}
+              rows={5}
+              maxLength={4000}
+              placeholder="Your reflection on this verse (optional)…"
+              className="w-full rounded-2xl border border-border bg-background/60 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+            />
+
+            <div className="space-y-2">
+              <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Mood</p>
+              <MoodPicker value={mood} onChange={setMood} />
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Tags</p>
+              <TagsEditor value={tags} onChange={setTags} suggestions={["scripture", "comfort"]} />
+            </div>
+
+            <div className="flex flex-wrap gap-2 justify-end pt-2">
+              <button onClick={() => setSheetOpen(false)} className="rounded-full px-4 py-2 text-sm bg-card border border-border hover:bg-accent">Cancel</button>
+              <button onClick={() => saveMut.mutate()} disabled={saveMut.isPending}
+                className="rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50">
+                {saveMut.isPending ? "Saving…" : "Save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </article>
   );
 }

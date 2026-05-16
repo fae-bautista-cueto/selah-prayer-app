@@ -120,37 +120,49 @@ export type Database = {
       }
       journal_entries: {
         Row: {
-          body: string
+          body: string | null
           created_at: string
           id: string
           is_draft: boolean
           kind: Database["public"]["Enums"]["journal_kind"]
+          mood: string | null
+          reference: string | null
           session_id: string | null
+          tags: string[]
           title: string | null
           updated_at: string
           user_id: string
+          verse_text: string | null
         }
         Insert: {
-          body: string
+          body?: string | null
           created_at?: string
           id?: string
           is_draft?: boolean
           kind?: Database["public"]["Enums"]["journal_kind"]
+          mood?: string | null
+          reference?: string | null
           session_id?: string | null
+          tags?: string[]
           title?: string | null
           updated_at?: string
           user_id: string
+          verse_text?: string | null
         }
         Update: {
-          body?: string
+          body?: string | null
           created_at?: string
           id?: string
           is_draft?: boolean
           kind?: Database["public"]["Enums"]["journal_kind"]
+          mood?: string | null
+          reference?: string | null
           session_id?: string | null
+          tags?: string[]
           title?: string | null
           updated_at?: string
           user_id?: string
+          verse_text?: string | null
         }
         Relationships: [
           {
@@ -538,7 +550,7 @@ export type Database = {
       app_role: "admin" | "user"
       circle_role: "owner" | "member"
       connect_status: "pending" | "accepted" | "declined"
-      journal_kind: "reflection" | "saved_verse" | "answered_prayer"
+      journal_kind: "reflection" | "saved_verse" | "answered_prayer" | "prayer"
       prayer_status: "open" | "answered" | "removed"
       response_status: "pending" | "approved" | "declined"
     }
@@ -671,7 +683,7 @@ export const Constants = {
       app_role: ["admin", "user"],
       circle_role: ["owner", "member"],
       connect_status: ["pending", "accepted", "declined"],
-      journal_kind: ["reflection", "saved_verse", "answered_prayer"],
+      journal_kind: ["reflection", "saved_verse", "answered_prayer", "prayer"],
       prayer_status: ["open", "answered", "removed"],
       response_status: ["pending", "approved", "declined"],
     },
