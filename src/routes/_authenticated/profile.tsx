@@ -76,23 +76,33 @@ function ProfilePage() {
       <section className="space-y-3">
         <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Your space</h2>
         <div className="space-y-3">
-          {sections.map(s => (
-            <div key={s.key} className="selah-card p-4 md:p-5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">{s.label}</p>
-                <Link to="/onboarding/welcome" className="text-xs text-primary hover:underline">Edit</Link>
-              </div>
-              {s.values && s.values.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {s.values.map(v => (
-                    <span key={v} className="text-xs rounded-full bg-muted px-2.5 py-1 text-foreground">{v}</span>
-                  ))}
+          {profileLoading
+            ? [0, 1, 2, 3].map((i) => (
+                <div key={i} className="selah-card p-4 md:p-5 space-y-2">
+                  <Skeleton className="h-2.5 w-1/3" />
+                  <div className="flex flex-wrap gap-1.5">
+                    <Skeleton className="h-6 w-16 rounded-full" />
+                    <Skeleton className="h-6 w-20 rounded-full" />
+                  </div>
                 </div>
-              ) : (
-                <p className="text-xs text-muted-foreground italic">Not set yet.</p>
-              )}
-            </div>
-          ))}
+              ))
+            : sections.map((s) => (
+                <div key={s.key} className="selah-card p-4 md:p-5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">{s.label}</p>
+                    <Link to="/onboarding/welcome" className="text-xs text-primary hover:underline">Edit</Link>
+                  </div>
+                  {s.values && s.values.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {s.values.map((v) => (
+                        <span key={v} className="text-xs rounded-full bg-muted px-2.5 py-1 text-foreground">{v}</span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground italic">Not set yet.</p>
+                  )}
+                </div>
+              ))}
         </div>
       </section>
 
