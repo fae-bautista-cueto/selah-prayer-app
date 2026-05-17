@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { listJournal, createJournalEntry, updateJournalEntry, deleteJournalEntry } from "@/lib/journal.functions";
 import { EmptyState } from "@/components/EmptyState";
+import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { useState } from "react";
 import { BookOpen, MoreVertical, Pencil, Trash2, Plus, X } from "lucide-react";
