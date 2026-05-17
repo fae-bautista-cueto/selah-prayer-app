@@ -74,7 +74,18 @@ function JournalPage() {
       </header>
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground py-12 text-center">…</p>
+        <ol className="space-y-4">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="selah-card p-4 md:p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-5 w-24 rounded-full" />
+                <Skeleton className="h-3 w-20" />
+              </div>
+              <Skeleton className="h-3 w-3/4" />
+              <Skeleton className="h-3 w-1/2" />
+            </li>
+          ))}
+        </ol>
       ) : data.length === 0 ? (
         <EmptyState title="Your journal is quiet." description="Saved verses, prayers, and reflections will appear here." action={{ label: "Begin", to: "/truth" }} />
       ) : (
