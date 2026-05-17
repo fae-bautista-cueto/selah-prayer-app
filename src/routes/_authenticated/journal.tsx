@@ -204,6 +204,7 @@ function ComposeDialog({
   update: ReturnType<typeof useServerFn<typeof updateJournalEntry>>;
 }) {
   const [kind, setKind] = useState<JournalKind>(entry?.kind ?? "reflection");
+  const [title, setTitle] = useState(entry?.title ?? "");
   const [body, setBody] = useState(entry?.body ?? "");
   const [reference, setReference] = useState(entry?.reference ?? "");
   const [verseText, setVerseText] = useState(entry?.verse_text ?? "");
@@ -217,10 +218,11 @@ function ComposeDialog({
   const saveMut = useMutation({
     mutationFn: async () => {
       if (isEdit && entry) {
-        await update({ data: { id: entry.id, body: body.trim() || null, mood, tags } });
+        await update({ data: { id: entry.id, body: body.trim() || null, title: title.trim() || undefined, mood, tags } });
       } else {
         await create({ data: {
           kind,
+          title: title.trim() || undefined,
           body: body.trim() || undefined,
           reference: showVerseInputs ? reference.trim() || undefined : undefined,
           verseText: showVerseInputs ? verseText.trim() || undefined : undefined,
@@ -275,6 +277,9 @@ function ComposeDialog({
               className="w-full rounded-2xl border border-border bg-background/60 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none" />
           </div>
         )}
+
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" maxLength={120}
+          className="w-full rounded-2xl border border-border bg-background/60 p-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-ring" />
 
         <textarea autoFocus value={body} onChange={(e) => setBody(e.target.value)} rows={6} maxLength={4000}
           placeholder={kind === "saved_verse" ? "Your reflection on this verse (optional)…" : kind === "prayer" ? "What are you bringing to God?" : kind === "answered_prayer" ? "How did God answer?" : "Write what's on your heart…"}
