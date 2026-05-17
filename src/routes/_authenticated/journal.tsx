@@ -139,6 +139,10 @@ function JournalPage() {
                   </blockquote>
                 )}
 
+                {e.title && (
+                  <h3 className="text-base font-semibold text-foreground leading-snug">{e.title}</h3>
+                )}
+
                 {e.body ? (
                   <p className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">{e.body}</p>
                 ) : e.kind === "saved_verse" ? (
