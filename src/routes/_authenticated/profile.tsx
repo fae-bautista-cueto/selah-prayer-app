@@ -110,12 +110,19 @@ function ProfilePage() {
       <section className="space-y-3">
         <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">My Journey</h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {statItems.map(s => (
-            <div key={s.label} className="selah-card p-4 text-center">
-              <p className="text-2xl font-semibold">{s.value}</p>
-              <p className="text-[11px] text-muted-foreground mt-1">{s.label}</p>
-            </div>
-          ))}
+          {statsLoading
+            ? statItems.map((s) => (
+                <div key={s.label} className="selah-card p-4 text-center space-y-2">
+                  <Skeleton className="h-7 w-10 mx-auto" />
+                  <Skeleton className="h-2.5 w-20 mx-auto" />
+                </div>
+              ))
+            : statItems.map((s) => (
+                <div key={s.label} className="selah-card p-4 text-center">
+                  <p className="text-2xl font-semibold">{s.value}</p>
+                  <p className="text-[11px] text-muted-foreground mt-1">{s.label}</p>
+                </div>
+              ))}
         </div>
       </section>
 
