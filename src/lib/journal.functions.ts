@@ -95,7 +95,7 @@ export const updateJournalEntry = createServerFn({ method: "POST" })
       tags?: string[];
     } = {};
     if (data.body !== undefined) patch.body = data.body ? data.body : null;
-    if (data.title !== undefined) patch.title = data.title;
+    if (data.title !== undefined) patch.title = data.title ? data.title : null;
     if (data.isDraft !== undefined) patch.is_draft = data.isDraft;
     if (data.mood !== undefined) patch.mood = data.mood;
     if (data.tags !== undefined) patch.tags = data.tags;

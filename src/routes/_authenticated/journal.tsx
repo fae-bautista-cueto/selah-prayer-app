@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { listJournal, createJournalEntry, updateJournalEntry, deleteJournalEntry } from "@/lib/journal.functions";
 import { EmptyState } from "@/components/EmptyState";
+import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { useState } from "react";
 import { BookOpen, MoreVertical, Pencil, Trash2, Plus, X } from "lucide-react";
@@ -73,7 +74,18 @@ function JournalPage() {
       </header>
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground py-12 text-center">…</p>
+        <ol className="space-y-4">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="selah-card p-4 md:p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-5 w-24 rounded-full" />
+                <Skeleton className="h-3 w-20" />
+              </div>
+              <Skeleton className="h-3 w-3/4" />
+              <Skeleton className="h-3 w-1/2" />
+            </li>
+          ))}
+        </ol>
       ) : data.length === 0 ? (
         <EmptyState title="Your journal is quiet." description="Saved verses, prayers, and reflections will appear here." action={{ label: "Begin", to: "/truth" }} />
       ) : (
@@ -125,6 +137,10 @@ function JournalPage() {
                       <p className="mt-2 text-[11px] uppercase tracking-[0.2em] text-truth">{e.reference}</p>
                     )}
                   </blockquote>
+                )}
+
+                {e.title && (
+                  <h3 className="text-base font-semibold text-foreground leading-snug">{e.title}</h3>
                 )}
 
                 {e.body ? (
@@ -188,6 +204,7 @@ function ComposeDialog({
   update: ReturnType<typeof useServerFn<typeof updateJournalEntry>>;
 }) {
   const [kind, setKind] = useState<JournalKind>(entry?.kind ?? "reflection");
+  const [title, setTitle] = useState(entry?.title ?? "");
   const [body, setBody] = useState(entry?.body ?? "");
   const [reference, setReference] = useState(entry?.reference ?? "");
   const [verseText, setVerseText] = useState(entry?.verse_text ?? "");
@@ -201,10 +218,11 @@ function ComposeDialog({
   const saveMut = useMutation({
     mutationFn: async () => {
       if (isEdit && entry) {
-        await update({ data: { id: entry.id, body: body.trim() || null, mood, tags } });
+        await update({ data: { id: entry.id, body: body.trim() || null, title: title.trim() || undefined, mood, tags } });
       } else {
         await create({ data: {
           kind,
+          title: title.trim() || undefined,
           body: body.trim() || undefined,
           reference: showVerseInputs ? reference.trim() || undefined : undefined,
           verseText: showVerseInputs ? verseText.trim() || undefined : undefined,
@@ -259,6 +277,9 @@ function ComposeDialog({
               className="w-full rounded-2xl border border-border bg-background/60 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none" />
           </div>
         )}
+
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" maxLength={120}
+          className="w-full rounded-2xl border border-border bg-background/60 p-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-ring" />
 
         <textarea autoFocus value={body} onChange={(e) => setBody(e.target.value)} rows={6} maxLength={4000}
           placeholder={kind === "saved_verse" ? "Your reflection on this verse (optional)…" : kind === "prayer" ? "What are you bringing to God?" : kind === "answered_prayer" ? "How did God answer?" : "Write what's on your heart…"}

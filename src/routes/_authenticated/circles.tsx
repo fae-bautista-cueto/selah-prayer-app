@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { listMyCircles, createCircle } from "@/lib/circles.functions";
 import { EmptyState } from "@/components/EmptyState";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Sparkles, Users } from "lucide-react";
@@ -86,7 +87,17 @@ function CirclesPage() {
       </form>
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground py-12 text-center">…</p>
+        <ul className="space-y-3">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="glass flex items-center gap-3 p-5 shadow-soft">
+              <Skeleton className="h-9 w-9 rounded-full" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-3 w-1/3" />
+                <Skeleton className="h-2.5 w-1/4" />
+              </div>
+            </li>
+          ))}
+        </ul>
       ) : data.length === 0 ? (
         <EmptyState
           title="No circles yet."

@@ -1,89 +1,52 @@
-# Fix: Journal entry should be the user's reflection, not the raw verse
+# App Audit Fix Plan
 
-## Problem
+Fix in priority order. Phase 1 = trust-breaking. Phase 2 = polish.
 
-Today, when a user taps **Save to journal** on a Truth session, we dump `"{reference}\n\n{verse text}"` into `journal_entries.body`. So the journal page (and the Edit dialog) shows the verse itself as if it were the entry. The user's actual reflection has nowhere to live.
+## Phase 1 — Critical (ship first)
 
-The landing page (`Selah Landing Page` → `journal-section.tsx` + `mock-data.ts`) shows the intended model:
+### 1. Bottom-nav active label hidden
+`src/components/nav/AppNav.tsx` — active pill's gradient + padding hides the label text. Reduce icon size on active, ensure label stays visible (both icon + label always rendered), or switch active state to a wider pill that fits both. Verify on 320–414px widths.
 
-- Each entry has a **kind** (`verse` / `prayer` / `answered` / `reflection`)
-- A **mood** chip (peaceful, anxious, grateful, hopeful, weary, joyful)
-- **Tags** (e.g. `#scripture`, `#family`, `#answered`)
-- A short **label** ("Saved verse", "Prayer", "Answered", "Reflection")
-- A **body** that is the user's own words
-- A **meta** line for the reference / timestamp (e.g. `Psalm 23:4 · ESV`)
+### 2. OAuth users skip onboarding
+`src/routes/index.tsx` (bootstrapper) — when a session exists, query `onboarding_profiles` for the user. If no row (or empty `carrying`/`engage`/`intentions`), redirect to `/onboarding/welcome` instead of `/truth`. Same check on `/auth` success callback. Use a new server fn `getOnboardingStatus` returning `{ completed: boolean }` to avoid leaking full profile.
 
-The verse is the *anchor*, not the entry. The entry is what the user wrote in response.
+### 3. Welcome "Begin" CTA invisible
+`src/routes/onboarding.welcome.tsx` — replace `text-primary-foreground` on cream bg with a token that guarantees contrast (e.g. solid `bg-foreground text-background` button, or darken the gradient). Same fix for the Sparkles header icon. Re-check WCAG AA.
 
-## Plan
+### 4. Skeleton loaders for slow pages
+Replace `…` placeholders with shadcn `Skeleton` blocks on:
+- `src/routes/_authenticated/profile.tsx` (stats grid, onboarding sections)
+- `src/routes/_authenticated/journal.tsx` (entry cards)
+- `src/routes/_authenticated/circles.tsx` (circle list)
+Render page header + shell immediately; only the data sections show skeletons. No server-fn changes needed.
 
-### 1. Database: extend `journal_entries`
+### 5. Journal titles never collected or shown
+`src/routes/_authenticated/journal.tsx`:
+- Add optional `title` input to ComposeDialog (above body textarea, placeholder "Title (optional)").
+- Pass `title` in create/update mutations (server fn already accepts it).
+- Render `entry.title` as a heading above body in the list card when present.
 
-New migration (additive — no destructive changes):
+## Phase 2 — Medium polish (after Phase 1 verified)
 
-- Add `reference text null` — scripture reference for `saved_verse` entries (e.g. `Psalm 23:4`).
-- Add `verse_text text null` — the verse text quoted on the card.
-- Add `mood text null` — one of `peaceful | anxious | grateful | hopeful | weary | joyful` (validated by trigger so future moods are easy to add).
-- Add `tags text[] not null default '{}'`.
-- Allow `body` to be empty for `saved_verse` (drop NOT-NULL on `body` OR keep NOT NULL and store `''`). Prefer: change `body` to nullable so an empty reflection reads as "no note yet".
+6. Prayer Map "All" chip readable — fix styling parity with other chips.
+7. Truth submit button visible at all states — raise `disabled:opacity` to ~70% and show label on mobile.
+8. Onboarding "Edit" deep-links to the specific step (`/onboarding/carrying`, etc.) rather than `/welcome`.
+9. Replace native `confirm()` in journal close with the existing in-app confirm dialog pattern.
+10. Add `/reset-password` route + "Forgot password?" link on `/auth`.
+11. Wire `SoftSignupModal` into Prayer Map (share/respond/connect), Circles join, Journal new.
+12. Circles list: show member count + last activity instead of "Tap to view".
 
-RLS unchanged. Indices: `gin (tags)` for future filtering.
-
-### 2. Server functions (`src/lib/journal.functions.ts`)
-
-- `createJournalEntry` input: add optional `reference`, `verseText`, `mood`, `tags`.
-- `updateJournalEntry` input: same optional fields, plus the existing `body`/`title`.
-- `listJournal` select: include the new columns.
-
-### 3. Truth → Journal save flow (`truth.$sessionId.tsx`)
-
-Replace the one-click save with a small "Save verse" sheet:
-
-- Pre-fills `reference` = `data.scripture_ref`, `verseText` = `data.scripture_text`, `kind = "saved_verse"`.
-- Textarea for the user's reflection (optional, becomes `body`).
-- Mood selector (6 chips from landing) — optional.
-- Tag chips (free-text or suggested: `scripture`, plus session struggle if available).
-- Save → `createJournalEntry({ reference, verseText, body, mood, tags, sessionId, kind: "saved_verse" })` → toast + navigate to `/journal`.
-
-### 4. Journal page (`src/routes/_authenticated/journal.tsx`)
-
-Render entries to match the landing card:
-
-- **Header row**: kind icon + label (left), mood chip + date (right), kebab menu (edit / delete).
-- **Verse block** (only when `reference` + `verseText` present): quoted verse text in a tinted card with the reference as `meta` underneath.
-- **Body**: user's reflection, in `whitespace-pre-wrap`. If empty for a saved_verse, show muted "Add a reflection…" affordance that opens edit.
-- **Tags row**: `#tag` pills.
-
-Use the same color tokens as landing: `text-truth` for verse, `text-prayer` for prayer, `text-success` for answered, `text-journal` for reflection — already in the file's `KIND_META`.
-
-### Edit dialog
-- Show the verse block as **read-only context** (so the user knows what they're reflecting on).
-- The textarea edits **`body` only** (the reflection), never the verse.
-- Mood + tag editors below the textarea.
-
-### New entry dialog
-- Default `kind` = `reflection`.
-- Kind selector (Reflection / Prayer / Answered / Verse). Verse opens a reference + verse-text input; the others just show the textarea.
-- Mood + tags below.
-
-### 5. Out of scope (not changing this round)
-
-- Mood filter bar on Journal (landing has it; can add next).
-- Continuing a reflection from saved verse (the "Continue reflection" button on landing).
-- Streak / stats summary above the timeline.
+## Out of scope (acknowledged, not fixing now)
+- World map as real geography (would need MapLibre/Mapbox swap — separate task)
+- Inline edit for onboarding chips on Profile
+- Truth route consolidation onto `searchTruth` server fn
+- Help/Privacy links in footer
+- `formatDistanceToNow` memoization
+- Magic-link error handling polish
 
 ## Technical notes
+- New server fn: `getOnboardingStatus` in `src/lib/onboarding.functions.ts` — returns `{ completed: boolean }` based on whether `onboarding_profiles` row exists and has any non-empty array field.
+- Skeleton component already exists at `src/components/ui/skeleton.tsx`.
+- No DB migrations required.
 
-- `journal_kind` enum already has `saved_verse`, `reflection`, `answered_prayer`. Add `prayer` to the enum (`ALTER TYPE journal_kind ADD VALUE 'prayer'`) so prayers are first-class instead of misfiled as reflection.
-- Landing uses `verse | prayer | answered | reflection`. Map our enum values: `saved_verse → verse`, `answered_prayer → answered`, plus new `prayer` and existing `reflection`.
-- Mood validation via `BEFORE INSERT/UPDATE` trigger that checks `mood = ANY(ARRAY[...])` — avoids `CHECK` constraint immutability surprises.
-- All UI changes stay within the two route files plus a small `JournalEntryCard` component to keep `journal.tsx` readable.
-
-## Files touched
-
-- `supabase/migrations/<new>.sql` (additive columns + enum value + trigger + index)
-- `src/lib/journal.functions.ts` (input schemas, select list)
-- `src/routes/_authenticated/journal.tsx` (card layout, edit/new dialogs)
-- `src/routes/_authenticated/truth.$sessionId.tsx` (save sheet instead of one-click)
-- `src/components/journal/JournalEntryCard.tsx` *(new)*
-- `src/components/journal/SaveVerseSheet.tsx` *(new)*
+Approve to proceed; I'll execute Phase 1 in order (1 → 5 → 4 → 3 → 2) and stop for review before Phase 2.

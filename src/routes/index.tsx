@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { GUEST_KEY, ONBOARDED_KEY } from "@/components/onboarding/OnboardingLayout";
+import { getOnboardingStatus } from "@/lib/onboarding.functions";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -24,9 +25,19 @@ function BootstrapPage() {
       const { data } = await supabase.auth.getSession();
       if (cancelled) return;
       if (data.session) {
+        // Check whether the user has actually completed onboarding (covers OAuth signups).
+        try {
+          const status = await getOnboardingStatus();
+          if (cancelled) return;
+          if (!status.completed) {
+            navigate({ to: "/onboarding/welcome", replace: true });
+            return;
+          }
+        } catch {
+          // If status check fails, fall through to /truth rather than blocking.
+        }
         navigate({ to: "/truth", replace: true });
       } else if (onboarded || guest) {
-        // Returning user without session: send to truth (may bounce to onboarding/account if gated)
         navigate({ to: "/truth", replace: true });
       } else {
         navigate({ to: "/onboarding/welcome", replace: true });
