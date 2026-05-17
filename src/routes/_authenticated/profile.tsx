@@ -6,6 +6,7 @@ import { useState } from "react";
 import { LogOut, Trash2, ChevronRight, MessageSquare, HelpCircle, FileText, Info } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getOnboardingProfile, getMyStats } from "@/lib/onboarding.functions";
 import { submitFeedback } from "@/lib/feedback.functions";
 
@@ -20,8 +21,8 @@ function ProfilePage() {
   const getStats = useServerFn(getMyStats);
   const sendFeedback = useServerFn(submitFeedback);
 
-  const { data: profile } = useQuery({ queryKey: ["onboarding"], queryFn: () => getProfile() });
-  const { data: stats } = useQuery({ queryKey: ["my-stats"], queryFn: () => getStats() });
+  const { data: profile, isLoading: profileLoading } = useQuery({ queryKey: ["onboarding"], queryFn: () => getProfile() });
+  const { data: stats, isLoading: statsLoading } = useQuery({ queryKey: ["my-stats"], queryFn: () => getStats() });
 
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
