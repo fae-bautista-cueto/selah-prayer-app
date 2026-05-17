@@ -10,8 +10,8 @@ function WelcomePage() {
   const navigate = useNavigate();
   return (
     <div className="min-h-[100dvh] flex flex-col items-center justify-center px-6 py-10 text-center animate-fade-in">
-      <div className="mb-8 inline-flex h-16 w-16 items-center justify-center rounded-full bg-[var(--gradient-cta)] shadow-soft">
-        <Sparkles className="h-7 w-7 text-primary-foreground" />
+      <div className="mb-8 inline-flex h-16 w-16 items-center justify-center rounded-full bg-primary shadow-soft">
+        <Sparkles className="h-7 w-7 text-white" />
       </div>
       <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground mb-3">Selah</p>
       <h1 className="text-4xl md:text-5xl font-semibold tracking-tight max-w-md text-balance">
@@ -22,7 +22,7 @@ function WelcomePage() {
       </p>
       <button
         onClick={() => navigate({ to: "/onboarding/carrying" })}
-        className="mt-10 rounded-full bg-[var(--gradient-cta)] px-8 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.02] active:scale-[0.99]"
+        className="mt-10 rounded-full bg-foreground px-8 py-3 text-sm font-medium text-background shadow-soft transition-transform hover:scale-[1.02] active:scale-[0.99]"
       >
         Begin
       </button>

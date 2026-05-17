@@ -22,6 +22,19 @@ export const getOnboardingProfile = createServerFn({ method: "GET" })
     return (data as OnboardingProfile | null) ?? null;
   });
 
+export const getOnboardingStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ completed: boolean }> => {
+    const { data } = await context.supabase
+      .from("onboarding_profiles")
+      .select("carrying, engage, intentions")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!data) return { completed: false };
+    const has = (a: string[] | null | undefined) => Array.isArray(a) && a.length > 0;
+    return { completed: has(data.carrying) || has(data.engage) || has(data.intentions) };
+  });
+
 export const upsertOnboardingProfile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: {

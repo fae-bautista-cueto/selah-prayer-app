@@ -28,12 +28,12 @@ export function BottomNav() {
                 to={it.to}
                 aria-label={it.label}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-0.5 rounded-full px-3 py-1.5 transition-all",
-                  active ? "bg-[var(--gradient-cta)] text-primary-foreground shadow-soft" : "text-muted-foreground hover:text-foreground",
+                  "flex flex-col items-center justify-center gap-0.5 rounded-full px-3 py-1.5 transition-all min-w-[58px]",
+                  active ? "bg-primary text-white shadow-soft" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <Icon className="h-5 w-5" />
-                <span className="text-[9px] tracking-wide">{it.label}</span>
+                <Icon className="h-[18px] w-[18px]" />
+                <span className={cn("text-[9px] tracking-wide leading-none", active ? "font-medium" : "")}>{it.label}</span>
               </Link>
             </li>
           );
