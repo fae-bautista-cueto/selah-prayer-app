@@ -135,9 +135,9 @@ function TruthPage() {
             type="submit"
             aria-label="Find truth"
             disabled={!query.trim() && !emotion}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-40 active:scale-[0.97] transition"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-70 active:scale-[0.97] transition"
           >
-            <span className="hidden sm:inline">Find Truth</span>
+            <span>Find Truth</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
