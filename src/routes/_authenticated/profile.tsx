@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/hooks/use-auth";
@@ -9,10 +9,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getOnboardingProfile, getMyStats } from "@/lib/onboarding.functions";
 import { submitFeedback } from "@/lib/feedback.functions";
+import { ONBOARDING_KEY } from "@/components/onboarding/OnboardingLayout";
 
 export const Route = createFileRoute("/_authenticated/profile")({
   component: ProfilePage,
 });
+
+type EditStep = "/onboarding/carrying" | "/onboarding/engage" | "/onboarding/background" | "/onboarding/intentions";
 
 function ProfilePage() {
   const { user, signOut } = useAuth();
