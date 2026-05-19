@@ -50,12 +50,27 @@ function ProfilePage() {
     } catch { toast.error("Couldn't delete account."); setDeleting(false); }
   }
 
-  const sections: { key: string; label: string; values: string[] | null }[] = [
-    { key: "carrying", label: "What you're carrying", values: profile?.carrying ?? null },
-    { key: "engage", label: "How you engage", values: profile?.engage ?? null },
-    { key: "denomination", label: "Faith background", values: profile?.denomination ? [profile.denomination] : null },
-    { key: "intentions", label: "What you hope to find", values: profile?.intentions ?? null },
+  const sections: { key: string; label: string; values: string[] | null; step: EditStep }[] = [
+    { key: "carrying", label: "What you're carrying", values: profile?.carrying ?? null, step: "/onboarding/carrying" },
+    { key: "engage", label: "How you engage", values: profile?.engage ?? null, step: "/onboarding/engage" },
+    { key: "denomination", label: "Faith background", values: profile?.denomination ? [profile.denomination] : null, step: "/onboarding/background" },
+    { key: "intentions", label: "What you hope to find", values: profile?.intentions ?? null, step: "/onboarding/intentions" },
   ];
+
+  function editSection(step: EditStep) {
+    if (profile && typeof window !== "undefined") {
+      try {
+        localStorage.setItem(ONBOARDING_KEY, JSON.stringify({
+          carrying: profile.carrying ?? [],
+          carrying_other: profile.carrying_other ?? "",
+          engage: profile.engage ?? [],
+          denomination: profile.denomination ?? "",
+          intentions: profile.intentions ?? [],
+        }));
+      } catch { /* ignore */ }
+    }
+    navigate({ to: step });
+  }
 
   const statItems = [
     { label: "Prayers requested", value: stats?.prayersRequested ?? 0 },
