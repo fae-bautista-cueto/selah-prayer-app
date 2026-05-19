@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
@@ -136,6 +136,12 @@ function AuthPage() {
             >
               Continue
             </button>
+            <Link
+              to="/reset-password"
+              className="block text-center text-xs text-muted-foreground hover:text-foreground"
+            >
+              Forgot password?
+            </Link>
           </form>
         )}
 

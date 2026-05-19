@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/hooks/use-auth";
@@ -9,10 +9,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getOnboardingProfile, getMyStats } from "@/lib/onboarding.functions";
 import { submitFeedback } from "@/lib/feedback.functions";
+import { ONBOARDING_KEY } from "@/components/onboarding/OnboardingLayout";
 
 export const Route = createFileRoute("/_authenticated/profile")({
   component: ProfilePage,
 });
+
+type EditStep = "/onboarding/carrying" | "/onboarding/engage" | "/onboarding/background" | "/onboarding/intentions";
 
 function ProfilePage() {
   const { user, signOut } = useAuth();
@@ -47,12 +50,27 @@ function ProfilePage() {
     } catch { toast.error("Couldn't delete account."); setDeleting(false); }
   }
 
-  const sections: { key: string; label: string; values: string[] | null }[] = [
-    { key: "carrying", label: "What you're carrying", values: profile?.carrying ?? null },
-    { key: "engage", label: "How you engage", values: profile?.engage ?? null },
-    { key: "denomination", label: "Faith background", values: profile?.denomination ? [profile.denomination] : null },
-    { key: "intentions", label: "What you hope to find", values: profile?.intentions ?? null },
+  const sections: { key: string; label: string; values: string[] | null; step: EditStep }[] = [
+    { key: "carrying", label: "What you're carrying", values: profile?.carrying ?? null, step: "/onboarding/carrying" },
+    { key: "engage", label: "How you engage", values: profile?.engage ?? null, step: "/onboarding/engage" },
+    { key: "denomination", label: "Faith background", values: profile?.denomination ? [profile.denomination] : null, step: "/onboarding/background" },
+    { key: "intentions", label: "What you hope to find", values: profile?.intentions ?? null, step: "/onboarding/intentions" },
   ];
+
+  function editSection(step: EditStep) {
+    if (profile && typeof window !== "undefined") {
+      try {
+        localStorage.setItem(ONBOARDING_KEY, JSON.stringify({
+          carrying: profile.carrying ?? [],
+          carrying_other: profile.carrying_other ?? "",
+          engage: profile.engage ?? [],
+          denomination: profile.denomination ?? "",
+          intentions: profile.intentions ?? [],
+        }));
+      } catch { /* ignore */ }
+    }
+    navigate({ to: step });
+  }
 
   const statItems = [
     { label: "Prayers requested", value: stats?.prayersRequested ?? 0 },
@@ -90,7 +108,7 @@ function ProfilePage() {
                 <div key={s.key} className="selah-card p-4 md:p-5 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">{s.label}</p>
-                    <Link to="/onboarding/welcome" className="text-xs text-primary hover:underline">Edit</Link>
+                    <button onClick={() => editSection(s.step)} className="text-xs text-primary hover:underline">Edit</button>
                   </div>
                   {s.values && s.values.length > 0 ? (
                     <div className="flex flex-wrap gap-1.5">

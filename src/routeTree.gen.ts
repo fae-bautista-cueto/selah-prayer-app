@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as TruthRouteImport } from './routes/truth'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as HelpRouteImport } from './routes/help'
 import { Route as AuthRouteImport } from './routes/auth'
@@ -33,6 +34,11 @@ import { Route as AuthenticatedCirclesCircleIdRouteImport } from './routes/_auth
 const TruthRoute = TruthRouteImport.update({
   id: '/truth',
   path: '/truth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacyRoute = PrivacyRouteImport.update({
@@ -137,6 +143,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/help': typeof HelpRoute
   '/privacy': typeof PrivacyRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/truth': typeof TruthRoute
   '/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/journal': typeof AuthenticatedJournalRoute
@@ -158,6 +165,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/help': typeof HelpRoute
   '/privacy': typeof PrivacyRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/truth': typeof TruthRoute
   '/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/journal': typeof AuthenticatedJournalRoute
@@ -181,6 +189,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/help': typeof HelpRoute
   '/privacy': typeof PrivacyRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/truth': typeof TruthRoute
   '/_authenticated/circles': typeof AuthenticatedCirclesRouteWithChildren
   '/_authenticated/journal': typeof AuthenticatedJournalRoute
@@ -204,6 +213,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/help'
     | '/privacy'
+    | '/reset-password'
     | '/truth'
     | '/circles'
     | '/journal'
@@ -225,6 +235,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/help'
     | '/privacy'
+    | '/reset-password'
     | '/truth'
     | '/circles'
     | '/journal'
@@ -247,6 +258,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/help'
     | '/privacy'
+    | '/reset-password'
     | '/truth'
     | '/_authenticated/circles'
     | '/_authenticated/journal'
@@ -270,6 +282,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   HelpRoute: typeof HelpRoute
   PrivacyRoute: typeof PrivacyRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   TruthRoute: typeof TruthRoute
   OnboardingAccountRoute: typeof OnboardingAccountRoute
   OnboardingBackgroundRoute: typeof OnboardingBackgroundRoute
@@ -288,6 +301,13 @@ declare module '@tanstack/react-router' {
       path: '/truth'
       fullPath: '/truth'
       preLoaderRoute: typeof TruthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -463,6 +483,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   HelpRoute: HelpRoute,
   PrivacyRoute: PrivacyRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   TruthRoute: TruthRoute,
   OnboardingAccountRoute: OnboardingAccountRoute,
   OnboardingBackgroundRoute: OnboardingBackgroundRoute,

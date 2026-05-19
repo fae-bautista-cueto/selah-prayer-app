@@ -3,15 +3,42 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { z } from "zod";
 
+export type MyCircleRow = {
+  id: string;
+  name: string;
+  owner_id: string;
+  created_at: string;
+  member_count: number;
+  last_activity_at: string;
+};
+
 export const listMyCircles = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+  .handler(async ({ context }): Promise<MyCircleRow[]> => {
     const { data, error } = await context.supabase
       .from("circles")
       .select("id, name, owner_id, created_at")
       .order("created_at", { ascending: false });
     if (error) throw new Error("Couldn't load circles.");
-    return data ?? [];
+    const circles = data ?? [];
+    if (circles.length === 0) return [];
+    const ids = circles.map((c) => c.id);
+    const { data: members } = await context.supabase
+      .from("circle_members")
+      .select("circle_id, joined_at")
+      .in("circle_id", ids);
+    const counts = new Map<string, number>();
+    const lastJoin = new Map<string, string>();
+    for (const m of members ?? []) {
+      counts.set(m.circle_id, (counts.get(m.circle_id) ?? 0) + 1);
+      const prev = lastJoin.get(m.circle_id);
+      if (!prev || m.joined_at > prev) lastJoin.set(m.circle_id, m.joined_at);
+    }
+    return circles.map((c) => ({
+      ...c,
+      member_count: counts.get(c.id) ?? 0,
+      last_activity_at: lastJoin.get(c.id) ?? c.created_at,
+    }));
   });
 
 export const createCircle = createServerFn({ method: "POST" })
