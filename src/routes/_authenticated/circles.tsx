@@ -119,7 +119,9 @@ function CirclesPage() {
                   </div>
                   <div>
                     <p className="text-sm font-medium">{c.name}</p>
-                    <p className="text-xs text-muted-foreground">Tap to view</p>
+                    <p className="text-xs text-muted-foreground">
+                      {c.member_count} {c.member_count === 1 ? "member" : "members"} · active {formatDistanceToNow(new Date(c.last_activity_at), { addSuffix: true })}
+                    </p>
                   </div>
                 </div>
               </Link>
