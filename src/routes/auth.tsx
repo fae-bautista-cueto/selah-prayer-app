@@ -136,6 +136,12 @@ function AuthPage() {
             >
               Continue
             </button>
+            <Link
+              to="/reset-password"
+              className="block text-center text-xs text-muted-foreground hover:text-foreground"
+            >
+              Forgot password?
+            </Link>
           </form>
         )}
 
