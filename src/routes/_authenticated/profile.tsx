@@ -108,7 +108,7 @@ function ProfilePage() {
                 <div key={s.key} className="selah-card p-4 md:p-5 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">{s.label}</p>
-                    <Link to="/onboarding/welcome" className="text-xs text-primary hover:underline">Edit</Link>
+                    <button onClick={() => editSection(s.step)} className="text-xs text-primary hover:underline">Edit</button>
                   </div>
                   {s.values && s.values.length > 0 ? (
                     <div className="flex flex-wrap gap-1.5">
