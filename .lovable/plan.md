@@ -1,52 +1,95 @@
-# App Audit Fix Plan
+# Phase 2 — Medium Polish + Contrast Audit
 
-Fix in priority order. Phase 1 = trust-breaking. Phase 2 = polish.
+Builds on Phase 1. No DB migrations required except for the password reset email template (auth email infra, if not already configured).
 
-## Phase 1 — Critical (ship first)
+## A. Phase 2 items (from audit)
 
-### 1. Bottom-nav active label hidden
-`src/components/nav/AppNav.tsx` — active pill's gradient + padding hides the label text. Reduce icon size on active, ensure label stays visible (both icon + label always rendered), or switch active state to a wider pill that fits both. Verify on 320–414px widths.
+### 6. Prayer Map "All" chip readable
+`src/routes/_authenticated/prayer-map.tsx` — the "All" filter chip uses a gradient bg with `text-primary-foreground` that disappears on the cream surface. Match it to the other chip states: when active use `bg-foreground text-background`; when inactive use `bg-card border-border text-foreground`. Verify hover and focus rings.
 
-### 2. OAuth users skip onboarding
-`src/routes/index.tsx` (bootstrapper) — when a session exists, query `onboarding_profiles` for the user. If no row (or empty `carrying`/`engage`/`intentions`), redirect to `/onboarding/welcome` instead of `/truth`. Same check on `/auth` success callback. Use a new server fn `getOnboardingStatus` returning `{ completed: boolean }` to avoid leaking full profile.
+### 7. Truth submit button visible at all states
+`src/routes/truth.tsx` — raise `disabled:opacity-50` → `disabled:opacity-70`, keep the label rendered on mobile (currently icon-only under 480px). Add `aria-label` so screen readers always announce "Find truth".
 
-### 3. Welcome "Begin" CTA invisible
-`src/routes/onboarding.welcome.tsx` — replace `text-primary-foreground` on cream bg with a token that guarantees contrast (e.g. solid `bg-foreground text-background` button, or darken the gradient). Same fix for the Sparkles header icon. Re-check WCAG AA.
+### 8. Onboarding "Edit" deep-links to the specific step
+`src/routes/_authenticated/profile.tsx` — the onboarding section's Edit buttons all route to `/onboarding/welcome`. Map each section to its step:
+- Carrying → `/onboarding/carrying`
+- Engage → `/onboarding/engage`
+- Denomination → `/onboarding/background`
+- Intentions → `/onboarding/intentions`
 
-### 4. Skeleton loaders for slow pages
-Replace `…` placeholders with shadcn `Skeleton` blocks on:
-- `src/routes/_authenticated/profile.tsx` (stats grid, onboarding sections)
-- `src/routes/_authenticated/journal.tsx` (entry cards)
-- `src/routes/_authenticated/circles.tsx` (circle list)
-Render page header + shell immediately; only the data sections show skeletons. No server-fn changes needed.
+Pre-seed localStorage from `getOnboardingProfile` so the step pages aren't empty when entered from edit.
 
-### 5. Journal titles never collected or shown
-`src/routes/_authenticated/journal.tsx`:
-- Add optional `title` input to ComposeDialog (above body textarea, placeholder "Title (optional)").
-- Pass `title` in create/update mutations (server fn already accepts it).
-- Render `entry.title` as a heading above body in the list card when present.
+### 9. Replace native confirm() in journal close
+`src/routes/_authenticated/journal.tsx` — swap `window.confirm("Discard…")` for shadcn `AlertDialog`. Same trigger (close button while dirty), same outcome (discard or keep editing).
 
-## Phase 2 — Medium polish (after Phase 1 verified)
+### 10. Password reset flow
+- New route `src/routes/reset-password.tsx` with two states: (a) "Enter new password" when arriving via recovery link (`supabase.auth.onAuthStateChange` `PASSWORD_RECOVERY`), (b) request form otherwise.
+- Add "Forgot password?" link on `src/routes/auth.tsx` that calls `supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + '/reset-password' })`.
+- If auth email templates aren't already scaffolded, scaffold them so the recovery email is branded; otherwise the default Supabase template still works.
 
-6. Prayer Map "All" chip readable — fix styling parity with other chips.
-7. Truth submit button visible at all states — raise `disabled:opacity` to ~70% and show label on mobile.
-8. Onboarding "Edit" deep-links to the specific step (`/onboarding/carrying`, etc.) rather than `/welcome`.
-9. Replace native `confirm()` in journal close with the existing in-app confirm dialog pattern.
-10. Add `/reset-password` route + "Forgot password?" link on `/auth`.
-11. Wire `SoftSignupModal` into Prayer Map (share/respond/connect), Circles join, Journal new.
-12. Circles list: show member count + last activity instead of "Tap to view".
+### 11. Wire SoftSignupModal for guest interactions
+Guests (unauthenticated visitors who land on public surfaces) should hit the modal before write actions:
+- Prayer Map: share / respond / connect buttons.
+- Circles: join button.
+- Journal new entry (if reachable as guest).
 
-## Out of scope (acknowledged, not fixing now)
-- World map as real geography (would need MapLibre/Mapbox swap — separate task)
-- Inline edit for onboarding chips on Profile
-- Truth route consolidation onto `searchTruth` server fn
-- Help/Privacy links in footer
+Add a `useRequireAuth()` hook that returns `{ user, gate(action) }`. `gate` opens the modal if no user, otherwise runs the action. Apply at the three call sites above.
+
+### 12. Circles list: member count + last activity
+`src/routes/_authenticated/circles.tsx` + `src/lib/circles.functions.ts` — extend `listMyCircles` server fn to return `{ memberCount, lastActivityAt }` per circle (counts from `circle_members`, max `created_at` from `circle_messages` or equivalent). Replace the "Tap to view" subtitle with `12 members · active 2h ago` (use `formatDistanceToNow`).
+
+## B. Contrast / Readability Audit Pass
+
+Sweep every interactive surface for white-on-light or low-contrast text in any state (default, hover, focus, active, disabled, pressed). Known offenders to verify and fix:
+
+1. **OnboardingLayout Continue button** (`src/components/onboarding/OnboardingLayout.tsx:71`) — uses `bg-[var(--gradient-cta)] text-primary-foreground`. Confirm `--primary-foreground` resolves to a dark token on the cream gradient; if not, switch to `text-background` or solid `bg-foreground`.
+2. **`pillButtonClass` active state** (same file) — active pill uses gradient + `text-primary-foreground`. Same check as above.
+3. **Truth session "Save to journal" CTA** (`src/routes/_authenticated/truth.$sessionId.tsx`) — same gradient/foreground pair; verify against cream page bg.
+4. **Save sheet "Save" button** (same file) — same gradient/foreground.
+5. **MoodPicker / TagsEditor** selected pill — verify selected fg vs bg.
+6. **AppNav active tab** — Phase 1 set `bg-primary text-primary-foreground`; verify the icon stroke + label both pass AA on `--primary`.
+7. **Truth top "The Truth Layer" pill** — gradient bg + `text-primary-foreground` over page bg.
+8. **Auth page primary button + provider buttons** (`src/routes/auth.tsx`) — check disabled/loading states.
+9. **Skeleton placeholders** added in Phase 1 — ensure visible on both cream and card surfaces.
+10. **Empty states** (`src/components/EmptyState.tsx`) action buttons.
+11. **SoftSignupModal** CTA.
+12. **Welcome page** — Phase 1 fixed Begin button; verify body links, "Skip" affordances.
+
+Method: for each, set a fixed rule — never combine `bg-[var(--gradient-cta)]` with `text-primary-foreground` unless the gradient endpoints are dark. If the gradient is the cream/warm brand gradient, swap to `text-background` (which is the dark token in this theme) or to a solid dark surface.
+
+Where the same fix repeats (CTA button shape), extract a `cta-button` utility class in `src/styles.css` so the contrast decision lives in one place:
+
+```css
+.cta-button {
+  background: var(--gradient-cta);
+  color: var(--background); /* dark token, readable on cream gradient */
+}
+```
+
+Then replace inline class strings across the codebase. This prevents the same regression in future routes.
+
+## C. Order of execution
+
+1. Contrast audit + `.cta-button` utility (Section B) — touches the most files, do first so subsequent Phase 2 work inherits the fix.
+2. Item 6 (All chip), 7 (Truth submit), 9 (journal confirm) — small, isolated.
+3. Item 8 (deep-link edit) — needs profile pre-seed.
+4. Item 12 (circles list metadata) — adds server fn fields.
+5. Item 11 (SoftSignupModal gating) — touches three routes.
+6. Item 10 (password reset) — last; new route + auth email scaffold if needed.
+
+## D. Technical notes
+
+- No new tables. Item 12 reads existing tables; if `circle_messages` doesn't exist, fall back to `max(created_at)` from `circle_members` joins.
+- Item 10 may require `email_domain--scaffold_auth_email_templates` if not already in place; will check first.
+- `useRequireAuth` hook lives in `src/hooks/use-require-auth.ts`.
+- Contrast fixes are token swaps; no design system overhaul.
+
+## Out of scope
+
+- World map → real geography
+- Inline edit for onboarding chips on Profile (item 8 is deep-link only)
+- Truth route consolidation
+- Help / Privacy footer links
 - `formatDistanceToNow` memoization
-- Magic-link error handling polish
 
-## Technical notes
-- New server fn: `getOnboardingStatus` in `src/lib/onboarding.functions.ts` — returns `{ completed: boolean }` based on whether `onboarding_profiles` row exists and has any non-empty array field.
-- Skeleton component already exists at `src/components/ui/skeleton.tsx`.
-- No DB migrations required.
-
-Approve to proceed; I'll execute Phase 1 in order (1 → 5 → 4 → 3 → 2) and stop for review before Phase 2.
+Approve to execute in the order above.
