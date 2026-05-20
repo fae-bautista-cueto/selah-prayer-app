@@ -39,7 +39,7 @@ function CirclesPage() {
   return (
     <div className="mx-auto max-w-3xl px-5 py-10 pb-32 md:px-8 space-y-8 animate-fade-in">
       <header className="space-y-1">
-        <span className="inline-flex items-center gap-2 rounded-full bg-[var(--gradient-cta)] px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
+        <span className="inline-flex items-center gap-2 rounded-full bg-gradient-cta px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
           <Sparkles className="h-3 w-3" /> Private Circles
         </span>
         <h1 className="mt-4 text-3xl font-semibold md:text-[42px]">Prayer with trusted people.</h1>
@@ -65,7 +65,7 @@ function CirclesPage() {
           />
           <button
             disabled={!name.trim() || m.isPending || data.length >= 3}
-            className="rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-40 disabled:cursor-not-allowed"
+            className="rounded-full bg-gradient-cta px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Create
           </button>

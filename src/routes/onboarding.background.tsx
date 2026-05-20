@@ -40,7 +40,7 @@ function Page() {
                 className={cn(
                   "w-full text-left rounded-2xl border px-4 py-3 text-sm transition-all active:scale-[0.99]",
                   active
-                    ? "bg-[var(--gradient-cta)] text-primary-foreground border-transparent shadow-soft"
+                    ? "bg-gradient-cta text-primary-foreground border-transparent shadow-soft"
                     : "bg-card/60 border-border hover:border-primary/40"
                 )}
               >

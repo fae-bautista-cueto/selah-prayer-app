@@ -192,7 +192,7 @@ function ProfilePage() {
               <button onClick={() => setFeedbackOpen(false)} className="rounded-full px-4 py-2 text-sm bg-card border border-border">Cancel</button>
               <button onClick={() => sendFeedback({ data: { category: fbCat, body: fbBody.trim() } }).then(() => { toast.success("Thank you."); setFeedbackOpen(false); setFbBody(""); }).catch((e: Error) => toast.error(e.message))}
                 disabled={fbBody.trim().length < 3}
-                className="rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
+                className="rounded-full bg-gradient-cta px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
                 Send
               </button>
             </div>

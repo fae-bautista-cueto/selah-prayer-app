@@ -61,7 +61,7 @@ export function DesktopSidebar() {
                 className={cn(
                   "flex items-center gap-3 rounded-full px-3 py-2 text-sm transition-all",
                   active
-                    ? "bg-[var(--gradient-cta)] text-primary-foreground shadow-soft"
+                    ? "bg-gradient-cta text-primary-foreground shadow-soft"
                     : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
                 )}
               >

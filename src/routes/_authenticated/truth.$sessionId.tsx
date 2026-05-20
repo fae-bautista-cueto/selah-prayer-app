@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/truth/$sessionId")({
       <p className="text-sm text-muted-foreground">{error.message || "Couldn't load this moment."}</p>
       <button
         onClick={() => reset()}
-        className="rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft"
+        className="rounded-full bg-gradient-cta px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft"
       >
         Try again
       </button>
@@ -62,7 +62,7 @@ function TruthSession() {
   return (
     <article className="mx-auto max-w-4xl px-5 py-10 pb-32 md:px-8 md:py-14 animate-fade-in">
       <section className="space-y-5 animate-fade-up">
-        <span className="inline-flex items-center gap-2 rounded-full bg-[var(--gradient-truth)] px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
+        <span className="inline-flex items-center gap-2 rounded-full bg-gradient-truth px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
           <Sparkles className="h-3 w-3" /> The Truth Layer
         </span>
         <p className="text-xs font-medium uppercase tracking-[0.25em] text-truth">{data.scripture_ref}</p>
@@ -95,7 +95,7 @@ function TruthSession() {
       <section className="flex justify-center pt-2 animate-fade-in">
         <button
           onClick={() => setSheetOpen(true)}
-          className="inline-flex items-center gap-2 rounded-full bg-[var(--gradient-cta)] px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.02]"
+          className="inline-flex items-center gap-2 rounded-full bg-gradient-cta px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.02]"
         >
           <BookmarkPlus className="h-4 w-4" />
           Save to journal
@@ -138,7 +138,7 @@ function TruthSession() {
             <div className="flex flex-wrap gap-2 justify-end pt-2">
               <button onClick={() => setSheetOpen(false)} className="rounded-full px-4 py-2 text-sm bg-card border border-border hover:bg-accent">Cancel</button>
               <button onClick={() => saveMut.mutate()} disabled={saveMut.isPending}
-                className="rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50">
+                className="rounded-full bg-gradient-cta px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50">
                 {saveMut.isPending ? "Saving…" : "Save"}
               </button>
             </div>

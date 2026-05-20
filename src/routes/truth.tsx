@@ -111,7 +111,7 @@ function TruthPage() {
   return (
     <div className="mx-auto max-w-3xl px-5 py-10 pb-32 md:px-8 md:py-14 space-y-8 animate-fade-in">
       <header className="space-y-3">
-        <span className="inline-flex items-center gap-2 rounded-full bg-[var(--gradient-truth)] px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
+        <span className="inline-flex items-center gap-2 rounded-full bg-gradient-truth px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
           <Sparkles className="h-3 w-3" /> The Truth Layer
         </span>
         <h1 className="text-3xl md:text-[42px] font-semibold tracking-tight text-balance">
@@ -135,7 +135,7 @@ function TruthPage() {
             type="submit"
             aria-label="Find truth"
             disabled={!query.trim() && !emotion}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-70 active:scale-[0.97] transition"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-gradient-cta px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-70 active:scale-[0.97] transition"
           >
             <span>Find Truth</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -153,7 +153,7 @@ function TruthPage() {
               className={cn(
                 "rounded-full px-4 py-1.5 text-sm font-medium border transition-all active:scale-[0.97]",
                 active
-                  ? "bg-[var(--gradient-cta)] text-primary-foreground border-transparent shadow-soft"
+                  ? "bg-gradient-cta text-primary-foreground border-transparent shadow-soft"
                   : "bg-background/60 text-foreground border-border hover:border-primary/40"
               )}
             >
@@ -199,7 +199,7 @@ function TruthPage() {
                     <button
                       onClick={() => goDeeper(v)}
                       disabled={diving === v.id}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[var(--gradient-cta)] px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50 active:scale-[0.97]"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-gradient-cta px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50 active:scale-[0.97]"
                     >
                       {diving === v.id ? "…" : "Go deeper"} <ArrowRight className="h-3 w-3" />
                     </button>
