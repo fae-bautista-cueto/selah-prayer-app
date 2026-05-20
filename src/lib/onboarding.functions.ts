@@ -1,5 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
+import { createClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Database } from "@/integrations/supabase/types";
 import { z } from "zod";
 
 export type OnboardingProfile = {
@@ -23,16 +26,32 @@ export const getOnboardingProfile = createServerFn({ method: "GET" })
   });
 
 export const getOnboardingStatus = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ completed: boolean }> => {
-    const { data } = await context.supabase
-      .from("onboarding_profiles")
-      .select("carrying, engage, intentions")
-      .eq("user_id", context.userId)
-      .maybeSingle();
-    if (!data) return { completed: false };
-    const has = (a: string[] | null | undefined) => Array.isArray(a) && a.length > 0;
-    return { completed: has(data.carrying) || has(data.engage) || has(data.intentions) };
+  .handler(async (): Promise<{ completed: boolean }> => {
+    try {
+      const request = getRequest();
+      const authHeader = request?.headers?.get("authorization");
+      if (!authHeader?.startsWith("Bearer ")) return { completed: false };
+      const token = authHeader.slice(7);
+      if (!token) return { completed: false };
+      const supabase = createClient<Database>(
+        process.env.SUPABASE_URL!,
+        process.env.SUPABASE_PUBLISHABLE_KEY!,
+        { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false, autoRefreshToken: false } },
+      );
+      const { data: claimsData } = await supabase.auth.getClaims(token);
+      const userId = claimsData?.claims?.sub;
+      if (!userId) return { completed: false };
+      const { data } = await supabase
+        .from("onboarding_profiles")
+        .select("carrying, engage, intentions")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (!data) return { completed: false };
+      const has = (a: string[] | null | undefined) => Array.isArray(a) && a.length > 0;
+      return { completed: has(data.carrying) || has(data.engage) || has(data.intentions) };
+    } catch {
+      return { completed: false };
+    }
   });
 
 export const upsertOnboardingProfile = createServerFn({ method: "POST" })
