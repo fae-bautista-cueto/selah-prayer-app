@@ -14,16 +14,17 @@ export const SELAH_MAP_STYLE: Array<Record<string, unknown>> = [
   { featureType: "water", elementType: "labels.text.fill", stylers: [{ color: "#8a9598" }] },
 ];
 
+// Darker, saturated tones so small white-text chips remain readable.
 export const CATEGORY_COLORS: Record<string, string> = {
-  Anxiety: "#a78bfa",   // soft purple
-  Family: "#f59e0b",    // warm orange
-  Faith: "#14b8a6",     // teal
-  Healing: "#22c55e",   // green
-  Provision: "#3b82f6", // blue
-  Direction: "#6366f1", // indigo
+  Anxiety: "#7c3aed",   // purple
+  Family: "#c2410c",    // burnt orange
+  Faith: "#0f766e",     // deep teal
+  Healing: "#15803d",   // deep green
+  Provision: "#1d4ed8", // deep blue
+  Direction: "#4338ca", // deep indigo
 };
 
 export function categoryColor(cat?: string | null): string {
-  if (!cat) return "#94a3b8";
-  return CATEGORY_COLORS[cat] ?? "#94a3b8";
+  if (!cat) return "#475569";
+  return CATEGORY_COLORS[cat] ?? "#475569";
 }
