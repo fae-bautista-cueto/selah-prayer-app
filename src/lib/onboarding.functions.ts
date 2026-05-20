@@ -25,14 +25,18 @@ export const getOnboardingProfile = createServerFn({ method: "GET" })
 export const getOnboardingStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<{ completed: boolean }> => {
-    const { data } = await context.supabase
-      .from("onboarding_profiles")
-      .select("carrying, engage, intentions")
-      .eq("user_id", context.userId)
-      .maybeSingle();
-    if (!data) return { completed: false };
-    const has = (a: string[] | null | undefined) => Array.isArray(a) && a.length > 0;
-    return { completed: has(data.carrying) || has(data.engage) || has(data.intentions) };
+    try {
+      const { data } = await context.supabase
+        .from("onboarding_profiles")
+        .select("carrying, engage, intentions")
+        .eq("user_id", context.userId)
+        .maybeSingle();
+      if (!data) return { completed: false };
+      const has = (a: string[] | null | undefined) => Array.isArray(a) && a.length > 0;
+      return { completed: has(data.carrying) || has(data.engage) || has(data.intentions) };
+    } catch {
+      return { completed: false };
+    }
   });
 
 export const upsertOnboardingProfile = createServerFn({ method: "POST" })
