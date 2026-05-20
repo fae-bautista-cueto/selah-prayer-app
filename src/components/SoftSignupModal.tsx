@@ -26,7 +26,7 @@ export function SoftSignupModal({ open, onClose, reason }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between">
-          <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--gradient-cta)] shadow-soft">
+          <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-gradient-cta shadow-soft">
             <Sparkles className="h-4 w-4 text-primary-foreground" />
           </div>
           <button onClick={onClose} aria-label="Close" className="text-muted-foreground hover:text-foreground">
@@ -42,7 +42,7 @@ export function SoftSignupModal({ open, onClose, reason }: Props) {
         <div className="space-y-2">
           <button
             onClick={() => { onClose(); navigate({ to: "/onboarding/account" }); }}
-            className="w-full rounded-full bg-[var(--gradient-cta)] px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-soft active:scale-[0.98]"
+            className="w-full rounded-full bg-gradient-cta px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-soft active:scale-[0.98]"
           >
             Create free account
           </button>

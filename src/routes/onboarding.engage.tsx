@@ -48,7 +48,7 @@ function Page() {
                 active ? "ring-2 ring-primary shadow-soft" : "hover:border-primary/30"
               )}
             >
-              <div className={cn("mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full", active ? "bg-[var(--gradient-cta)] text-primary-foreground" : "bg-muted text-muted-foreground")}>
+              <div className={cn("mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full", active ? "bg-gradient-cta text-primary-foreground" : "bg-muted text-muted-foreground")}>
                 <Icon className="h-4 w-4" />
               </div>
               <div>

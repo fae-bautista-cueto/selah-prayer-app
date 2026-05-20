@@ -66,9 +66,10 @@
   --popover: oklch(0.99 0.005 85);
   --popover-foreground: var(--foreground);
 
-  --primary: oklch(0.62 0.19 268);              /* #5B6CFF */
+  /* Darkened so white foreground passes WCAG AA on all primary surfaces */
+  --primary: oklch(0.42 0.18 268);              /* deep indigo */
   --primary-foreground: oklch(0.99 0 0);
-  --primary-glow: oklch(0.62 0.19 268 / 0.15);
+  --primary-glow: oklch(0.42 0.18 268 / 0.18);
 
   --secondary: oklch(0.95 0.01 270);
   --secondary-foreground: var(--foreground);
@@ -76,23 +77,23 @@
   --accent: oklch(0.94 0.02 275);
   --accent-foreground: var(--foreground);
 
-  --destructive: oklch(0.62 0.22 25);
+  --destructive: oklch(0.5 0.22 25);
   --destructive-foreground: oklch(0.99 0 0);
 
   --border: oklch(0 0 0 / 0.08);
   --input: oklch(0 0 0 / 0.08);
-  --ring: oklch(0.585 0.196 275 / 0.4);
+  --ring: oklch(0.42 0.18 268 / 0.5);
 
-  --prayer: oklch(0.55 0.24 295);               /* #7C3AED */
-  --truth: oklch(0.55 0.21 263);                /* #2563EB */
-  --journal: oklch(0.78 0.15 70);               /* #F59E0B */
-  --success: oklch(0.7 0.15 160);               /* #10B981 */
+  --prayer: oklch(0.42 0.22 295);               /* deep violet */
+  --truth: oklch(0.42 0.20 263);                /* deep blue */
+  --journal: oklch(0.55 0.16 60);               /* deep amber */
+  --success: oklch(0.5 0.15 160);               /* deep green */
 
-  --gradient-hero: radial-gradient(ellipse at 70% 30%, oklch(0.62 0.19 268 / 0.26), transparent 60%),
-                   radial-gradient(ellipse at 20% 80%, oklch(0.78 0.15 70 / 0.18), transparent 55%);
-  --gradient-cta: linear-gradient(135deg, oklch(0.62 0.19 268), oklch(0.55 0.24 295));
-  --gradient-prayer: linear-gradient(135deg, oklch(0.55 0.24 295), oklch(0.62 0.19 268));
-  --gradient-truth: linear-gradient(135deg, oklch(0.55 0.21 263), oklch(0.62 0.19 268));
+  --gradient-hero: radial-gradient(ellipse at 70% 30%, oklch(0.62 0.19 268 / 0.22), transparent 60%),
+                   radial-gradient(ellipse at 20% 80%, oklch(0.78 0.15 70 / 0.14), transparent 55%);
+  --gradient-cta: linear-gradient(135deg, oklch(0.42 0.18 268), oklch(0.40 0.22 295));
+  --gradient-prayer: linear-gradient(135deg, oklch(0.40 0.22 295), oklch(0.42 0.18 268));
+  --gradient-truth: linear-gradient(135deg, oklch(0.42 0.20 263), oklch(0.42 0.18 268));
   --gradient-journal: linear-gradient(135deg, oklch(0.78 0.15 70), oklch(0.62 0.19 268));
   --shadow-elegant: 0 10px 40px -12px color-mix(in oklab, oklch(0.62 0.19 268) 30%, transparent);
   --shadow-soft: 0 1px 2px oklch(0 0 0 / 0.04), 0 8px 24px -12px oklch(0 0 0 / 0.08);
@@ -142,6 +143,15 @@
 }
 
 @layer utilities {
+  /* Gradient backgrounds — using background-image so they actually render
+     (Tailwind's bg-[var(--gradient-cta)] becomes background-color, which
+     silently fails for linear-gradient values). */
+  .bg-gradient-cta { background-image: var(--gradient-cta); }
+  .bg-gradient-prayer { background-image: var(--gradient-prayer); }
+  .bg-gradient-truth { background-image: var(--gradient-truth); }
+  .bg-gradient-journal { background-image: var(--gradient-journal); }
+  .bg-gradient-hero { background-image: var(--gradient-hero); }
+
   .glass,
   .selah-card {
     background: oklch(1 0 0 / 0.7);

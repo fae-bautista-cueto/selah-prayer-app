@@ -82,7 +82,7 @@ function Page() {
         />
         <button
           type="submit" disabled={busy}
-          className="w-full rounded-full bg-[var(--gradient-cta)] px-4 py-3 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50"
+          className="w-full rounded-full bg-gradient-cta px-4 py-3 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50"
         >
           {busy ? "…" : "Create account"}
         </button>

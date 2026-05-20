@@ -121,7 +121,7 @@ function PrayerMapPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 pb-32 md:px-8 md:py-14 space-y-8 animate-fade-in">
       <header>
-        <span className="inline-flex items-center gap-2 rounded-full bg-[var(--gradient-prayer)] px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
+        <span className="inline-flex items-center gap-2 rounded-full bg-gradient-prayer px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
           <Globe2 className="h-3 w-3" /> The Prayer Map
         </span>
         <h1 className="mt-4 text-3xl font-semibold md:text-[42px]">Prayer around the world.</h1>
@@ -135,7 +135,7 @@ function PrayerMapPage() {
         <div className="selah-card flex items-center justify-between gap-3 p-4 text-sm">
           <p className="text-muted-foreground">Couldn't load prayer requests right now.</p>
           <button onClick={() => refetch()} disabled={isFetching}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--gradient-cta)] px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50">
+            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-cta px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50">
             <RefreshCw className={`h-3 w-3 ${isFetching ? "animate-spin" : ""}`} /> Retry
           </button>
         </div>
@@ -227,7 +227,7 @@ function PrayerMapPage() {
 
         <div className="flex justify-end">
           <button onClick={() => submitMut.mutate()} disabled={!msg.trim() || submitMut.isPending}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--gradient-prayer)] px-4 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50">
+            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-prayer px-4 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50">
             {submitMut.isPending ? "…" : "Share prayer"}
           </button>
         </div>
@@ -320,7 +320,7 @@ function PrayerMapPage() {
             </p>
             <div className="flex flex-wrap gap-2">
               <button onClick={() => m.mutate(selected.id)} disabled={m.isPending}
-                className="inline-flex items-center gap-2 rounded-full bg-[var(--gradient-prayer)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50">
+                className="inline-flex items-center gap-2 rounded-full bg-gradient-prayer px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50">
                 <HandHeart className="h-4 w-4" /> Pray for this
               </button>
               {selected.user_id !== user?.id ? (

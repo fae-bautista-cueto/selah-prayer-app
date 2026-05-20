@@ -35,7 +35,7 @@ export function OnboardingLayout({
       <div className="flex items-center gap-3">
         <div className="flex-1 h-1 rounded-full bg-muted overflow-hidden">
           <div
-            className="h-full bg-[var(--gradient-cta)] transition-all duration-500"
+            className="h-full bg-gradient-cta transition-all duration-500"
             style={{ width: `${pct}%` }}
           />
         </div>
@@ -66,7 +66,7 @@ export function OnboardingLayout({
           <button
             onClick={onContinue}
             disabled={continueDisabled}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[var(--gradient-cta)] px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-cta px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
           >
             {continueLabel} <ArrowRight className="h-4 w-4" />
           </button>
@@ -122,7 +122,7 @@ export function pillButtonClass(active: boolean) {
     "rounded-full px-4 py-2 text-sm font-medium border transition-all",
     "active:scale-[0.97]",
     active
-      ? "bg-[var(--gradient-cta)] text-primary-foreground border-transparent shadow-soft"
+      ? "bg-gradient-cta text-primary-foreground border-transparent shadow-soft"
       : "bg-background/60 text-foreground border-border hover:border-primary/40 hover:bg-background/80",
   ].join(" ");
 }

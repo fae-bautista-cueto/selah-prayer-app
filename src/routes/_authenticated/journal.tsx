@@ -63,12 +63,12 @@ function JournalPage() {
     <div className="mx-auto max-w-3xl px-5 py-10 pb-32 md:px-8 space-y-8 animate-fade-in">
       <header className="flex items-start justify-between gap-3">
         <div>
-          <span className="inline-flex items-center gap-2 rounded-full bg-[var(--gradient-journal)] px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
+          <span className="inline-flex items-center gap-2 rounded-full bg-gradient-journal px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
             <BookOpen className="h-3 w-3" /> Journal
           </span>
           <h1 className="mt-4 text-3xl font-semibold md:text-[42px]">A quiet record of grace.</h1>
         </div>
-        <button onClick={startNew} className="inline-flex items-center gap-1.5 rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft active:scale-[0.97]">
+        <button onClick={startNew} className="inline-flex items-center gap-1.5 rounded-full bg-gradient-cta px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft active:scale-[0.97]">
           <Plus className="h-3.5 w-3.5" /> New
         </button>
       </header>
@@ -298,7 +298,7 @@ function ComposeDialog({
         <div className="flex flex-wrap gap-2 justify-end pt-2">
           <button onClick={onClose} className="rounded-full px-4 py-2 text-sm bg-card border border-border hover:bg-accent">Cancel</button>
           <button onClick={() => saveMut.mutate()} disabled={!canSave || saveMut.isPending}
-            className="rounded-full bg-[var(--gradient-cta)] px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50">
+            className="rounded-full bg-gradient-cta px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50">
             {saveMut.isPending ? "…" : isEdit ? "Save changes" : "Save"}
           </button>
         </div>
