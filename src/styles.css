@@ -143,6 +143,15 @@
 }
 
 @layer utilities {
+  /* Gradient backgrounds — using background-image so they actually render
+     (Tailwind's bg-[var(--gradient-cta)] becomes background-color, which
+     silently fails for linear-gradient values). */
+  .bg-gradient-cta { background-image: var(--gradient-cta); }
+  .bg-gradient-prayer { background-image: var(--gradient-prayer); }
+  .bg-gradient-truth { background-image: var(--gradient-truth); }
+  .bg-gradient-journal { background-image: var(--gradient-journal); }
+  .bg-gradient-hero { background-image: var(--gradient-hero); }
+
   .glass,
   .selah-card {
     background: oklch(1 0 0 / 0.7);
