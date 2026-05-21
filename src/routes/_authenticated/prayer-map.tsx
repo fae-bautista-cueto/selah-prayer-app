@@ -170,6 +170,8 @@ function PrayerMapPage() {
           pins={mapPins}
           apiKey={GOOGLE_MAPS_KEY}
           onSelect={(id) => setSelected(byId.get(id) ?? null)}
+          onPlace={(lat, lng) => { setPin({ lat, lng, label: guessCountry(lat, lng) }); setRegionCode(""); }}
+          placedPin={pin ? { lat: pin.lat, lng: pin.lng } : null}
         />
         {isLoading ? (
           <p className="text-xs text-center text-muted-foreground py-3">…</p>

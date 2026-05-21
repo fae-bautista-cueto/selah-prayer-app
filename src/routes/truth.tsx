@@ -123,19 +123,21 @@ function TruthPage() {
       </header>
 
       <form onSubmit={submit} className="selah-card selah-glow p-3">
-        <div className="relative flex items-center gap-2">
-          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="I'm anxious about the future…"
-            className="flex-1 bg-transparent py-3 pl-10 pr-2 text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
-          />
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="I'm anxious about the future…"
+              className="w-full min-w-0 bg-transparent py-3 pl-10 pr-3 text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
+            />
+          </div>
           <button
             type="submit"
             aria-label="Find truth"
             disabled={!query.trim() && !emotion}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-gradient-cta px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-70 active:scale-[0.97] transition"
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-cta px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-70 active:scale-[0.97] transition"
           >
             <span>Find Truth</span>
             <ArrowRight className="h-3.5 w-3.5" />
