@@ -111,26 +111,3 @@ export function DesktopSidebar() {
     </aside>
   );
 }
-          const active = isActive(path, it.to);
-          const Icon = it.icon;
-          return (
-            <li key={it.to}>
-              <Link
-                to={it.to}
-                className={cn(
-                  "flex items-center gap-3 rounded-full px-3 py-2 text-sm transition-all",
-                  active
-                    ? "bg-gradient-cta text-primary-foreground shadow-soft"
-                    : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
-                )}
-              >
-                <Icon className="h-4 w-4" />
-                {it.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </aside>
-  );
-}
