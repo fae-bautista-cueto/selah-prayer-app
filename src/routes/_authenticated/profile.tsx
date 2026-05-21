@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getOnboardingProfile, getMyStats } from "@/lib/onboarding.functions";
 import { submitFeedback } from "@/lib/feedback.functions";
 import { ONBOARDING_KEY } from "@/components/onboarding/OnboardingLayout";
+import { ProfileIdentityCard } from "@/components/profile/ProfileIdentityCard";
 
 export const Route = createFileRoute("/_authenticated/profile")({
   component: ProfilePage,
@@ -85,10 +86,7 @@ function ProfilePage() {
     <div className="max-w-2xl mx-auto px-5 md:px-8 py-10 space-y-8 animate-fade-in pb-32">
       <h1 className="text-2xl font-light">Profile</h1>
 
-      <div className="selah-card p-4 md:p-5 space-y-1">
-        <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">Email</p>
-        <p className="text-sm">{user?.email}</p>
-      </div>
+      {user && <ProfileIdentityCard userId={user.id} email={user.email} />}
 
       {/* Onboarding profile sections */}
       <section className="space-y-3">
