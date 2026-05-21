@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useServerFn } from "@tanstack/react-start";
@@ -39,6 +39,12 @@ function TruthPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [diving, setDiving] = useState<string | null>(null);
   const [signupOpen, setSignupOpen] = useState(false);
+  const [greetName, setGreetName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!user) { setGreetName(null); return; }
+    supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle()
+      .then(({ data }) => setGreetName((data?.display_name as string | null) ?? (user.email?.split("@")[0] ?? null)));
+  }, [user]);
   const generate = useServerFn(generateGuidance);
 
   const { data, isFetching } = useQuery({
@@ -114,6 +120,9 @@ function TruthPage() {
         <span className="inline-flex items-center gap-2 rounded-full bg-gradient-truth px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
           <Sparkles className="h-3 w-3" /> The Truth Layer
         </span>
+        {greetName && (
+          <p className="text-sm text-muted-foreground">Hello, <span className="text-foreground font-medium">{greetName.split(" ")[0]}</span>.</p>
+        )}
         <h1 className="text-3xl md:text-[42px] font-semibold tracking-tight text-balance">
           What are you going through?
         </h1>
@@ -123,19 +132,21 @@ function TruthPage() {
       </header>
 
       <form onSubmit={submit} className="selah-card selah-glow p-3">
-        <div className="relative flex items-center gap-2">
-          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="I'm anxious about the future…"
-            className="flex-1 bg-transparent py-3 pl-10 pr-2 text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
-          />
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="I'm anxious about the future…"
+              className="w-full min-w-0 bg-transparent py-3 pl-10 pr-3 text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
+            />
+          </div>
           <button
             type="submit"
             aria-label="Find truth"
             disabled={!query.trim() && !emotion}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-gradient-cta px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-70 active:scale-[0.97] transition"
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-cta px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-70 active:scale-[0.97] transition"
           >
             <span>Find Truth</span>
             <ArrowRight className="h-3.5 w-3.5" />

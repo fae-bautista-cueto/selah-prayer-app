@@ -3,6 +3,7 @@ import { APIProvider, Map, AdvancedMarker, useMap } from "@vis.gl/react-google-m
 import { MarkerClusterer } from "@googlemaps/markerclusterer";
 import type { Marker } from "@googlemaps/markerclusterer";
 import { categoryColor, SELAH_MAP_STYLE } from "@/lib/mapStyle";
+import { PrayerWorldMap } from "./PrayerWorldMap";
 
 export type MapPin = {
   id: string;
@@ -15,6 +16,8 @@ type Props = {
   pins: MapPin[];
   onSelect: (id: string) => void;
   apiKey: string;
+  onPlace?: (lat: number, lng: number) => void;
+  placedPin?: { lat: number; lng: number } | null;
 };
 
 function PinDot({ color }: { color: string }) {
@@ -65,17 +68,15 @@ function ClusteredMarkers({ pins, onSelect }: { pins: MapPin[]; onSelect: (id: s
   );
 }
 
-export function PrayerGoogleMap({ pins, onSelect, apiKey }: Props) {
+export function PrayerGoogleMap({ pins, onSelect, apiKey, onPlace, placedPin }: Props) {
   const mapId = "selah-prayer-map";
   const center = useMemo(() => ({ lat: 20, lng: 0 }), []);
 
+  // Fallback: stylized 2D world map when no Google key is configured.
   if (!apiKey) {
     return (
-      <div className="aspect-[16/9] w-full rounded-2xl bg-muted/50 flex items-center justify-center text-center p-6">
-        <div className="text-sm text-muted-foreground">
-          <p className="font-medium text-foreground">Google Maps key missing</p>
-          <p className="mt-1">Add <code className="px-1 rounded bg-background">VITE_GOOGLE_MAPS_API_KEY</code> in your project env to enable the world map.</p>
-        </div>
+      <div className="aspect-[16/9] w-full rounded-2xl overflow-hidden bg-muted/30 p-2">
+        <PrayerWorldMap pins={pins} onSelect={onSelect} onPlace={onPlace} placedPin={placedPin} />
       </div>
     );
   }
@@ -92,6 +93,11 @@ export function PrayerGoogleMap({ pins, onSelect, apiKey }: Props) {
           disableDefaultUI
           styles={SELAH_MAP_STYLE as never}
           className="w-full h-full"
+          onClick={(e) => {
+            if (!onPlace) return;
+            const ll = e.detail.latLng;
+            if (ll) onPlace(Math.round(ll.lat * 100) / 100, Math.round(ll.lng * 100) / 100);
+          }}
         >
           <ClusteredMarkers pins={pins} onSelect={onSelect} />
         </Map>

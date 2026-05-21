@@ -11,24 +11,36 @@ export const Route = createFileRoute("/onboarding/account")({
 
 function Page() {
   const navigate = useNavigate();
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+
+  async function persistName(userId: string) {
+    if (!name.trim()) return;
+    await supabase.from("profiles").update({ display_name: name.trim() }).eq("id", userId);
+  }
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     const signIn = await supabase.auth.signInWithPassword({ email, password });
     let err = signIn.error;
+    let userId = signIn.data.user?.id;
     if (err && err.message.toLowerCase().includes("invalid")) {
       const up = await supabase.auth.signUp({
         email, password,
-        options: { emailRedirectTo: window.location.origin + "/onboarding/ready" },
+        options: {
+          emailRedirectTo: window.location.origin + "/onboarding/ready",
+          data: name.trim() ? { display_name: name.trim() } : undefined,
+        },
       });
       err = up.error;
+      userId = up.data.user?.id;
     }
     setBusy(false);
     if (err) { toast.error(err.message); return; }
+    if (userId) await persistName(userId);
     localStorage.setItem(ONBOARDED_KEY, "true");
     localStorage.removeItem(GUEST_KEY);
     navigate({ to: "/onboarding/ready" });
@@ -70,6 +82,11 @@ function Page() {
       </div>
 
       <form onSubmit={handleSignup} className="space-y-3">
+        <input
+          type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={60}
+          placeholder="Your name (so we can greet you)"
+          className="w-full rounded-full border border-border bg-card px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+        />
         <input
           type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
           placeholder="you@example.com"
