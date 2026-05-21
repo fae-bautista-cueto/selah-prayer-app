@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useServerFn } from "@tanstack/react-start";
@@ -39,6 +39,12 @@ function TruthPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [diving, setDiving] = useState<string | null>(null);
   const [signupOpen, setSignupOpen] = useState(false);
+  const [greetName, setGreetName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!user) { setGreetName(null); return; }
+    supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle()
+      .then(({ data }) => setGreetName((data?.display_name as string | null) ?? (user.email?.split("@")[0] ?? null)));
+  }, [user]);
   const generate = useServerFn(generateGuidance);
 
   const { data, isFetching } = useQuery({
@@ -114,6 +120,9 @@ function TruthPage() {
         <span className="inline-flex items-center gap-2 rounded-full bg-gradient-truth px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
           <Sparkles className="h-3 w-3" /> The Truth Layer
         </span>
+        {greetName && (
+          <p className="text-sm text-muted-foreground">Hello, <span className="text-foreground font-medium">{greetName.split(" ")[0]}</span>.</p>
+        )}
         <h1 className="text-3xl md:text-[42px] font-semibold tracking-tight text-balance">
           What are you going through?
         </h1>
