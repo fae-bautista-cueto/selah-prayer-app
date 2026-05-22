@@ -13,6 +13,7 @@ import { Globe2, HandHeart, X, RefreshCw, MoreVertical, Flag, Link2, MessageCirc
 import { formatDistanceToNow } from "date-fns";
 import { PrayerGoogleMap, type MapPin as MapPinType } from "@/components/prayer/PrayerGoogleMap";
 import { REGIONS, guessCountry } from "@/lib/regions";
+import { LoadingScreen } from "@/components/LoadingScreen";
 import { categoryColor } from "@/lib/mapStyle";
 import { cn } from "@/lib/utils";
 
