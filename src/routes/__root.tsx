@@ -69,6 +69,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   }),
   shellComponent: RootShell,
   component: RootComponent,
+  pendingComponent: () => <LoadingScreen variant="fullscreen" />,
   notFoundComponent: NotFoundComponent,
   errorComponent: ErrorComponent,
 });

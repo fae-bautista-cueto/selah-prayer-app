@@ -174,7 +174,7 @@ function PrayerMapPage() {
           placedPin={pin ? { lat: pin.lat, lng: pin.lng } : null}
         />
         {isLoading ? (
-          <p className="text-xs text-center text-muted-foreground py-3">…</p>
+          <div className="py-3"><LoadingScreen variant="inline" caption="Gathering prayers…" /></div>
         ) : mapPins.length === 0 && !loadError ? (
           <p className="text-xs text-center text-muted-foreground py-3">
             {filter ? `No ${filter.toLowerCase()} prayers placed yet.` : "No prayers placed on the map yet. Be the first below."}

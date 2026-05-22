@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { LoadingScreen } from "@/components/LoadingScreen";
 
 export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async () => {
@@ -16,11 +17,7 @@ export const Route = createFileRoute("/_authenticated")({
 function AuthGate() {
   const { user, loading } = useAuth();
   if (loading || !user) {
-    return (
-      <div className="min-h-[60vh] flex items-center justify-center">
-        <div className="text-sm text-muted-foreground animate-fade-in">…</div>
-      </div>
-    );
+    return <LoadingScreen variant="fullscreen" />;
   }
   return <Outlet />;
 }
