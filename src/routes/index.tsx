@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { GUEST_KEY, ONBOARDED_KEY } from "@/components/onboarding/OnboardingLayout";
 import { getOnboardingStatus } from "@/lib/onboarding.functions";
+import { LoadingScreen } from "@/components/LoadingScreen";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -46,9 +47,5 @@ function BootstrapPage() {
     return () => { cancelled = true; };
   }, [navigate]);
 
-  return (
-    <div className="min-h-[100dvh] flex items-center justify-center text-sm text-muted-foreground animate-fade-in">
-      …
-    </div>
-  );
+  return <LoadingScreen variant="fullscreen" />;
 }

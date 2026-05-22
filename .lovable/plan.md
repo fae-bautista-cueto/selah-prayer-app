@@ -1,48 +1,68 @@
-# Mobile polish, profile personalization, offline prayer map
+## Problem
 
-Three focused improvements based on your feedback after testing on mobile.
+Right now any time something is still loading — first paint, auth gate handshake, a route's data fetch, a brief SSR hiccup — the user sees one of two things:
 
-## 1. Truth search bar fits on mobile
+1. The branded SSR fallback HTML from `src/lib/error-page.ts` that reads **"This page didn't load — Something went wrong on our end"** with a *Try again* button.
+2. The root `ErrorComponent` in `src/routes/__root.tsx` that reads **"Something didn't load. Take a breath. Try again."**
 
-On the `/truth` page, the "Find Truth" button currently overlaps the typed text and pushes outside the page on narrow viewports.
+Both are *error* screens. They're being shown during ordinary loading because:
+- `src/server.ts` treats any 500 with the h3 `{"unhandled":true,"message":"HTTPError"}` body as catastrophic and serves the error page — but this also fires on transient SSR retries, so users see an error during initial load.
+- `__root.tsx`'s `errorComponent` is wired as the only fallback. Routes with no `pendingComponent` flash through the error path while suspending.
+- Auth gate and several route files render a lone `…` glyph as "loading", which on slow networks is indistinguishable from a broken screen, so users assume they hit the error page.
 
-Fix:
-- Restructure the search card so the input sits on its own row and the "Find Truth" button sits below it on mobile, side-by-side on `sm:` and up.
-- Constrain the form to `w-full` with `min-w-0` on the input so it never overflows the card.
-- Shrink button label to icon-only on very small screens if needed.
+The user wants loading and error states to be visually distinct: a *quiet, branded loading screen* during normal waits, and the existing error UI reserved for real failures.
 
-## 2. Profile page: avatar + display name + personalization
+## Plan
 
-Add personality to the Profile tab and surface the user's name across the app.
+### 1. New shared `LoadingScreen` component
+Create `src/components/LoadingScreen.tsx` — a calm, brand-matching full-viewport loader:
+- Centered Selah wordmark / soft pulsing dot in `--primary`.
+- Optional small caption ("A quiet moment…") — no "error", no "try again" affordances.
+- Variants: `fullscreen` (min-h-screen) and `inline` (min-h-[60vh]) for in-route suspensions.
 
-Changes:
-- **Avatar upload** — new "Profile photo" card at the top of `/profile`. Tap to pick an image, uploads to a new `avatars` storage bucket (path `{userId}/avatar.{ext}`), public read, user-only write. Stores the public URL on `profiles.avatar_url`.
-- **Display name** — show and inline-edit `profiles.display_name` right next to the avatar. Saves on blur.
-- **Greeting** — replace generic copy on the home/index route and the bottom nav header with "Hello, {first name}" when signed in. Falls back to email prefix.
-- **Onboarding tweak** — the account step already collects a name; ensure it's written to `profiles.display_name` (today it's only stored on auth metadata).
+### 2. New SSR loading HTML (separate from error)
+Add `src/lib/loading-page.ts` exporting `renderLoadingPage()` — same visual language as `LoadingScreen`, served as the SSR fallback while the app boots. Pure HTML/CSS, no JS dependency, auto-reloads after ~8s if hydration hasn't kicked in.
 
-Database migration (separate approval step):
-- Add `avatar_url text` column to `profiles`.
-- Create `avatars` storage bucket (public read; insert/update/delete only on own folder).
+### 3. Stop misclassifying transient SSR responses as catastrophic
+In `src/server.ts`:
+- Keep `normalizeCatastrophicSsrResponse`, but when triggered, distinguish two cases:
+  - **First request / hydration race** (no `consumeLastCapturedError()` payload, no logged error) → serve `renderLoadingPage()` with a `Retry-After: 1` header instead of the error page. The browser auto-refreshes once and usually succeeds.
+  - **Real captured error** → serve `renderErrorPage()` as today.
+- Add a top-level `try/catch` guard that, when `getServerEntry()` is still warming, returns `renderLoadingPage()` instead of the error page.
 
-## 3. Prayer map: realistic 2D world fallback (no Google key)
+### 4. Wire `pendingComponent` everywhere
+- `src/routes/__root.tsx`: add `pendingComponent: () => <LoadingScreen variant="fullscreen" />` to `createRootRouteWithContext`, leave `errorComponent` for real errors only.
+- Set `defaultPendingComponent` in `src/router.tsx` (the router factory) so every route inherits the branded loader without per-file edits.
+- Keep `errorComponent` copy in `__root.tsx` but tighten it: title "We couldn't load that screen", body "This is on us, not your connection.", retry button. Make it visually distinct from the loader (icon, muted card) so users can tell error vs loading apart.
 
-For now, render a styled SVG world map instead of the "Google Maps key missing" placeholder so we can test pin placement and the full prayer flow.
+### 5. Replace ad-hoc `…` spinners with `LoadingScreen` (inline variant)
+Touch only the files already rendering a bare ellipsis as a loader:
+- `src/routes/_authenticated.tsx` (auth gate)
+- `src/routes/index.tsx` (bootstrap redirect)
+- `src/routes/_authenticated/truth.$sessionId.tsx`
+- `src/routes/_authenticated/circles.$circleId.tsx`
+- `src/routes/_authenticated/prayer-map.tsx` (the inline `…` only — leave map UI alone)
 
-Changes:
-- Build `PrayerWorldMap` — a stylized 2D world SVG (continent silhouettes via a lightweight TopoJSON or a curated path set), zoom/pan disabled, prayer pins drawn as colored dots with category color, click to open the existing prayer dialog.
-- Click-on-map to drop a pin for the "share a prayer" form (in addition to "Use my location" and region select).
-- Wire `PrayerGoogleMap` to fall back to `PrayerWorldMap` when `VITE_GOOGLE_MAPS_API_KEY` is empty, so swapping in a real key later is a one-line change.
-- The existing `src/components/prayer-map/WorldMap.tsx` is a starting point but too sparse; replace its continent paths with a richer set so it looks like a real world map.
+No business-logic changes; pure presentation swap.
 
-## Technical notes
+### Out of scope
+- The underlying causes of any specific SSR 500 (those are handled per-feature already and the user isn't reporting a new one).
+- Skeleton states inside individual cards (the existing `Skeleton` component stays).
+- Auth flow, prayer map data, profile changes from prior turns.
 
-- Avatar bucket needs RLS: `auth.uid()::text = (storage.foldername(name))[1]` for write paths.
-- Display name read path: `profiles` already has user-scoped SELECT RLS, so a simple `useQuery` on `profiles` works client-side.
-- Truth page: the bug is `<form>` using `flex` with the button as a sibling that doesn't shrink. Use `flex-col sm:flex-row` and `min-w-0` on the input wrapper.
-- World map should stay under ~10KB of path data to keep the bundle small.
+## Files
 
-## Out of scope
+**Create**
+- `src/components/LoadingScreen.tsx`
+- `src/lib/loading-page.ts`
 
-- Real Google Maps integration (waiting on your API key).
-- Avatar cropping / image processing (just store what's uploaded, capped at 2MB).
+**Edit**
+- `src/server.ts` — split catastrophic-vs-loading SSR paths, add boot guard.
+- `src/router.tsx` — add `defaultPendingComponent`.
+- `src/routes/__root.tsx` — add `pendingComponent`, refine `ErrorComponent` copy.
+- `src/routes/_authenticated.tsx`, `src/routes/index.tsx`, `src/routes/_authenticated/truth.$sessionId.tsx`, `src/routes/_authenticated/circles.$circleId.tsx`, `src/routes/_authenticated/prayer-map.tsx` — swap `…` for `<LoadingScreen variant="inline" />`.
+
+## Verification
+- Cold-load `/` in the preview at mobile width — should see the new loading screen, never "This page didn't load".
+- Throttle network in devtools and navigate `/truth → /circles → /profile` — every transition shows the branded loader, not the error card.
+- Force an error (e.g. throw inside a loader in dev) — should still see the *error* UI, clearly different from the loader.

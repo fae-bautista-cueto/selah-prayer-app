@@ -13,6 +13,7 @@ import { Globe2, HandHeart, X, RefreshCw, MoreVertical, Flag, Link2, MessageCirc
 import { formatDistanceToNow } from "date-fns";
 import { PrayerGoogleMap, type MapPin as MapPinType } from "@/components/prayer/PrayerGoogleMap";
 import { REGIONS, guessCountry } from "@/lib/regions";
+import { LoadingScreen } from "@/components/LoadingScreen";
 import { categoryColor } from "@/lib/mapStyle";
 import { cn } from "@/lib/utils";
 
@@ -174,7 +175,7 @@ function PrayerMapPage() {
           placedPin={pin ? { lat: pin.lat, lng: pin.lng } : null}
         />
         {isLoading ? (
-          <p className="text-xs text-center text-muted-foreground py-3">…</p>
+          <div className="py-3"><LoadingScreen variant="inline" caption="Gathering prayers…" /></div>
         ) : mapPins.length === 0 && !loadError ? (
           <p className="text-xs text-center text-muted-foreground py-3">
             {filter ? `No ${filter.toLowerCase()} prayers placed yet.` : "No prayers placed on the map yet. Be the first below."}

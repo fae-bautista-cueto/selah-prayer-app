@@ -9,6 +9,7 @@ import { BookmarkPlus, BookOpen, HandHeart, Sparkles, Users, X } from "lucide-re
 import { MoodPicker } from "@/components/journal/MoodPicker";
 import { TagsEditor } from "@/components/journal/TagsEditor";
 import type { Mood } from "@/components/journal/JournalMeta";
+import { LoadingScreen } from "@/components/LoadingScreen";
 
 export const Route = createFileRoute("/_authenticated/truth/$sessionId")({
   component: TruthSession,
@@ -56,7 +57,7 @@ function TruthSession() {
     onError: (e: Error) => toast.error(e.message || "Couldn't save."),
   });
 
-  if (isLoading) return <div className="min-h-[60vh] flex items-center justify-center text-sm text-muted-foreground">…</div>;
+  if (isLoading) return <LoadingScreen variant="inline" />;
   if (error || !data) return <div className="p-8 text-center text-sm text-muted-foreground">Couldn't load this moment.</div>;
 
   return (

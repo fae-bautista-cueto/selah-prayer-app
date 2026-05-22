@@ -6,6 +6,7 @@ import { offerPrayer } from "@/lib/prayer.functions";
 import { ArrowLeft, HandHeart } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
+import { LoadingScreen } from "@/components/LoadingScreen";
 
 export const Route = createFileRoute("/_authenticated/circles/$circleId")({
   component: CircleDetail,
@@ -31,7 +32,7 @@ function CircleDetail() {
   });
 
   if (isLoading || !data) {
-    return <div className="p-8 text-center text-sm text-muted-foreground">…</div>;
+    return <LoadingScreen variant="inline" />;
   }
 
   return (

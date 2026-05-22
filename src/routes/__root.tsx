@@ -12,6 +12,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { BottomNav, DesktopSidebar } from "@/components/nav/AppNav";
 
 import appCss from "../styles.css?url";
+import { LoadingScreen } from "@/components/LoadingScreen";
 
 function NotFoundComponent() {
   return (
@@ -32,9 +33,10 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   const router = useRouter();
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
-      <div className="max-w-md text-center">
-        <h2 className="text-base font-medium">Something didn't load.</h2>
-        <p className="mt-2 text-sm text-muted-foreground">Take a breath. Try again.</p>
+      <div className="max-w-md rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
+        <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-destructive/10 text-destructive">!</div>
+        <h2 className="text-base font-medium text-foreground">We couldn't load that screen</h2>
+        <p className="mt-2 text-sm text-muted-foreground">This is on us, not your connection.</p>
         <button
           onClick={() => { router.invalidate(); reset(); }}
           className="inline-flex mt-6 px-4 py-2 rounded-full bg-primary text-primary-foreground text-sm"
@@ -67,6 +69,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   }),
   shellComponent: RootShell,
   component: RootComponent,
+  pendingComponent: () => <LoadingScreen variant="fullscreen" />,
   notFoundComponent: NotFoundComponent,
   errorComponent: ErrorComponent,
 });
