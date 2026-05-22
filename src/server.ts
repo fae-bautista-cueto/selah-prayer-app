@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { renderLoadingPage } from "./lib/loading-page";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -18,11 +19,19 @@ async function getServerEntry(): Promise<ServerEntry> {
   return serverEntryPromise;
 }
 
-function brandedErrorResponse(): Response {
-  return new Response(renderErrorPage(), {
-    status: 500,
-    headers: { "content-type": "text/html; charset=utf-8" },
+function htmlResponse(body: string, status: number, extraHeaders: Record<string, string> = {}): Response {
+  return new Response(body, {
+    status,
+    headers: { "content-type": "text/html; charset=utf-8", ...extraHeaders },
   });
+}
+
+function brandedErrorResponse(): Response {
+  return htmlResponse(renderErrorPage(), 500);
+}
+
+function brandedLoadingResponse(): Response {
+  return htmlResponse(renderLoadingPage(), 503, { "retry-after": "1" });
 }
 
 function isCatastrophicSsrErrorBody(body: string, responseStatus: number): boolean {
@@ -52,6 +61,8 @@ function isCatastrophicSsrErrorBody(body: string, responseStatus: number): boole
 
 // h3 swallows in-handler throws into a normal 500 Response with body
 // {"unhandled":true,"message":"HTTPError"} — try/catch alone never fires for those.
+// If we have a captured error, treat it as a real failure; otherwise show the
+// branded loading screen and let the browser auto-retry rather than scaring the user.
 async function normalizeCatastrophicSsrResponse(response: Response): Promise<Response> {
   if (response.status < 500) return response;
   const contentType = response.headers.get("content-type") ?? "";
@@ -62,14 +73,31 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
     return response;
   }
 
-  console.error(consumeLastCapturedError() ?? new Error(`h3 swallowed SSR error: ${body}`));
-  return brandedErrorResponse();
+  const captured = consumeLastCapturedError();
+  if (captured) {
+    console.error(captured);
+    return brandedErrorResponse();
+  }
+
+  // No real error captured — likely a transient hydration race. Show loading,
+  // not an error page; the meta refresh in renderLoadingPage will retry.
+  console.warn(`SSR returned generic 500 without a captured error: ${body}`);
+  return brandedLoadingResponse();
 }
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    let handler: ServerEntry;
     try {
-      const handler = await getServerEntry();
+      handler = await getServerEntry();
+    } catch (error) {
+      // Server entry hasn't warmed yet (or failed to import). Don't flash an
+      // error screen on the very first request — show loading and retry.
+      console.warn("Server entry not ready, serving loading screen", error);
+      return brandedLoadingResponse();
+    }
+
+    try {
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);
     } catch (error) {
