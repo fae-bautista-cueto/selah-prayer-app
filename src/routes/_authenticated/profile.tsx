@@ -127,6 +127,18 @@ function ProfilePage() {
         </div>
       </section>
 
+      {/* Notifications */}
+      <NotificationsSection
+        prefs={notif}
+        loading={notifLoading}
+        onToggle={async (key) => {
+          if (!notif) return;
+          const next = { ...notif, [key]: !notif[key] };
+          qc.setQueryData(["notif-prefs"], next);
+          try { await saveNotif({ data: next }); } catch (e) { toast.error((e as Error).message); qc.setQueryData(["notif-prefs"], notif); }
+        }}
+      />
+
       {/* Stats */}
       <section className="space-y-3">
         <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">My Journey</h2>
