@@ -228,3 +228,52 @@ function SupportRow({ icon, label, onClick }: { icon: React.ReactNode; label: st
     </li>
   );
 }
+
+const NOTIF_OPTIONS: Array<{ key: keyof NotificationPreferences; title: string; sub: string }> = [
+  { key: "notify_prayer_commitment", title: "Someone commits to pray for me", sub: "A quiet nudge when a believer joins your prayer" },
+  { key: "notify_encouragement", title: "My prayer receives encouragement", sub: "When someone sends you a word of support" },
+  { key: "notify_circle_activity", title: "A circle has new activity", sub: "Weekly digest only — never daily noise." },
+];
+
+function NotificationsSection({
+  prefs, loading, onToggle,
+}: {
+  prefs: NotificationPreferences | undefined;
+  loading: boolean;
+  onToggle: (key: keyof NotificationPreferences) => void;
+}) {
+  return (
+    <section className="space-y-3">
+      <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Notifications</h2>
+      <div className="space-y-3">
+        {loading || !prefs
+          ? [0, 1, 2].map((i) => (
+              <div key={i} className="selah-card p-4 md:p-5 flex items-start gap-4">
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-3.5 w-1/2" />
+                  <Skeleton className="h-3 w-3/4" />
+                </div>
+                <Skeleton className="h-5 w-9 rounded-full" />
+              </div>
+            ))
+          : NOTIF_OPTIONS.map((o) => (
+              <button
+                key={o.key}
+                type="button"
+                onClick={() => onToggle(o.key)}
+                className="w-full selah-card p-4 md:p-5 text-left flex items-start gap-4 transition-all active:scale-[0.995] hover:border-primary/30"
+              >
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-foreground">{o.title}</p>
+                  <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{o.sub}</p>
+                </div>
+                <Switch checked={prefs[o.key]} onCheckedChange={() => onToggle(o.key)} onClick={(e) => e.stopPropagation()} className="mt-1" />
+              </button>
+            ))}
+      </div>
+      <p className="text-xs text-muted-foreground/80 leading-relaxed pt-1">
+        We will never notify you of comments unless you have approved them first.
+      </p>
+    </section>
+  );
+}
