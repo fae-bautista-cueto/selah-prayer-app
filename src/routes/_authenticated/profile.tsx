@@ -131,9 +131,9 @@ function ProfilePage() {
       <NotificationsSection
         prefs={notif}
         loading={notifLoading}
-        onToggle={async (key) => {
+        onToggle={async (key: keyof NotificationPreferences) => {
           if (!notif) return;
-          const next = { ...notif, [key]: !notif[key] };
+          const next: NotificationPreferences = { ...notif, [key]: !notif[key] };
           qc.setQueryData(["notif-prefs"], next);
           try { await saveNotif({ data: next }); } catch (e) { toast.error((e as Error).message); qc.setQueryData(["notif-prefs"], notif); }
         }}
