@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { OnboardingLayout, ONBOARDED_KEY, ONBOARDING_KEY, readOnboarding } from "@/components/onboarding/OnboardingLayout";
-import { upsertOnboardingProfile } from "@/lib/onboarding.functions";
+import { upsertOnboardingProfile, upsertNotificationPreferences } from "@/lib/onboarding.functions";
 import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/onboarding/ready")({
@@ -13,11 +13,11 @@ function Page() {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
   const upsert = useServerFn(upsertOnboardingProfile);
+  const upsertNotif = useServerFn(upsertNotificationPreferences);
   const [state] = useState(readOnboarding());
   const [destination, setDestination] = useState<"/truth" | "/prayer-map" | "/circles" | "/journal">("/truth");
 
   useEffect(() => {
-    // Determine landing tab from engage selection
     const e = state.engage;
     if (e.includes("Prayer")) setDestination("/prayer-map");
     else if (e.includes("Community")) setDestination("/circles");
@@ -28,7 +28,6 @@ function Page() {
   useEffect(() => {
     if (loading) return;
     if (!user) return;
-    // Flush onboarding to DB
     upsert({
       data: {
         carrying: state.carrying,
@@ -38,7 +37,8 @@ function Page() {
         intentions: state.intentions,
       },
     }).catch(() => {});
-  }, [user, loading, state, upsert]);
+    upsertNotif({ data: state.notifications }).catch(() => {});
+  }, [user, loading, state, upsert, upsertNotif]);
 
   function enter() {
     localStorage.setItem(ONBOARDED_KEY, "true");

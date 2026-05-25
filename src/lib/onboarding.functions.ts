@@ -110,3 +110,42 @@ export const getMyStats = createServerFn({ method: "GET" })
       prayedForMe: 0,
     };
   });
+
+export type NotificationPreferences = {
+  notify_prayer_commitment: boolean;
+  notify_encouragement: boolean;
+  notify_circle_activity: boolean;
+};
+
+export const getNotificationPreferences = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<NotificationPreferences> => {
+    const { data } = await context.supabase
+      .from("notification_preferences" as never)
+      .select("notify_prayer_commitment, notify_encouragement, notify_circle_activity")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    const row = (data as NotificationPreferences | null) ?? null;
+    return {
+      notify_prayer_commitment: row?.notify_prayer_commitment ?? true,
+      notify_encouragement: row?.notify_encouragement ?? true,
+      notify_circle_activity: row?.notify_circle_activity ?? true,
+    };
+  });
+
+export const upsertNotificationPreferences = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: NotificationPreferences) =>
+    z.object({
+      notify_prayer_commitment: z.boolean(),
+      notify_encouragement: z.boolean(),
+      notify_circle_activity: z.boolean(),
+    }).parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("notification_preferences" as never)
+      .upsert({ user_id: context.userId, ...data } as never, { onConflict: "user_id" });
+    if (error) throw new Error(`Couldn't save preferences: ${error.message}`);
+    return { ok: true };
+  });
