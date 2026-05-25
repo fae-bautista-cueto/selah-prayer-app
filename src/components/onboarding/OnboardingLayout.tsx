@@ -81,12 +81,19 @@ export const ONBOARDING_KEY = "selah:onboarding";
 export const ONBOARDED_KEY = "selah:onboarded";
 export const GUEST_KEY = "selah:guest";
 
+export type NotificationPrefs = {
+  notify_prayer_commitment: boolean;
+  notify_encouragement: boolean;
+  notify_circle_activity: boolean;
+};
+
 export type OnboardingState = {
   carrying: string[];
   carrying_other: string;
   engage: string[];
   denomination: string;
   intentions: string[];
+  notifications: NotificationPrefs;
 };
 
 export function readOnboarding(): OnboardingState {
@@ -94,7 +101,9 @@ export function readOnboarding(): OnboardingState {
   try {
     const raw = localStorage.getItem(ONBOARDING_KEY);
     if (!raw) return defaultOnboarding();
-    return { ...defaultOnboarding(), ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    const d = defaultOnboarding();
+    return { ...d, ...parsed, notifications: { ...d.notifications, ...(parsed.notifications ?? {}) } };
   } catch {
     return defaultOnboarding();
   }
@@ -114,6 +123,11 @@ export function defaultOnboarding(): OnboardingState {
     engage: [],
     denomination: "",
     intentions: [],
+    notifications: {
+      notify_prayer_commitment: true,
+      notify_encouragement: true,
+      notify_circle_activity: true,
+    },
   };
 }
 
