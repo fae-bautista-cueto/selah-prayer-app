@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/hooks/use-auth";
 import { useState } from "react";
@@ -7,7 +7,8 @@ import { LogOut, Trash2, ChevronRight, MessageSquare, HelpCircle, FileText, Info
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getOnboardingProfile, getMyStats } from "@/lib/onboarding.functions";
+import { Switch } from "@/components/ui/switch";
+import { getOnboardingProfile, getMyStats, getNotificationPreferences, upsertNotificationPreferences, type NotificationPreferences } from "@/lib/onboarding.functions";
 import { submitFeedback } from "@/lib/feedback.functions";
 import { ONBOARDING_KEY } from "@/components/onboarding/OnboardingLayout";
 import { ProfileIdentityCard } from "@/components/profile/ProfileIdentityCard";
@@ -21,12 +22,16 @@ type EditStep = "/onboarding/carrying" | "/onboarding/engage" | "/onboarding/bac
 function ProfilePage() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const getProfile = useServerFn(getOnboardingProfile);
   const getStats = useServerFn(getMyStats);
   const sendFeedback = useServerFn(submitFeedback);
+  const getNotif = useServerFn(getNotificationPreferences);
+  const saveNotif = useServerFn(upsertNotificationPreferences);
 
   const { data: profile, isLoading: profileLoading } = useQuery({ queryKey: ["onboarding"], queryFn: () => getProfile() });
   const { data: stats, isLoading: statsLoading } = useQuery({ queryKey: ["my-stats"], queryFn: () => getStats() });
+  const { data: notif, isLoading: notifLoading } = useQuery({ queryKey: ["notif-prefs"], queryFn: () => getNotif() });
 
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -122,6 +127,18 @@ function ProfilePage() {
         </div>
       </section>
 
+      {/* Notifications */}
+      <NotificationsSection
+        prefs={notif}
+        loading={notifLoading}
+        onToggle={async (key: keyof NotificationPreferences) => {
+          if (!notif) return;
+          const next: NotificationPreferences = { ...notif, [key]: !notif[key] };
+          qc.setQueryData(["notif-prefs"], next);
+          try { await saveNotif({ data: next }); } catch (e) { toast.error((e as Error).message); qc.setQueryData(["notif-prefs"], notif); }
+        }}
+      />
+
       {/* Stats */}
       <section className="space-y-3">
         <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">My Journey</h2>
@@ -209,5 +226,54 @@ function SupportRow({ icon, label, onClick }: { icon: React.ReactNode; label: st
         <ChevronRight className="h-4 w-4 text-muted-foreground" />
       </button>
     </li>
+  );
+}
+
+const NOTIF_OPTIONS: Array<{ key: keyof NotificationPreferences; title: string; sub: string }> = [
+  { key: "notify_prayer_commitment", title: "Someone commits to pray for me", sub: "A quiet nudge when a believer joins your prayer" },
+  { key: "notify_encouragement", title: "My prayer receives encouragement", sub: "When someone sends you a word of support" },
+  { key: "notify_circle_activity", title: "A circle has new activity", sub: "Weekly digest only — never daily noise." },
+];
+
+function NotificationsSection({
+  prefs, loading, onToggle,
+}: {
+  prefs: NotificationPreferences | undefined;
+  loading: boolean;
+  onToggle: (key: keyof NotificationPreferences) => void;
+}) {
+  return (
+    <section className="space-y-3">
+      <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Notifications</h2>
+      <div className="space-y-3">
+        {loading || !prefs
+          ? [0, 1, 2].map((i) => (
+              <div key={i} className="selah-card p-4 md:p-5 flex items-start gap-4">
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-3.5 w-1/2" />
+                  <Skeleton className="h-3 w-3/4" />
+                </div>
+                <Skeleton className="h-5 w-9 rounded-full" />
+              </div>
+            ))
+          : NOTIF_OPTIONS.map((o) => (
+              <button
+                key={o.key}
+                type="button"
+                onClick={() => onToggle(o.key)}
+                className="w-full selah-card p-4 md:p-5 text-left flex items-start gap-4 transition-all active:scale-[0.995] hover:border-primary/30"
+              >
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-foreground">{o.title}</p>
+                  <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{o.sub}</p>
+                </div>
+                <Switch checked={prefs[o.key]} onCheckedChange={() => onToggle(o.key)} onClick={(e) => e.stopPropagation()} className="mt-1" />
+              </button>
+            ))}
+      </div>
+      <p className="text-xs text-muted-foreground/80 leading-relaxed pt-1">
+        We will never notify you of comments unless you have approved them first.
+      </p>
+    </section>
   );
 }

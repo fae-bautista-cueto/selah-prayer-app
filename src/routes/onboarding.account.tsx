@@ -43,13 +43,13 @@ function Page() {
     if (userId) await persistName(userId);
     localStorage.setItem(ONBOARDED_KEY, "true");
     localStorage.removeItem(GUEST_KEY);
-    navigate({ to: "/onboarding/ready" });
+    navigate({ to: "/onboarding/notifications" });
   }
 
   async function handleGoogle() {
     setBusy(true);
     const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin + "/onboarding/ready",
+      redirect_uri: window.location.origin + "/onboarding/notifications",
     });
     if (result.error) { setBusy(false); toast.error("Couldn't sign in with Google."); }
   }
@@ -57,7 +57,7 @@ function Page() {
   function handleGuest() {
     localStorage.setItem(GUEST_KEY, "true");
     localStorage.setItem(ONBOARDED_KEY, "true");
-    navigate({ to: "/onboarding/ready" });
+    navigate({ to: "/onboarding/notifications" });
   }
 
   return (
