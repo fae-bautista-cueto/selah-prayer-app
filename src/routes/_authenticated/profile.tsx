@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/hooks/use-auth";
 import { useState } from "react";
@@ -7,7 +7,8 @@ import { LogOut, Trash2, ChevronRight, MessageSquare, HelpCircle, FileText, Info
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getOnboardingProfile, getMyStats } from "@/lib/onboarding.functions";
+import { Switch } from "@/components/ui/switch";
+import { getOnboardingProfile, getMyStats, getNotificationPreferences, upsertNotificationPreferences, type NotificationPreferences } from "@/lib/onboarding.functions";
 import { submitFeedback } from "@/lib/feedback.functions";
 import { ONBOARDING_KEY } from "@/components/onboarding/OnboardingLayout";
 import { ProfileIdentityCard } from "@/components/profile/ProfileIdentityCard";
@@ -21,12 +22,16 @@ type EditStep = "/onboarding/carrying" | "/onboarding/engage" | "/onboarding/bac
 function ProfilePage() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const getProfile = useServerFn(getOnboardingProfile);
   const getStats = useServerFn(getMyStats);
   const sendFeedback = useServerFn(submitFeedback);
+  const getNotif = useServerFn(getNotificationPreferences);
+  const saveNotif = useServerFn(upsertNotificationPreferences);
 
   const { data: profile, isLoading: profileLoading } = useQuery({ queryKey: ["onboarding"], queryFn: () => getProfile() });
   const { data: stats, isLoading: statsLoading } = useQuery({ queryKey: ["my-stats"], queryFn: () => getStats() });
+  const { data: notif, isLoading: notifLoading } = useQuery({ queryKey: ["notif-prefs"], queryFn: () => getNotif() });
 
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
