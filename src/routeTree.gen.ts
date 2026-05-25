@@ -19,6 +19,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding.index'
 import { Route as OnboardingWelcomeRouteImport } from './routes/onboarding.welcome'
 import { Route as OnboardingReadyRouteImport } from './routes/onboarding.ready'
+import { Route as OnboardingNotificationsRouteImport } from './routes/onboarding.notifications'
 import { Route as OnboardingIntentionsRouteImport } from './routes/onboarding.intentions'
 import { Route as OnboardingEngageRouteImport } from './routes/onboarding.engage'
 import { Route as OnboardingCarryingRouteImport } from './routes/onboarding.carrying'
@@ -78,6 +79,11 @@ const OnboardingWelcomeRoute = OnboardingWelcomeRouteImport.update({
 const OnboardingReadyRoute = OnboardingReadyRouteImport.update({
   id: '/onboarding/ready',
   path: '/onboarding/ready',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingNotificationsRoute = OnboardingNotificationsRouteImport.update({
+  id: '/onboarding/notifications',
+  path: '/onboarding/notifications',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OnboardingIntentionsRoute = OnboardingIntentionsRouteImport.update({
@@ -154,6 +160,7 @@ export interface FileRoutesByFullPath {
   '/onboarding/carrying': typeof OnboardingCarryingRoute
   '/onboarding/engage': typeof OnboardingEngageRoute
   '/onboarding/intentions': typeof OnboardingIntentionsRoute
+  '/onboarding/notifications': typeof OnboardingNotificationsRoute
   '/onboarding/ready': typeof OnboardingReadyRoute
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/onboarding/': typeof OnboardingIndexRoute
@@ -176,6 +183,7 @@ export interface FileRoutesByTo {
   '/onboarding/carrying': typeof OnboardingCarryingRoute
   '/onboarding/engage': typeof OnboardingEngageRoute
   '/onboarding/intentions': typeof OnboardingIntentionsRoute
+  '/onboarding/notifications': typeof OnboardingNotificationsRoute
   '/onboarding/ready': typeof OnboardingReadyRoute
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/onboarding': typeof OnboardingIndexRoute
@@ -200,6 +208,7 @@ export interface FileRoutesById {
   '/onboarding/carrying': typeof OnboardingCarryingRoute
   '/onboarding/engage': typeof OnboardingEngageRoute
   '/onboarding/intentions': typeof OnboardingIntentionsRoute
+  '/onboarding/notifications': typeof OnboardingNotificationsRoute
   '/onboarding/ready': typeof OnboardingReadyRoute
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/onboarding/': typeof OnboardingIndexRoute
@@ -224,6 +233,7 @@ export interface FileRouteTypes {
     | '/onboarding/carrying'
     | '/onboarding/engage'
     | '/onboarding/intentions'
+    | '/onboarding/notifications'
     | '/onboarding/ready'
     | '/onboarding/welcome'
     | '/onboarding/'
@@ -246,6 +256,7 @@ export interface FileRouteTypes {
     | '/onboarding/carrying'
     | '/onboarding/engage'
     | '/onboarding/intentions'
+    | '/onboarding/notifications'
     | '/onboarding/ready'
     | '/onboarding/welcome'
     | '/onboarding'
@@ -269,6 +280,7 @@ export interface FileRouteTypes {
     | '/onboarding/carrying'
     | '/onboarding/engage'
     | '/onboarding/intentions'
+    | '/onboarding/notifications'
     | '/onboarding/ready'
     | '/onboarding/welcome'
     | '/onboarding/'
@@ -289,6 +301,7 @@ export interface RootRouteChildren {
   OnboardingCarryingRoute: typeof OnboardingCarryingRoute
   OnboardingEngageRoute: typeof OnboardingEngageRoute
   OnboardingIntentionsRoute: typeof OnboardingIntentionsRoute
+  OnboardingNotificationsRoute: typeof OnboardingNotificationsRoute
   OnboardingReadyRoute: typeof OnboardingReadyRoute
   OnboardingWelcomeRoute: typeof OnboardingWelcomeRoute
   OnboardingIndexRoute: typeof OnboardingIndexRoute
@@ -364,6 +377,13 @@ declare module '@tanstack/react-router' {
       path: '/onboarding/ready'
       fullPath: '/onboarding/ready'
       preLoaderRoute: typeof OnboardingReadyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/notifications': {
+      id: '/onboarding/notifications'
+      path: '/onboarding/notifications'
+      fullPath: '/onboarding/notifications'
+      preLoaderRoute: typeof OnboardingNotificationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/onboarding/intentions': {
@@ -490,6 +510,7 @@ const rootRouteChildren: RootRouteChildren = {
   OnboardingCarryingRoute: OnboardingCarryingRoute,
   OnboardingEngageRoute: OnboardingEngageRoute,
   OnboardingIntentionsRoute: OnboardingIntentionsRoute,
+  OnboardingNotificationsRoute: OnboardingNotificationsRoute,
   OnboardingReadyRoute: OnboardingReadyRoute,
   OnboardingWelcomeRoute: OnboardingWelcomeRoute,
   OnboardingIndexRoute: OnboardingIndexRoute,
