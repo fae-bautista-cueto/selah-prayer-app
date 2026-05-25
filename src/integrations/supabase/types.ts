@@ -198,6 +198,33 @@ export type Database = {
         }
         Relationships: []
       }
+      notification_preferences: {
+        Row: {
+          created_at: string
+          notify_circle_activity: boolean
+          notify_encouragement: boolean
+          notify_prayer_commitment: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          notify_circle_activity?: boolean
+          notify_encouragement?: boolean
+          notify_prayer_commitment?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          notify_circle_activity?: boolean
+          notify_encouragement?: boolean
+          notify_prayer_commitment?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       onboarding_profiles: {
         Row: {
           carrying: string[]
