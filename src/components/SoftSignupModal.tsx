@@ -5,19 +5,22 @@ type Props = {
   open: boolean;
   onClose: () => void;
   reason?: string;
+  /** When true, modal is non-dismissable (no close X, no backdrop-close, no "Not now"). */
+  forced?: boolean;
+  title?: string;
 };
 
 /**
  * A gentle prompt shown when a guest tries to do something gated
- * (go deeper, save a verse, post a prayer, join a circle, etc.).
+ * (go deeper, save a verse, post a prayer, or exhaust the free trial).
  */
-export function SoftSignupModal({ open, onClose, reason }: Props) {
+export function SoftSignupModal({ open, onClose, reason, forced, title }: Props) {
   const navigate = useNavigate();
   if (!open) return null;
   return (
     <div
       className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-foreground/30 backdrop-blur-sm animate-fade-in"
-      onClick={onClose}
+      onClick={() => { if (!forced) onClose(); }}
       role="dialog"
       aria-modal="true"
     >
@@ -29,12 +32,14 @@ export function SoftSignupModal({ open, onClose, reason }: Props) {
           <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-gradient-cta shadow-soft">
             <Sparkles className="h-4 w-4 text-primary-foreground" />
           </div>
-          <button onClick={onClose} aria-label="Close" className="text-muted-foreground hover:text-foreground">
-            <X className="h-4 w-4" />
-          </button>
+          {!forced && (
+            <button onClick={onClose} aria-label="Close" className="text-muted-foreground hover:text-foreground">
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
         <div className="space-y-1.5">
-          <h2 className="text-lg font-semibold">Save your journey</h2>
+          <h2 className="text-lg font-semibold">{title ?? "Save your journey"}</h2>
           <p className="text-sm text-muted-foreground leading-relaxed">
             {reason ?? "Create a free account to keep your verses, prayers, and reflections in one quiet place."}
           </p>
@@ -52,12 +57,14 @@ export function SoftSignupModal({ open, onClose, reason }: Props) {
           >
             I already have an account
           </button>
-          <button
-            onClick={onClose}
-            className="block mx-auto text-xs text-muted-foreground hover:text-foreground pt-1"
-          >
-            Not now
-          </button>
+          {!forced && (
+            <button
+              onClick={onClose}
+              className="block mx-auto text-xs text-muted-foreground hover:text-foreground pt-1"
+            >
+              Not now
+            </button>
+          )}
         </div>
       </div>
     </div>

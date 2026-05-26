@@ -18,10 +18,10 @@ function WelcomePage() {
         A quiet place for honest faith.
       </h1>
       <p className="mt-5 max-w-sm text-muted-foreground">
-        Take a breath. Let's set up your space — one quiet question at a time.
+        Take a breath. Let's begin together.
       </p>
       <button
-        onClick={() => navigate({ to: "/onboarding/carrying" })}
+        onClick={() => navigate({ to: "/onboarding/verse" })}
         className="mt-10 rounded-full bg-foreground px-8 py-3 text-sm font-medium text-background shadow-soft transition-transform hover:scale-[1.02] active:scale-[0.99]"
       >
         Begin

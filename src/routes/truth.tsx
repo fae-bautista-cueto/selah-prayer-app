@@ -9,6 +9,7 @@ import { ArrowRight, BookOpen, ChevronDown, Search, Sparkles } from "lucide-reac
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { SoftSignupModal, isGuest } from "@/components/SoftSignupModal";
+import { consumeTrialAction, trialRemaining, trialExhausted, TRIAL_LIMIT } from "@/lib/trial";
 
 export const Route = createFileRoute("/truth")({
   head: () => ({
@@ -39,12 +40,28 @@ function TruthPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [diving, setDiving] = useState<string | null>(null);
   const [signupOpen, setSignupOpen] = useState(false);
+  const [signupForced, setSignupForced] = useState(false);
+  const [remaining, setRemaining] = useState<number>(TRIAL_LIMIT);
   const [greetName, setGreetName] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRemaining(trialRemaining());
+  }, []);
+
   useEffect(() => {
     if (!user) { setGreetName(null); return; }
     supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle()
       .then(({ data }) => setGreetName((data?.display_name as string | null) ?? (user.email?.split("@")[0] ?? null)));
   }, [user]);
+
+  // On mount, if guest already exhausted, force the gate
+  useEffect(() => {
+    if (!user && trialExhausted()) {
+      setSignupForced(true);
+      setSignupOpen(true);
+    }
+  }, [user]);
+
   const generate = useServerFn(generateGuidance);
 
   const { data, isFetching } = useQuery({
@@ -84,21 +101,37 @@ function TruthPage() {
     staleTime: 30_000,
   });
 
+  function tryConsume(): boolean {
+    if (user) return true;
+    const { allowed, remaining: r } = consumeTrialAction();
+    setRemaining(r);
+    if (!allowed) {
+      setSignupForced(true);
+      setSignupOpen(true);
+      return false;
+    }
+    return true;
+  }
+
   function submit(e?: React.FormEvent) {
     e?.preventDefault();
     if (!query.trim() && !emotion) return;
+    if (!tryConsume()) return;
     setSubmitted({ q: query.trim(), e: emotion });
   }
 
   function toggleEmotion(c: string) {
     const next = emotion === c ? null : c;
     setEmotion(next);
-    if (next || query.trim()) setSubmitted({ q: query.trim(), e: next });
+    if (next || query.trim()) {
+      if (!tryConsume()) return;
+      setSubmitted({ q: query.trim(), e: next });
+    }
   }
 
   async function goDeeper(verse: Verse) {
     if (!user) {
-      if (isGuest()) setSignupOpen(true);
+      if (isGuest()) { setSignupForced(false); setSignupOpen(true); }
       else navigate({ to: "/auth" });
       return;
     }
@@ -113,6 +146,7 @@ function TruthPage() {
   }
 
   const results = useMemo(() => data ?? [], [data]);
+  const showTrialChip = !user;
 
   return (
     <div className="mx-auto max-w-3xl px-5 py-10 pb-32 md:px-8 md:py-14 space-y-8 animate-fade-in">
@@ -129,6 +163,11 @@ function TruthPage() {
         <p className="text-muted-foreground text-pretty">
           Search a struggle or tap an emotion. We'll surface verses from across the Bible.
         </p>
+        {showTrialChip && (
+          <p className="inline-flex items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-[11px] text-muted-foreground">
+            Free uses left: <span className="text-foreground font-medium">{remaining}/{TRIAL_LIMIT}</span>
+          </p>
+        )}
       </header>
 
       <form onSubmit={submit} className="selah-card selah-glow p-3">
@@ -217,7 +256,7 @@ function TruthPage() {
                   </div>
                   {isOpen && (
                     <div className="rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground leading-relaxed animate-fade-in">
-                      Tap "Go deeper" for a personalized reflection with context, understanding, application, and a written prayer based on your situation.
+                      Tap "Go deeper" for the verse's context, speaker, and audience.
                     </div>
                   )}
                 </li>
@@ -236,7 +275,13 @@ function TruthPage() {
       <SoftSignupModal
         open={signupOpen}
         onClose={() => setSignupOpen(false)}
-        reason="Save your journey to dive deeper into this verse with reflection, context, and a written prayer."
+        forced={signupForced}
+        title={signupForced ? "Create an account to keep going" : undefined}
+        reason={
+          signupForced
+            ? "You've used your free previews. Create a free account to continue searching, praying, and saving what speaks to you."
+            : "Save your journey to dive deeper into this verse with reflection, context, and a written prayer."
+        }
       />
     </div>
   );
