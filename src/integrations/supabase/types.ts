@@ -14,59 +14,6 @@ export type Database = {
   }
   public: {
     Tables: {
-      circle_members: {
-        Row: {
-          circle_id: string
-          joined_at: string
-          role: Database["public"]["Enums"]["circle_role"]
-          user_id: string
-        }
-        Insert: {
-          circle_id: string
-          joined_at?: string
-          role?: Database["public"]["Enums"]["circle_role"]
-          user_id: string
-        }
-        Update: {
-          circle_id?: string
-          joined_at?: string
-          role?: Database["public"]["Enums"]["circle_role"]
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "circle_members_circle_id_fkey"
-            columns: ["circle_id"]
-            isOneToOne: false
-            referencedRelation: "circles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      circles: {
-        Row: {
-          comments_open: boolean
-          created_at: string
-          id: string
-          name: string
-          owner_id: string
-        }
-        Insert: {
-          comments_open?: boolean
-          created_at?: string
-          id?: string
-          name: string
-          owner_id: string
-        }
-        Update: {
-          comments_open?: boolean
-          created_at?: string
-          id?: string
-          name?: string
-          owner_id?: string
-        }
-        Relationships: []
-      }
       connect_requests: {
         Row: {
           created_at: string
@@ -262,7 +209,6 @@ export type Database = {
         Row: {
           anonymous: boolean
           category: string | null
-          circle_id: string | null
           created_at: string
           hidden_by_reports: boolean
           id: string
@@ -277,7 +223,6 @@ export type Database = {
         Insert: {
           anonymous?: boolean
           category?: string | null
-          circle_id?: string | null
           created_at?: string
           hidden_by_reports?: boolean
           id?: string
@@ -292,7 +237,6 @@ export type Database = {
         Update: {
           anonymous?: boolean
           category?: string | null
-          circle_id?: string | null
           created_at?: string
           hidden_by_reports?: boolean
           id?: string
@@ -304,15 +248,7 @@ export type Database = {
           updated_at?: string
           user_id?: string
         }
-        Relationships: [
-          {
-            foreignKeyName: "prayer_requests_circle_id_fkey"
-            columns: ["circle_id"]
-            isOneToOne: false
-            referencedRelation: "circles"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
       prayer_responses: {
         Row: {

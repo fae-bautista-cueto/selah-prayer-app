@@ -1,97 +1,115 @@
-## Add Notification Preferences Onboarding Step
+## Goal
 
-### Overview
-Insert a new onboarding step labeled "Step 6.5 of 7" between account creation (`/onboarding/account`) and the ready screen (`/onboarding/ready`). The step asks "How do you want to be reached?" with three toggle options defaulting to ON, styled as a calm preference conversation rather than a settings panel. Persist choices to the database and allow users to change them later in Profile settings.
+Make Selah's first run simple and friendly: welcome → John 3:16 → try the app 3x free → signup → tour → home. Replace Circles with a "Prayer Search" view linked to the prayer map. Slim the verse deep-dive to a single richer Context section.
 
-----
+## 1. New onboarding flow (replaces current 7-step flow)
 
-### 1. Database Migration
+Reduce from 7 steps to 3 screens before the app, with a soft-gate after trial.
 
-Create a `notification_preferences` table:
-- `user_id` — links to the authenticated user
-- `notify_prayer_commitment` — "Someone commits to pray for me" (default true)
-- `notify_encouragement` — "My prayer receives encouragement" (default true)
-- `notify_circle_activity` — "A circle has new activity" (default true)
-- Standard `created_at` / `updated_at` timestamps
+```
+/onboarding/welcome    → existing screen, "Begin" button
+/onboarding/verse      → NEW: John 3:16 displayed as the app's first impression
+/onboarding/tour       → NEW: 3-card guided tour of core features (after signup)
+```
 
-RLS policies: users can only view and update their own row.
+Delete (or stop routing to) the question screens: `carrying`, `engage`, `background`, `intentions`, `notifications`, `account` (account becomes a modal trigger, see §3). Routes stay on disk to avoid breaking the route tree but are unlinked and `redirect()` to `/onboarding/welcome`.
 
-----
+### /onboarding/verse (new)
+- Centered, calm: small "Selah" eyebrow, then John 3:16 reference + verse text rendered in the same hero typography as the deep-dive page.
+- One CTA: "See how it works" → goes to `/truth` (the trial begins).
+- A muted line below: "Try it free — no account needed yet."
 
-### 2. Update OnboardingLayout State Helpers
+### /onboarding/tour (new, post-signup)
+- Heading: "Welcome, {firstName}. Here's what's inside."
+- Three cards: **Truth Search**, **Prayer Map**, **Prayer Search** (one sentence each).
+- CTA: "Enter Selah" → routes to `/truth`.
+- Reached only after account creation completes (replaces `/onboarding/ready`).
 
-Extend `OnboardingState` in `src/components/onboarding/OnboardingLayout.tsx`:
-- Add `notifications` object with the three boolean fields
-- Update `defaultOnboarding()` to default all three to `true`
-- `readOnboarding()` / `writeOnboarding()` handle the new shape automatically via spread
+## 2. 3-action free trial (any mix)
 
-----
+A single shared counter across Truth Search and Prayer Map. After 3 actions, a blocking signup modal appears.
 
-### 3. Create Notification Preferences Route
+- Counter key: `selah:trial-actions` in `localStorage`, integer 0–3.
+- Counted actions:
+  - Submitting a Truth search (`submit()` in `truth.tsx`)
+  - "Pray for this" or "Share prayer" on Prayer Map
+  - Opening a prayer detail card on Prayer Map
+- Helper module `src/lib/trial.ts` exposes `consumeTrialAction()` → returns `{ allowed: boolean, remaining: number }`.
+- Bypass: if `useAuth().user` exists, never count or block.
+- When `remaining === 0` and user is guest → open existing `SoftSignupModal` with copy: "Create an account to keep going." Modal becomes non-dismissable (remove close X) once trial is exhausted.
+- Small persistent chip on Truth + Prayer Map for guests: "Free uses left: N/3".
 
-New file: `src/routes/onboarding.notifications.tsx`
+## 3. Account creation as a soft moment, not a step
 
-Uses `OnboardingLayout` with:
-- `step={6.5}`, `total={7}`
-- Title: "How do you want to be reached?"
-- Subtitle: "Selah won't flood you. Set this once — change it anytime in settings."
+- Remove `/onboarding/account` from the linear flow.
+- Trial-exhausted modal is now the primary signup entry, with Google + email/password (same fields as today's `account.tsx`). On success → `/onboarding/tour`.
+- Also reachable via existing `/auth` route untouched.
 
-Content:
-- Three card-style toggle rows (not a raw settings list). Each row is a clickable card with:
-  - A `<Switch>` on the right
-  - Primary label in calm text
-  - Subtext in `text-muted-foreground`
-- Option 1: "Someone commits to pray for me" / "A quiet nudge when a believer joins your prayer"
-- Option 2: "My prayer receives encouragement" / "When someone sends you a word of support"
-- Option 3: "A circle has new activity" / "Weekly digest only — never daily noise."
-- Bottom note in small muted text: "We will never notify you of comments unless you have approved them first."
+## 4. Truth deep-dive: Context only
 
-Continue button writes choices to localStorage via `writeOnboarding()` and navigates to `/onboarding/ready`.
+File: `src/routes/_authenticated/truth.$sessionId.tsx`
 
-----
+- Remove the **Understanding**, **Application**, and **Prayer** sections from the rendered page.
+- Keep the hero verse + reference.
+- Replace the 3-column grid with a single richer **Context** card containing:
+  - **Speaker** — who spoke / wrote the verse
+  - **Audience** — who it was for
+  - **Setting** — short background (existing `data.context`)
+- Save-to-journal button stays.
 
-### 4. Update Account Step Navigation
+Backend: `sessions` table already stores `context`; no schema change. Speaker/audience are derived on the fly. Update `generateGuidance` server fn (`src/lib/guidance.functions.ts`) so the AI prompt returns a structured `context` with `speaker`, `audience`, `setting` fields, stored as a JSON-encoded string in the existing `context` column (back-compat: if parse fails, fall back to plain text in Setting).
 
-In `src/routes/onboarding.account.tsx`:
-- After successful signup, login, or Google OAuth → navigate to `/onboarding/notifications` instead of `/onboarding/ready`
-- Guest "Continue without saving" also navigates to `/onboarding/notifications` (prefs stored in localStorage only for guests)
+## 5. Replace Circles with Prayer Search
 
-----
+- Delete nav entry for Circles in `src/components/nav/AppNav.tsx`; add **Prayer Search** entry.
+- Delete routes: `src/routes/_authenticated/circles.tsx`, `src/routes/_authenticated/circles.$circleId.tsx`.
+- New route: `src/routes/_authenticated/prayer-search.tsx`.
+- DB: drop `circles` and `circle_members` tables and the circle-related db functions/triggers (`add_owner_to_circle`, `enforce_circle_cap`, `enforce_member_cap`, `is_circle_member`). Also drop the `circle_id` column on `prayer_requests` and the policy `View global or circle requests` (replace with a simpler `not removed AND not hidden AND not pending` policy).
+- Remove `circle_id` handling from `src/lib/prayer.functions.ts`.
 
-### 5. Update Ready Step to Persist Preferences
+### Prayer Search page
+- Filters: **Country** dropdown (uses `REGIONS`) + **Category** chips (same set as prayer map).
+- List of prayer requests matching filters, newest first, paginated 20 at a time.
+- Each row: category badge, country flag/name, message snippet, time ago.
+- Row actions match Selah Landing language: **Commit to pray**, **Encourage**.
+  - "Commit to pray" → calls existing `offerPrayer` server fn (records in `prayers_offered`). Toast: "You committed to pray."
+  - "Encourage" → calls existing `respondToRequest` server fn with an optional short text. Toast: "Sent. Waiting for approval."
 
-In `src/routes/onboarding.ready.tsx`:
-- Read `notifications` from onboarding state
-- When flushing onboarding data to DB (inside the existing `upsertOnboardingProfile` call path), also call a new server function `upsertNotificationPreferences` to persist the three boolean flags to the `notification_preferences` table
-- If user is a guest (no `user`), skip the DB persist — localStorage already holds the values
+## 6. Landing page (`src/routes/truth.tsx`) — small tweaks
 
-----
+- Hide / remove the "Go deeper" CTA description that mentions "application and prayer". Update the inline hint copy to: "Tap 'Go deeper' for the verse's context, speaker, and audience."
 
-### 6. Add Server Function for Preferences
+## Technical notes
 
-In `src/lib/onboarding.functions.ts`:
-- Add `upsertNotificationPreferences` server function (POST, auth-protected)
-- Input validator: Zod schema with the three boolean fields
-- Handler: upserts into `notification_preferences` on `user_id` conflict
+- No new tables. One migration drops circles + alters `prayer_requests`.
+- `src/components/onboarding/OnboardingLayout.tsx` stays available but unused by the new flow; can be left in place.
+- Route tree regenerates automatically; we'll delete the obsolete route files so they disappear from `routeTree.gen.ts`.
+- Trial counter is client-side only; this is intentional (low-risk, no abuse vector for free reads).
 
-----
+## Files to add / edit / delete
 
-### 7. Add Notification Settings to Profile Page
+**Add**
+- `src/routes/onboarding.verse.tsx`
+- `src/routes/onboarding.tour.tsx`
+- `src/routes/_authenticated/prayer-search.tsx`
+- `src/lib/trial.ts`
 
-In `src/routes/_authenticated/profile.tsx`:
-- Add a new "Notifications" section below "Your space"
-- Fetch current preferences via a new `getNotificationPreferences` server function
-- Display the same three toggles as on the onboarding step, synced to DB state
-- Changes save immediately via `upsertNotificationPreferences`
-- Uses the same calm card + Switch visual style as the onboarding step
+**Edit**
+- `src/routes/onboarding.welcome.tsx` (button → `/onboarding/verse`)
+- `src/routes/onboarding.account.tsx` (redirect on success → `/onboarding/tour`)
+- `src/routes/truth.tsx` (trial counter + chip + signup gate, copy tweak)
+- `src/routes/_authenticated/prayer-map.tsx` (trial counter for guests if reachable; remove circle_id usage)
+- `src/routes/_authenticated/truth.$sessionId.tsx` (Context-only layout)
+- `src/lib/guidance.functions.ts` (structured context output: speaker/audience/setting)
+- `src/lib/prayer.functions.ts` (drop circle_id)
+- `src/components/nav/AppNav.tsx` (swap Circles → Prayer Search)
+- `src/components/SoftSignupModal.tsx` (support `forced` mode that hides close X)
+- `src/routes/onboarding.{carrying,engage,background,intentions,notifications,ready}.tsx` → redirect to `/onboarding/welcome`
 
-----
+**Delete**
+- `src/routes/_authenticated/circles.tsx`
+- `src/routes/_authenticated/circles.$circleId.tsx`
 
-### Files Changed
-- **Create:** `src/routes/onboarding.notifications.tsx`
-- **Create:** DB migration for `notification_preferences`
-- **Edit:** `src/components/onboarding/OnboardingLayout.tsx` — extend `OnboardingState`
-- **Edit:** `src/routes/onboarding.account.tsx` — redirect target
-- **Edit:** `src/routes/onboarding.ready.tsx` — persist notification prefs
-- **Edit:** `src/lib/onboarding.functions.ts` — add server function
-- **Edit:** `src/routes/_authenticated/profile.tsx` — notification settings section
+**Migration**
+- Drop `circles`, `circle_members`, related triggers/functions
+- Drop `circle_id` from `prayer_requests` and replace its RLS select policy
