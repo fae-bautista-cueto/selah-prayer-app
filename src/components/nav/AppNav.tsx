@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BookOpen, Globe2, Sparkles, User, Users } from "lucide-react";
+import { BookOpen, Globe2, Search, Sparkles, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -24,7 +24,7 @@ function useDisplayName() {
 const items = [
   { to: "/truth", icon: Sparkles, label: "Truth" },
   { to: "/prayer-map", icon: Globe2, label: "Prayer Map" },
-  { to: "/circles", icon: Users, label: "Circles" },
+  { to: "/prayer-search", icon: Search, label: "Prayer Search" },
   { to: "/journal", icon: BookOpen, label: "Journal" },
   { to: "/profile", icon: User, label: "Profile" },
 ] as const;

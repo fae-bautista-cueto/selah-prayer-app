@@ -9,7 +9,6 @@ export type PrayerRequestRow = {
   anonymous: boolean;
   created_at: string;
   user_id: string;
-  circle_id: string | null;
   lat: number | null;
   lng: number | null;
   status: "open" | "answered" | "removed";
@@ -20,7 +19,7 @@ export const listPrayerRequests = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<{ items: PrayerRequestRow[]; error: string | null }> => {
     const { data, error } = await context.supabase
       .from("prayer_requests")
-      .select("id, message, category, anonymous, created_at, user_id, circle_id, lat, lng, status")
+      .select("id, message, category, anonymous, created_at, user_id, lat, lng, status")
       .neq("status", "removed")
       .order("created_at", { ascending: false })
       .limit(200);
@@ -37,7 +36,6 @@ export const createPrayerRequest = createServerFn({ method: "POST" })
     message: string;
     anonymous?: boolean;
     category?: string;
-    circleId?: string;
     lat?: number;
     lng?: number;
   }) =>
@@ -45,7 +43,6 @@ export const createPrayerRequest = createServerFn({ method: "POST" })
       message: z.string().trim().min(1).max(1000),
       anonymous: z.boolean().optional(),
       category: z.string().max(64).optional(),
-      circleId: z.string().uuid().optional(),
       lat: z.number().min(-90).max(90).optional(),
       lng: z.number().min(-180).max(180).optional(),
     }).parse(data),
@@ -58,7 +55,6 @@ export const createPrayerRequest = createServerFn({ method: "POST" })
         message: data.message,
         anonymous: data.anonymous ?? false,
         category: data.category ?? null,
-        circle_id: data.circleId ?? null,
         lat: data.lat ?? null,
         lng: data.lng ?? null,
       })
@@ -131,11 +127,21 @@ export const offerPrayer = createServerFn({ method: "POST" })
 
 export const respondToRequest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { requestId: string }) => z.object({ requestId: z.string().uuid() }).parse(d))
+  .inputValidator((d: { requestId: string; body?: string }) =>
+    z.object({
+      requestId: z.string().uuid(),
+      body: z.string().trim().min(1).max(500).optional(),
+    }).parse(d),
+  )
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("prayer_responses")
-      .insert({ request_id: data.requestId, responder_id: context.userId, status: "pending" });
+      .insert({
+        request_id: data.requestId,
+        responder_id: context.userId,
+        body: data.body ?? null,
+        status: "pending",
+      });
     if (error) throw new Error(`Couldn't send: ${error.message}`);
     return { ok: true };
   });

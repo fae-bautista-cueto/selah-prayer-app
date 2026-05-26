@@ -1,11 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
-import { getSession } from "@/lib/guidance.functions";
+import { useMemo, useState } from "react";
+import { getSession, parseStoredContext } from "@/lib/guidance.functions";
 import { createJournalEntry } from "@/lib/journal.functions";
 import { toast } from "sonner";
-import { BookmarkPlus, BookOpen, HandHeart, Sparkles, Users, X } from "lucide-react";
+import { BookmarkPlus, BookOpen, Sparkles, User, Users, X } from "lucide-react";
 import { MoodPicker } from "@/components/journal/MoodPicker";
 import { TagsEditor } from "@/components/journal/TagsEditor";
 import type { Mood } from "@/components/journal/JournalMeta";
@@ -41,6 +41,8 @@ function TruthSession() {
     queryFn: () => fetchSession({ data: { id: sessionId } }),
   });
 
+  const ctx = useMemo(() => parseStoredContext(data?.context), [data?.context]);
+
   const saveMut = useMutation({
     mutationFn: () => journal({
       data: {
@@ -61,7 +63,7 @@ function TruthSession() {
   if (error || !data) return <div className="p-8 text-center text-sm text-muted-foreground">Couldn't load this moment.</div>;
 
   return (
-    <article className="mx-auto max-w-4xl px-5 py-10 pb-32 md:px-8 md:py-14 animate-fade-in">
+    <article className="mx-auto max-w-3xl px-5 py-10 pb-32 md:px-8 md:py-14 animate-fade-in">
       <section className="space-y-5 animate-fade-up">
         <span className="inline-flex items-center gap-2 rounded-full bg-gradient-truth px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
           <Sparkles className="h-3 w-3" /> The Truth Layer
@@ -72,28 +74,26 @@ function TruthSession() {
         </h1>
       </section>
 
-      <div className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-3">
-        <Layer icon={<BookOpen className="h-3.5 w-3.5" />} tone="truth" label="Context">
-          {data.context}
-        </Layer>
-        <Layer icon={<Users className="h-3.5 w-3.5" />} tone="primary" label="Understanding">
-          {data.understanding}
-        </Layer>
-        <Layer icon={<Sparkles className="h-3.5 w-3.5" />} tone="primary" label="Application">
-          {data.application}
-        </Layer>
-      </div>
-
-      <section className="glass mt-5 border-l-[3px] border-l-prayer p-6 shadow-soft animate-fade-up md:p-8">
-        <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-prayer">
-          <HandHeart className="h-3.5 w-3.5" /> Prayer
+      <section className="glass mt-10 border-l-[3px] border-l-truth p-6 shadow-soft animate-fade-up md:p-8 space-y-5">
+        <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-truth">
+          <BookOpen className="h-3.5 w-3.5" /> Context
         </div>
-        <p className="mt-4 whitespace-pre-wrap text-base italic leading-relaxed text-foreground/85 md:text-lg">
-          {data.prayer || "Sit quietly with the verse above. Let it speak."}
-        </p>
+
+        {ctx.speaker && (
+          <ContextRow icon={<User className="h-3.5 w-3.5" />} label="Speaker">{ctx.speaker}</ContextRow>
+        )}
+        {ctx.audience && (
+          <ContextRow icon={<Users className="h-3.5 w-3.5" />} label="Audience">{ctx.audience}</ContextRow>
+        )}
+        {ctx.setting && (
+          <ContextRow icon={<Sparkles className="h-3.5 w-3.5" />} label="Setting">{ctx.setting}</ContextRow>
+        )}
+        {!ctx.speaker && !ctx.audience && !ctx.setting && (
+          <p className="text-sm text-muted-foreground">No context available for this verse.</p>
+        )}
       </section>
 
-      <section className="flex justify-center pt-2 animate-fade-in">
+      <section className="flex justify-center pt-8 animate-fade-in">
         <button
           onClick={() => setSheetOpen(true)}
           className="inline-flex items-center gap-2 rounded-full bg-gradient-cta px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.02]"
@@ -150,15 +150,13 @@ function TruthSession() {
   );
 }
 
-function Layer({ icon, tone, label, children }: { icon: React.ReactNode; tone: "truth" | "primary"; label: string; children: React.ReactNode }) {
-  const toneClass = tone === "truth" ? "text-truth bg-truth/10 border-l-truth" : "text-primary bg-primary/10 border-l-primary";
+function ContextRow({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
   return (
-    <section className={`glass border-l-[3px] p-5 shadow-soft animate-fade-up ${toneClass}`}>
-      <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider">
-        {icon}
-        {label}
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.2em] text-truth/80">
+        {icon}{label}
       </div>
-      <p className="mt-3 text-sm leading-relaxed text-foreground/85">{children}</p>
-    </section>
+      <p className="text-sm leading-relaxed text-foreground/85">{children}</p>
+    </div>
   );
 }
