@@ -9,23 +9,23 @@ export const Route = createFileRoute("/onboarding/verse")({
 function VersePage() {
   const navigate = useNavigate();
   return (
-    <div className="min-h-[100dvh] flex flex-col items-center justify-center px-6 py-10 text-center animate-fade-in max-w-2xl mx-auto">
-      <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground mb-4">Selah</p>
-      <p className="text-xs font-medium uppercase tracking-[0.25em] text-truth mb-6">John 3:16</p>
-      <h1 className="text-balance text-3xl font-semibold leading-tight text-foreground md:text-4xl">
+    <div className="min-h-[100dvh] flex flex-col items-center justify-center px-6 py-10 text-center max-w-2xl mx-auto">
+      <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground mb-4 opacity-0 animate-fade-in [animation-delay:0ms] [animation-fill-mode:forwards]">Selah</p>
+      <p className="text-xs font-medium uppercase tracking-[0.25em] text-truth mb-6 opacity-0 animate-fade-in [animation-delay:200ms] [animation-fill-mode:forwards]">John 3:16</p>
+      <h1 className="text-balance text-3xl font-semibold leading-tight text-foreground md:text-4xl opacity-0 animate-fade-up [animation-delay:450ms] [animation-fill-mode:forwards]">
         "For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life."
       </h1>
-      <p className="mt-8 max-w-sm text-muted-foreground">
+      <p className="mt-8 max-w-sm text-muted-foreground opacity-0 animate-fade-in [animation-delay:1100ms] [animation-fill-mode:forwards]">
         This is what Selah is for — sitting quietly with truth like this, whenever you need it.
       </p>
       <button
         onClick={() => navigate({ to: "/truth" })}
-        className="mt-10 inline-flex items-center gap-2 rounded-full bg-gradient-cta px-7 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.02] active:scale-[0.99]"
+        className="mt-10 inline-flex items-center gap-2 rounded-full bg-gradient-cta px-7 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.02] active:scale-[0.99] opacity-0 animate-fade-up [animation-delay:1400ms] [animation-fill-mode:forwards]"
       >
-        See how it works <ArrowRight className="h-4 w-4" />
+        Try it with what's on your heart <ArrowRight className="h-4 w-4" />
       </button>
-      <p className="mt-4 text-xs text-muted-foreground">
-        Try it free — no account needed yet.
+      <p className="mt-4 text-xs text-muted-foreground opacity-0 animate-fade-in [animation-delay:1700ms] [animation-fill-mode:forwards]">
+        Free to try — no account needed yet.
       </p>
     </div>
   );
