@@ -134,19 +134,32 @@ function TruthPage() {
   }
 
   async function goDeeper(verse: Verse) {
-    if (!user) {
-      if (isGuest()) { setSignupForced(false); setSignupOpen(true); }
-      else navigate({ to: "/auth" });
+    if (user) {
+      setDiving(verse.id);
+      try {
+        const { sessionId } = await generate({ data: { input: query.trim() || verse.reference, category: emotion ?? undefined } });
+        navigate({ to: "/truth/$sessionId", params: { sessionId } });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Couldn't go deeper.");
+        setDiving(null);
+      }
       return;
     }
-    setDiving(verse.id);
-    try {
-      const { sessionId } = await generate({ data: { input: query.trim() || verse.reference, category: emotion ?? undefined } });
-      navigate({ to: "/truth/$sessionId", params: { sessionId } });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't go deeper.");
-      setDiving(null);
+    // Guest: spend a trial action to peek at the deeper view inline
+    if (trialExhausted()) {
+      setSignupForced(true);
+      setSignupOpen(true);
+      return;
     }
+    const { remaining: r } = consumeTrialAction();
+    setRemaining(r);
+    setExpanded(verse.id);
+  }
+
+  function dismissTour() {
+    if (!showTour) return;
+    setShowTour(false);
+    if (typeof window !== "undefined") localStorage.setItem("selah:tour-truth", "1");
   }
 
   const results = useMemo(() => data ?? [], [data]);
