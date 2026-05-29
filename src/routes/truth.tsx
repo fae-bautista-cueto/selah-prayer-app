@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useServerFn } from "@tanstack/react-start";
 import { generateGuidance } from "@/lib/guidance.functions";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BookOpen, ChevronDown, Search, Sparkles } from "lucide-react";
+import { ArrowRight, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { SoftSignupModal, isGuest } from "@/components/SoftSignupModal";
