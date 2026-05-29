@@ -1,115 +1,54 @@
 ## Goal
+Smooth out the first-run experience so the trial actually feels like a guided try, not an instant paywall, and clean up redundant UI.
 
-Make Selah's first run simple and friendly: welcome → John 3:16 → try the app 3x free → signup → tour → home. Replace Circles with a "Prayer Search" view linked to the prayer map. Slim the verse deep-dive to a single richer Context section.
+---
 
-## 1. New onboarding flow (replaces current 7-step flow)
+## 1. Loading screen copy (looks like an error)
 
-Reduce from 7 steps to 3 screens before the app, with a soft-gate after trial.
+`src/lib/loading-page.ts` and `src/components/LoadingScreen.tsx` both show `A QUIET MOMENT…` in tracked-out uppercase, which reads like a system warning on a near-blank screen. Also the HTML `<title>` is `Selah — loading`.
 
-```
-/onboarding/welcome    → existing screen, "Begin" button
-/onboarding/verse      → NEW: John 3:16 displayed as the app's first impression
-/onboarding/tour       → NEW: 3-card guided tour of core features (after signup)
-```
+Changes:
+- Title → `Selah`
+- Replace uppercase-tracked caption with a softer sentence-case line: `Just a moment` (default) or the optional `caption` prop, normal weight, not uppercase.
+- Keep the three pulsing dots; soften their color to match the cream background tokens.
 
-Delete (or stop routing to) the question screens: `carrying`, `engage`, `background`, `intentions`, `notifications`, `account` (account becomes a modal trigger, see §3). Routes stay on disk to avoid breaking the route tree but are unlinked and `redirect()` to `/onboarding/welcome`.
+## 2. One button per verse card (merge Show context + Go deeper)
 
-### /onboarding/verse (new)
-- Centered, calm: small "Selah" eyebrow, then John 3:16 reference + verse text rendered in the same hero typography as the deep-dive page.
-- One CTA: "See how it works" → goes to `/truth` (the trial begins).
-- A muted line below: "Try it free — no account needed yet."
+In `src/routes/truth.tsx`, each result card currently has both `Show context` (inline blurb) and `Go deeper` (gated route). The inline blurb is just a static "Tap Go deeper for…" placeholder — it's redundant.
 
-### /onboarding/tour (new, post-signup)
-- Heading: "Welcome, {firstName}. Here's what's inside."
-- Three cards: **Truth Search**, **Prayer Map**, **Prayer Search** (one sentence each).
-- CTA: "Enter Selah" → routes to `/truth`.
-- Reached only after account creation completes (replaces `/onboarding/ready`).
+Changes:
+- Remove the `Show context` button and the `expanded` state.
+- Keep one primary button per card: **`Go deeper`** with the arrow icon.
+- Tapping it consumes a trial action (see #3) for guests, or navigates to the deep-dive session for signed-in users.
 
-## 2. 3-action free trial (any mix)
+## 3. Guests can actually use their 3 free tries on Go deeper
 
-A single shared counter across Truth Search and Prayer Map. After 3 actions, a blocking signup modal appears.
+Today, a guest clicking `Go deeper` is sent straight to `SoftSignupModal` / `/auth` — so the very first interaction hits the wall the user just complained about. The 3-action trial only counts search submits, not deep dives.
 
-- Counter key: `selah:trial-actions` in `localStorage`, integer 0–3.
-- Counted actions:
-  - Submitting a Truth search (`submit()` in `truth.tsx`)
-  - "Pray for this" or "Share prayer" on Prayer Map
-  - Opening a prayer detail card on Prayer Map
-- Helper module `src/lib/trial.ts` exposes `consumeTrialAction()` → returns `{ allowed: boolean, remaining: number }`.
-- Bypass: if `useAuth().user` exists, never count or block.
-- When `remaining === 0` and user is guest → open existing `SoftSignupModal` with copy: "Create an account to keep going." Modal becomes non-dismissable (remove close X) once trial is exhausted.
-- Small persistent chip on Truth + Prayer Map for guests: "Free uses left: N/3".
+Changes in `src/routes/truth.tsx` `goDeeper()`:
+- For guests with trial remaining: `consumeTrialAction()`, then call `generateGuidance` (already auth-gated → won't work for guests).
+- Since `generateGuidance` requires auth, the guest deep-dive needs to render a **read-only preview** of the verse's context inline (expand the card) instead of hitting the server fn. So:
+  - For guests: tapping `Go deeper` consumes a trial action and expands the card in place with a short canned context block (`Speaker / Audience / Setting` derived from the verse's `book_category` + `why_applies`, or a friendly "Sign in to unlock full context" teaser of ~2 lines from `why_applies`).
+  - For signed-in users: behavior unchanged — navigates to `/truth/$sessionId` with the full AI deep-dive.
+- After all 3 actions are used, the forced `SoftSignupModal` kicks in (already wired).
 
-## 3. Account creation as a soft moment, not a step
+This way the first tap actually does something, and the gate appears only after the user has felt the value.
 
-- Remove `/onboarding/account` from the linear flow.
-- Trial-exhausted modal is now the primary signup entry, with Google + email/password (same fields as today's `account.tsx`). On success → `/onboarding/tour`.
-- Also reachable via existing `/auth` route untouched.
+## 4. Walkthrough feel (light interactivity)
 
-## 4. Truth deep-dive: Context only
+Small, low-risk additions only — no new routes.
 
-File: `src/routes/_authenticated/truth.$sessionId.tsx`
+- `onboarding.verse.tsx`: stagger the verse lines (reference → verse → subtitle → button) with a 150ms fade-up so it feels like the verse is being offered, not pasted. Change CTA label to `Try it with what's on your heart →`.
+- `truth.tsx` (first visit only, gated by `localStorage["selah:tour-truth"]`): show a one-line coachmark under the search bar: `Type a word, or tap a feeling below. You have 3 free tries.` Dismisses on first submit.
+- When a guest expands a `Go deeper` preview (#3), add a one-time soft hint at the bottom of the card: `Sign in to see the full context, the prayer behind it, and save this verse.` Only on the most recently expanded card.
 
-- Remove the **Understanding**, **Application**, and **Prayer** sections from the rendered page.
-- Keep the hero verse + reference.
-- Replace the 3-column grid with a single richer **Context** card containing:
-  - **Speaker** — who spoke / wrote the verse
-  - **Audience** — who it was for
-  - **Setting** — short background (existing `data.context`)
-- Save-to-journal button stays.
+---
 
-Backend: `sessions` table already stores `context`; no schema change. Speaker/audience are derived on the fly. Update `generateGuidance` server fn (`src/lib/guidance.functions.ts`) so the AI prompt returns a structured `context` with `speaker`, `audience`, `setting` fields, stored as a JSON-encoded string in the existing `context` column (back-compat: if parse fails, fall back to plain text in Setting).
+## Files touched
 
-## 5. Replace Circles with Prayer Search
+- `src/lib/loading-page.ts` — copy + title
+- `src/components/LoadingScreen.tsx` — copy + style
+- `src/routes/truth.tsx` — merge buttons, new `goDeeper` guest path, coachmark, hint
+- `src/routes/onboarding.verse.tsx` — staggered fade, CTA copy
 
-- Delete nav entry for Circles in `src/components/nav/AppNav.tsx`; add **Prayer Search** entry.
-- Delete routes: `src/routes/_authenticated/circles.tsx`, `src/routes/_authenticated/circles.$circleId.tsx`.
-- New route: `src/routes/_authenticated/prayer-search.tsx`.
-- DB: drop `circles` and `circle_members` tables and the circle-related db functions/triggers (`add_owner_to_circle`, `enforce_circle_cap`, `enforce_member_cap`, `is_circle_member`). Also drop the `circle_id` column on `prayer_requests` and the policy `View global or circle requests` (replace with a simpler `not removed AND not hidden AND not pending` policy).
-- Remove `circle_id` handling from `src/lib/prayer.functions.ts`.
-
-### Prayer Search page
-- Filters: **Country** dropdown (uses `REGIONS`) + **Category** chips (same set as prayer map).
-- List of prayer requests matching filters, newest first, paginated 20 at a time.
-- Each row: category badge, country flag/name, message snippet, time ago.
-- Row actions match Selah Landing language: **Commit to pray**, **Encourage**.
-  - "Commit to pray" → calls existing `offerPrayer` server fn (records in `prayers_offered`). Toast: "You committed to pray."
-  - "Encourage" → calls existing `respondToRequest` server fn with an optional short text. Toast: "Sent. Waiting for approval."
-
-## 6. Landing page (`src/routes/truth.tsx`) — small tweaks
-
-- Hide / remove the "Go deeper" CTA description that mentions "application and prayer". Update the inline hint copy to: "Tap 'Go deeper' for the verse's context, speaker, and audience."
-
-## Technical notes
-
-- No new tables. One migration drops circles + alters `prayer_requests`.
-- `src/components/onboarding/OnboardingLayout.tsx` stays available but unused by the new flow; can be left in place.
-- Route tree regenerates automatically; we'll delete the obsolete route files so they disappear from `routeTree.gen.ts`.
-- Trial counter is client-side only; this is intentional (low-risk, no abuse vector for free reads).
-
-## Files to add / edit / delete
-
-**Add**
-- `src/routes/onboarding.verse.tsx`
-- `src/routes/onboarding.tour.tsx`
-- `src/routes/_authenticated/prayer-search.tsx`
-- `src/lib/trial.ts`
-
-**Edit**
-- `src/routes/onboarding.welcome.tsx` (button → `/onboarding/verse`)
-- `src/routes/onboarding.account.tsx` (redirect on success → `/onboarding/tour`)
-- `src/routes/truth.tsx` (trial counter + chip + signup gate, copy tweak)
-- `src/routes/_authenticated/prayer-map.tsx` (trial counter for guests if reachable; remove circle_id usage)
-- `src/routes/_authenticated/truth.$sessionId.tsx` (Context-only layout)
-- `src/lib/guidance.functions.ts` (structured context output: speaker/audience/setting)
-- `src/lib/prayer.functions.ts` (drop circle_id)
-- `src/components/nav/AppNav.tsx` (swap Circles → Prayer Search)
-- `src/components/SoftSignupModal.tsx` (support `forced` mode that hides close X)
-- `src/routes/onboarding.{carrying,engage,background,intentions,notifications,ready}.tsx` → redirect to `/onboarding/welcome`
-
-**Delete**
-- `src/routes/_authenticated/circles.tsx`
-- `src/routes/_authenticated/circles.$circleId.tsx`
-
-**Migration**
-- Drop `circles`, `circle_members`, related triggers/functions
-- Drop `circle_id` from `prayer_requests` and replace its RLS select policy
+No DB / server-fn / route-tree changes.

@@ -5,10 +5,10 @@ import { useAuth } from "@/hooks/use-auth";
 import { useServerFn } from "@tanstack/react-start";
 import { generateGuidance } from "@/lib/guidance.functions";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BookOpen, ChevronDown, Search, Sparkles } from "lucide-react";
+import { ArrowRight, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { SoftSignupModal, isGuest } from "@/components/SoftSignupModal";
+import { SoftSignupModal } from "@/components/SoftSignupModal";
 import { consumeTrialAction, trialRemaining, trialExhausted, TRIAL_LIMIT } from "@/lib/trial";
 
 export const Route = createFileRoute("/truth")({
@@ -43,9 +43,13 @@ function TruthPage() {
   const [signupForced, setSignupForced] = useState(false);
   const [remaining, setRemaining] = useState<number>(TRIAL_LIMIT);
   const [greetName, setGreetName] = useState<string | null>(null);
+  const [showTour, setShowTour] = useState(false);
 
   useEffect(() => {
     setRemaining(trialRemaining());
+    if (typeof window !== "undefined" && !localStorage.getItem("selah:tour-truth")) {
+      setShowTour(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -117,6 +121,7 @@ function TruthPage() {
     e?.preventDefault();
     if (!query.trim() && !emotion) return;
     if (!tryConsume()) return;
+    dismissTour();
     setSubmitted({ q: query.trim(), e: emotion });
   }
 
@@ -125,24 +130,38 @@ function TruthPage() {
     setEmotion(next);
     if (next || query.trim()) {
       if (!tryConsume()) return;
+      dismissTour();
       setSubmitted({ q: query.trim(), e: next });
     }
   }
 
   async function goDeeper(verse: Verse) {
-    if (!user) {
-      if (isGuest()) { setSignupForced(false); setSignupOpen(true); }
-      else navigate({ to: "/auth" });
+    if (user) {
+      setDiving(verse.id);
+      try {
+        const { sessionId } = await generate({ data: { input: query.trim() || verse.reference, category: emotion ?? undefined } });
+        navigate({ to: "/truth/$sessionId", params: { sessionId } });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Couldn't go deeper.");
+        setDiving(null);
+      }
       return;
     }
-    setDiving(verse.id);
-    try {
-      const { sessionId } = await generate({ data: { input: query.trim() || verse.reference, category: emotion ?? undefined } });
-      navigate({ to: "/truth/$sessionId", params: { sessionId } });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't go deeper.");
-      setDiving(null);
+    // Guest: spend a trial action to peek at the deeper view inline
+    if (trialExhausted()) {
+      setSignupForced(true);
+      setSignupOpen(true);
+      return;
     }
+    const { remaining: r } = consumeTrialAction();
+    setRemaining(r);
+    setExpanded(verse.id);
+  }
+
+  function dismissTour() {
+    if (!showTour) return;
+    setShowTour(false);
+    if (typeof window !== "undefined") localStorage.setItem("selah:tour-truth", "1");
   }
 
   const results = useMemo(() => data ?? [], [data]);
@@ -193,6 +212,13 @@ function TruthPage() {
         </div>
       </form>
 
+      {showTour && !user && (
+        <p className="text-xs text-center text-muted-foreground -mt-4 animate-fade-in">
+          Type a word, or tap a feeling below. You have {remaining} free tries.
+        </p>
+      )}
+
+
       <div className="flex flex-wrap gap-2">
         {CHIPS.map((c) => {
           const active = emotion === c;
@@ -226,37 +252,35 @@ function TruthPage() {
           <ul className="space-y-3">
             {results.map((v) => {
               const isOpen = expanded === v.id;
+              const isDiving = diving === v.id;
               return (
                 <li key={v.id} className="selah-card p-4 md:p-5 space-y-3 animate-fade-up">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-[10px] uppercase tracking-[0.25em] text-truth">{v.reference}</p>
-                      <p className="mt-2 text-base leading-relaxed text-foreground">{v.text}</p>
-                      {v.why_applies && (
-                        <p className="mt-2 text-xs text-muted-foreground italic">{v.why_applies}</p>
-                      )}
-                    </div>
+                  <div>
+                    <p className="text-[10px] uppercase tracking-[0.25em] text-truth">{v.reference}</p>
+                    <p className="mt-2 text-base leading-relaxed text-foreground">{v.text}</p>
+                    {v.why_applies && (
+                      <p className="mt-2 text-xs text-muted-foreground italic">{v.why_applies}</p>
+                    )}
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      onClick={() => setExpanded(isOpen ? null : v.id)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-card/80 border border-border px-3.5 py-1.5 text-xs hover:bg-accent active:scale-[0.97]"
-                    >
-                      <BookOpen className="h-3 w-3" />
-                      {isOpen ? "Hide context" : "Show context"}
-                      <ChevronDown className={cn("h-3 w-3 transition-transform", isOpen && "rotate-180")} />
-                    </button>
-                    <button
-                      onClick={() => goDeeper(v)}
-                      disabled={diving === v.id}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-gradient-cta px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50 active:scale-[0.97]"
-                    >
-                      {diving === v.id ? "…" : "Go deeper"} <ArrowRight className="h-3 w-3" />
-                    </button>
-                  </div>
-                  {isOpen && (
-                    <div className="rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground leading-relaxed animate-fade-in">
-                      Tap "Go deeper" for the verse's context, speaker, and audience.
+                  <button
+                    onClick={() => goDeeper(v)}
+                    disabled={isDiving}
+                    aria-expanded={isOpen}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-gradient-cta px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50 active:scale-[0.97]"
+                  >
+                    {isDiving ? "Opening…" : isOpen ? "Reading context" : "Go deeper"}
+                    <ArrowRight className="h-3 w-3" />
+                  </button>
+                  {isOpen && !user && (
+                    <div className="rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground leading-relaxed animate-fade-in space-y-2">
+                      <p>
+                        <span className="font-medium text-foreground">A glimpse of context.</span>{" "}
+                        This passage sits in the <span className="font-medium">{v.book_category.replace(/-/g, " ")}</span> writings of Scripture.
+                        {v.why_applies ? ` ${v.why_applies}` : ""}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground/80">
+                        Sign in to see the full speaker, audience, setting, and a written prayer — and to save this verse.
+                      </p>
                     </div>
                   )}
                 </li>
