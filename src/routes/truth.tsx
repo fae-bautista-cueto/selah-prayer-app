@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { SoftSignupModal, isGuest } from "@/components/SoftSignupModal";
+import { SoftSignupModal } from "@/components/SoftSignupModal";
 import { consumeTrialAction, trialRemaining, trialExhausted, TRIAL_LIMIT } from "@/lib/trial";
 
 export const Route = createFileRoute("/truth")({
