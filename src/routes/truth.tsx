@@ -212,6 +212,13 @@ function TruthPage() {
         </div>
       </form>
 
+      {showTour && !user && (
+        <p className="text-xs text-center text-muted-foreground -mt-4 animate-fade-in">
+          Type a word, or tap a feeling below. You have {remaining} free tries.
+        </p>
+      )}
+
+
       <div className="flex flex-wrap gap-2">
         {CHIPS.map((c) => {
           const active = emotion === c;
