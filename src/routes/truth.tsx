@@ -243,37 +243,35 @@ function TruthPage() {
           <ul className="space-y-3">
             {results.map((v) => {
               const isOpen = expanded === v.id;
+              const isDiving = diving === v.id;
               return (
                 <li key={v.id} className="selah-card p-4 md:p-5 space-y-3 animate-fade-up">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-[10px] uppercase tracking-[0.25em] text-truth">{v.reference}</p>
-                      <p className="mt-2 text-base leading-relaxed text-foreground">{v.text}</p>
-                      {v.why_applies && (
-                        <p className="mt-2 text-xs text-muted-foreground italic">{v.why_applies}</p>
-                      )}
-                    </div>
+                  <div>
+                    <p className="text-[10px] uppercase tracking-[0.25em] text-truth">{v.reference}</p>
+                    <p className="mt-2 text-base leading-relaxed text-foreground">{v.text}</p>
+                    {v.why_applies && (
+                      <p className="mt-2 text-xs text-muted-foreground italic">{v.why_applies}</p>
+                    )}
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      onClick={() => setExpanded(isOpen ? null : v.id)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-card/80 border border-border px-3.5 py-1.5 text-xs hover:bg-accent active:scale-[0.97]"
-                    >
-                      <BookOpen className="h-3 w-3" />
-                      {isOpen ? "Hide context" : "Show context"}
-                      <ChevronDown className={cn("h-3 w-3 transition-transform", isOpen && "rotate-180")} />
-                    </button>
-                    <button
-                      onClick={() => goDeeper(v)}
-                      disabled={diving === v.id}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-gradient-cta px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50 active:scale-[0.97]"
-                    >
-                      {diving === v.id ? "…" : "Go deeper"} <ArrowRight className="h-3 w-3" />
-                    </button>
-                  </div>
-                  {isOpen && (
-                    <div className="rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground leading-relaxed animate-fade-in">
-                      Tap "Go deeper" for the verse's context, speaker, and audience.
+                  <button
+                    onClick={() => goDeeper(v)}
+                    disabled={isDiving}
+                    aria-expanded={isOpen}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-gradient-cta px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50 active:scale-[0.97]"
+                  >
+                    {isDiving ? "Opening…" : isOpen ? "Reading context" : "Go deeper"}
+                    <ArrowRight className="h-3 w-3" />
+                  </button>
+                  {isOpen && !user && (
+                    <div className="rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground leading-relaxed animate-fade-in space-y-2">
+                      <p>
+                        <span className="font-medium text-foreground">A glimpse of context.</span>{" "}
+                        This passage sits in the <span className="font-medium">{v.book_category.replace(/-/g, " ")}</span> writings of Scripture.
+                        {v.why_applies ? ` ${v.why_applies}` : ""}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground/80">
+                        Sign in to see the full speaker, audience, setting, and a written prayer — and to save this verse.
+                      </p>
                     </div>
                   )}
                 </li>
