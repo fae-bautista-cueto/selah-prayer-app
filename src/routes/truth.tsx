@@ -121,6 +121,7 @@ function TruthPage() {
     e?.preventDefault();
     if (!query.trim() && !emotion) return;
     if (!tryConsume()) return;
+    dismissTour();
     setSubmitted({ q: query.trim(), e: emotion });
   }
 
@@ -129,6 +130,7 @@ function TruthPage() {
     setEmotion(next);
     if (next || query.trim()) {
       if (!tryConsume()) return;
+      dismissTour();
       setSubmitted({ q: query.trim(), e: next });
     }
   }
