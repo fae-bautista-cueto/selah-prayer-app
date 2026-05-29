@@ -43,9 +43,13 @@ function TruthPage() {
   const [signupForced, setSignupForced] = useState(false);
   const [remaining, setRemaining] = useState<number>(TRIAL_LIMIT);
   const [greetName, setGreetName] = useState<string | null>(null);
+  const [showTour, setShowTour] = useState(false);
 
   useEffect(() => {
     setRemaining(trialRemaining());
+    if (typeof window !== "undefined" && !localStorage.getItem("selah:tour-truth")) {
+      setShowTour(true);
+    }
   }, []);
 
   useEffect(() => {
