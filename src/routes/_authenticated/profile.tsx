@@ -8,9 +8,8 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { getOnboardingProfile, getMyStats, getNotificationPreferences, upsertNotificationPreferences, type NotificationPreferences } from "@/lib/onboarding.functions";
+import { getMyStats, getNotificationPreferences, upsertNotificationPreferences, type NotificationPreferences } from "@/lib/onboarding.functions";
 import { submitFeedback } from "@/lib/feedback.functions";
-import { ONBOARDING_KEY } from "@/components/onboarding/OnboardingLayout";
 import { ProfileIdentityCard } from "@/components/profile/ProfileIdentityCard";
 
 export const Route = createFileRoute("/_authenticated/profile")({
@@ -23,13 +22,11 @@ function ProfilePage() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const getProfile = useServerFn(getOnboardingProfile);
   const getStats = useServerFn(getMyStats);
   const sendFeedback = useServerFn(submitFeedback);
   const getNotif = useServerFn(getNotificationPreferences);
   const saveNotif = useServerFn(upsertNotificationPreferences);
 
-  const { data: profile, isLoading: profileLoading } = useQuery({ queryKey: ["onboarding"], queryFn: () => getProfile() });
   const { data: stats, isLoading: statsLoading } = useQuery({ queryKey: ["my-stats"], queryFn: () => getStats() });
   const { data: notif, isLoading: notifLoading } = useQuery({ queryKey: ["notif-prefs"], queryFn: () => getNotif() });
 
@@ -56,35 +53,12 @@ function ProfilePage() {
     } catch { toast.error("Couldn't delete account."); setDeleting(false); }
   }
 
-  const sections: { key: string; label: string; values: string[] | null; step: EditStep }[] = [
-    { key: "carrying", label: "What you're carrying", values: profile?.carrying ?? null, step: "/onboarding/carrying" },
-    { key: "engage", label: "How you engage", values: profile?.engage ?? null, step: "/onboarding/engage" },
-    { key: "denomination", label: "Faith background", values: profile?.denomination ? [profile.denomination] : null, step: "/onboarding/background" },
-    { key: "intentions", label: "What you hope to find", values: profile?.intentions ?? null, step: "/onboarding/intentions" },
-  ];
-
-  function editSection(step: EditStep) {
-    if (profile && typeof window !== "undefined") {
-      try {
-        localStorage.setItem(ONBOARDING_KEY, JSON.stringify({
-          carrying: profile.carrying ?? [],
-          carrying_other: profile.carrying_other ?? "",
-          engage: profile.engage ?? [],
-          denomination: profile.denomination ?? "",
-          intentions: profile.intentions ?? [],
-        }));
-      } catch { /* ignore */ }
-    }
-    navigate({ to: step });
-  }
-
   const statItems = [
     { label: "Prayers requested", value: stats?.prayersRequested ?? 0 },
     { label: "Marked answered", value: stats?.prayersAnswered ?? 0 },
     { label: "I prayed for", value: stats?.prayedForOthers ?? 0 },
     { label: "Verses saved", value: stats?.versesSaved ?? 0 },
     { label: "Journal entries", value: stats?.journalEntries ?? 0 },
-    { label: "Circles joined", value: stats?.circlesJoined ?? 0 },
   ];
 
   return (
@@ -92,40 +66,6 @@ function ProfilePage() {
       <h1 className="text-2xl font-light">Profile</h1>
 
       {user && <ProfileIdentityCard userId={user.id} email={user.email} />}
-
-      {/* Onboarding profile sections */}
-      <section className="space-y-3">
-        <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Your space</h2>
-        <div className="space-y-3">
-          {profileLoading
-            ? [0, 1, 2, 3].map((i) => (
-                <div key={i} className="selah-card p-4 md:p-5 space-y-2">
-                  <Skeleton className="h-2.5 w-1/3" />
-                  <div className="flex flex-wrap gap-1.5">
-                    <Skeleton className="h-6 w-16 rounded-full" />
-                    <Skeleton className="h-6 w-20 rounded-full" />
-                  </div>
-                </div>
-              ))
-            : sections.map((s) => (
-                <div key={s.key} className="selah-card p-4 md:p-5 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">{s.label}</p>
-                    <button onClick={() => editSection(s.step)} className="text-xs text-primary hover:underline">Edit</button>
-                  </div>
-                  {s.values && s.values.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {s.values.map((v) => (
-                        <span key={v} className="text-xs rounded-full bg-muted px-2.5 py-1 text-foreground">{v}</span>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground italic">Not set yet.</p>
-                  )}
-                </div>
-              ))}
-        </div>
-      </section>
 
       {/* Notifications */}
       <NotificationsSection
@@ -232,7 +172,6 @@ function SupportRow({ icon, label, onClick }: { icon: React.ReactNode; label: st
 const NOTIF_OPTIONS: Array<{ key: keyof NotificationPreferences; title: string; sub: string }> = [
   { key: "notify_prayer_commitment", title: "Someone commits to pray for me", sub: "A quiet nudge when a believer joins your prayer" },
   { key: "notify_encouragement", title: "My prayer receives encouragement", sub: "When someone sends you a word of support" },
-  { key: "notify_circle_activity", title: "A circle has new activity", sub: "Weekly digest only — never daily noise." },
 ];
 
 function NotificationsSection({
