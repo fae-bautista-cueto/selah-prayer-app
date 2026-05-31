@@ -268,7 +268,7 @@ function TruthPage() {
                     aria-expanded={isOpen}
                     className="inline-flex items-center gap-1.5 rounded-full bg-gradient-cta px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50 active:scale-[0.97]"
                   >
-                    {isDiving ? "Opening…" : isOpen ? "Reading context" : "Go deeper"}
+                    {isDiving ? "Opening…" : "Go deeper"}
                     <ArrowRight className="h-3 w-3" />
                   </button>
                   {isOpen && !user && (
