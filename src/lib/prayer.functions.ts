@@ -163,17 +163,26 @@ export const respondToRequest = createServerFn({ method: "POST" })
 
 export const requestConnect = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { requestId: string; recipientId: string }) =>
-    z.object({ requestId: z.string().uuid(), recipientId: z.string().uuid() }).parse(d),
+  .inputValidator((d: { requestId: string }) =>
+    z.object({ requestId: z.string().uuid() }).parse(d),
   )
   .handler(async ({ data, context }) => {
-    if (data.recipientId === context.userId) throw new Error("That's your own request.");
+    // Resolve the recipient server-side; never trust a client-supplied user id.
+    const { data: req, error: lookupError } = await context.supabase
+      .from("prayer_requests")
+      .select("user_id, anonymous")
+      .eq("id", data.requestId)
+      .maybeSingle();
+    if (lookupError || !req) throw new Error("That request is no longer available.");
+    if (req.anonymous) throw new Error("This request was posted anonymously.");
+    if (req.user_id === context.userId) throw new Error("That's your own request.");
     const { error } = await context.supabase
       .from("connect_requests")
-      .insert({ request_id: data.requestId, requester_id: context.userId, recipient_id: data.recipientId });
+      .insert({ request_id: data.requestId, requester_id: context.userId, recipient_id: req.user_id });
     if (error) throw new Error(`Couldn't connect: ${error.message}`);
     return { ok: true };
   });
+
 
 export const reportContent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
