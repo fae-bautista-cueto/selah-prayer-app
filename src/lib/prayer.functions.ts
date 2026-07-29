@@ -8,11 +8,18 @@ export type PrayerRequestRow = {
   category: string | null;
   anonymous: boolean;
   created_at: string;
-  user_id: string;
+  /** Null for anonymous requests (redacted server-side to preserve anonymity). */
+  user_id: string | null;
   lat: number | null;
   lng: number | null;
   status: "open" | "answered" | "removed";
 };
+
+/** ~1km precision — never store/expose finer location than this. */
+function coarse(v: number | null | undefined): number | null {
+  if (v === null || v === undefined) return null;
+  return Math.round(v * 100) / 100;
+}
 
 export const listPrayerRequests = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -27,8 +34,16 @@ export const listPrayerRequests = createServerFn({ method: "GET" })
       console.error("[listPrayerRequests] supabase error:", error);
       return { items: [], error: error.message };
     }
-    return { items: (data ?? []) as PrayerRequestRow[], error: null };
+    const items = (data ?? []).map((r) => ({
+      ...r,
+      // Redact the author's id on anonymous posts (owner still sees their own).
+      user_id: r.anonymous && r.user_id !== context.userId ? null : r.user_id,
+      lat: coarse(r.lat),
+      lng: coarse(r.lng),
+    })) as PrayerRequestRow[];
+    return { items, error: null };
   });
+
 
 export const createPrayerRequest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
