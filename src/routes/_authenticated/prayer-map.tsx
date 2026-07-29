@@ -101,8 +101,10 @@ function PrayerMapPage() {
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
+        // Coarse ~1km precision so a home/work address can't be pinpointed.
+        const lat = Math.round(pos.coords.latitude * 100) / 100;
+        const lng = Math.round(pos.coords.longitude * 100) / 100;
+
         setPin({ lat, lng, label: guessCountry(lat, lng) });
         setRegionCode("");
         toast.success("Location set.");
