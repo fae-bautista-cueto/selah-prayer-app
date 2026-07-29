@@ -70,8 +70,9 @@ export const createPrayerRequest = createServerFn({ method: "POST" })
         message: data.message,
         anonymous: data.anonymous ?? false,
         category: data.category ?? null,
-        lat: data.lat ?? null,
-        lng: data.lng ?? null,
+        lat: coarse(data.lat),
+        lng: coarse(data.lng),
+
       })
       .select("id")
       .maybeSingle();
