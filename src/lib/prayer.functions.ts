@@ -8,11 +8,18 @@ export type PrayerRequestRow = {
   category: string | null;
   anonymous: boolean;
   created_at: string;
-  user_id: string;
+  /** Null for anonymous requests (redacted server-side to preserve anonymity). */
+  user_id: string | null;
   lat: number | null;
   lng: number | null;
   status: "open" | "answered" | "removed";
 };
+
+/** ~1km precision — never store/expose finer location than this. */
+function coarse(v: number | null | undefined): number | null {
+  if (v === null || v === undefined) return null;
+  return Math.round(v * 100) / 100;
+}
 
 export const listPrayerRequests = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -27,8 +34,16 @@ export const listPrayerRequests = createServerFn({ method: "GET" })
       console.error("[listPrayerRequests] supabase error:", error);
       return { items: [], error: error.message };
     }
-    return { items: (data ?? []) as PrayerRequestRow[], error: null };
+    const items = (data ?? []).map((r) => ({
+      ...r,
+      // Redact the author's id on anonymous posts (owner still sees their own).
+      user_id: r.anonymous && r.user_id !== context.userId ? null : r.user_id,
+      lat: coarse(r.lat),
+      lng: coarse(r.lng),
+    })) as PrayerRequestRow[];
+    return { items, error: null };
   });
+
 
 export const createPrayerRequest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -55,8 +70,9 @@ export const createPrayerRequest = createServerFn({ method: "POST" })
         message: data.message,
         anonymous: data.anonymous ?? false,
         category: data.category ?? null,
-        lat: data.lat ?? null,
-        lng: data.lng ?? null,
+        lat: coarse(data.lat),
+        lng: coarse(data.lng),
+
       })
       .select("id")
       .maybeSingle();
@@ -148,17 +164,26 @@ export const respondToRequest = createServerFn({ method: "POST" })
 
 export const requestConnect = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { requestId: string; recipientId: string }) =>
-    z.object({ requestId: z.string().uuid(), recipientId: z.string().uuid() }).parse(d),
+  .inputValidator((d: { requestId: string }) =>
+    z.object({ requestId: z.string().uuid() }).parse(d),
   )
   .handler(async ({ data, context }) => {
-    if (data.recipientId === context.userId) throw new Error("That's your own request.");
+    // Resolve the recipient server-side; never trust a client-supplied user id.
+    const { data: req, error: lookupError } = await context.supabase
+      .from("prayer_requests")
+      .select("user_id, anonymous")
+      .eq("id", data.requestId)
+      .maybeSingle();
+    if (lookupError || !req) throw new Error("That request is no longer available.");
+    if (req.anonymous) throw new Error("This request was posted anonymously.");
+    if (req.user_id === context.userId) throw new Error("That's your own request.");
     const { error } = await context.supabase
       .from("connect_requests")
-      .insert({ request_id: data.requestId, requester_id: context.userId, recipient_id: data.recipientId });
+      .insert({ request_id: data.requestId, requester_id: context.userId, recipient_id: req.user_id });
     if (error) throw new Error(`Couldn't connect: ${error.message}`);
     return { ok: true };
   });
+
 
 export const reportContent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

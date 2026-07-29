@@ -101,8 +101,10 @@ function PrayerMapPage() {
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
+        // Coarse ~1km precision so a home/work address can't be pinpointed.
+        const lat = Math.round(pos.coords.latitude * 100) / 100;
+        const lng = Math.round(pos.coords.longitude * 100) / 100;
+
         setPin({ lat, lng, label: guessCountry(lat, lng) });
         setRegionCode("");
         toast.success("Location set.");
@@ -274,7 +276,7 @@ function PrayerMapPage() {
                               className="w-full text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2">
                               <MessageCircle className="h-3.5 w-3.5" /> Respond
                             </button>
-                            <button onClick={() => connect({ data: { requestId: r.id, recipientId: r.user_id } }).then(() => { toast.success("Connect request sent."); setOpenMenu(null); }).catch((e: Error) => toast.error(e.message))}
+                            <button onClick={() => connect({ data: { requestId: r.id } }).then(() => { toast.success("Connect request sent."); setOpenMenu(null); }).catch((e: Error) => toast.error(e.message))}
                               className="w-full text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2">
                               <Link2 className="h-3.5 w-3.5" /> Request to connect
                             </button>
@@ -332,7 +334,7 @@ function PrayerMapPage() {
                     className="inline-flex items-center gap-1.5 rounded-full bg-card border border-border px-3.5 py-2 text-xs hover:bg-accent">
                     <MessageCircle className="h-3.5 w-3.5" /> Respond
                   </button>
-                  <button onClick={() => connect({ data: { requestId: selected.id, recipientId: selected.user_id } }).then(() => toast.success("Connect request sent.")).catch((e: Error) => toast.error(e.message))}
+                  <button onClick={() => connect({ data: { requestId: selected.id } }).then(() => toast.success("Connect request sent.")).catch((e: Error) => toast.error(e.message))}
                     className="inline-flex items-center gap-1.5 rounded-full bg-card border border-border px-3.5 py-2 text-xs hover:bg-accent">
                     <Link2 className="h-3.5 w-3.5" /> Connect
                   </button>
