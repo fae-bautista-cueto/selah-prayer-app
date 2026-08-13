@@ -9,7 +9,7 @@ import { ArrowRight, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { SoftSignupModal } from "@/components/SoftSignupModal";
-import { consumeTrialAction, trialRemaining, trialExhausted, TRIAL_LIMIT } from "@/lib/trial";
+import { consumeTrialAction, trialRemaining, trialExhausted, trialAlreadyCounted, TRIAL_LIMIT } from "@/lib/trial";
 
 export const Route = createFileRoute("/truth")({
   head: () => ({
@@ -58,13 +58,6 @@ function TruthPage() {
       .then(({ data }) => setGreetName((data?.display_name as string | null) ?? (user.email?.split("@")[0] ?? null)));
   }, [user]);
 
-  // On mount, if guest already exhausted, force the gate
-  useEffect(() => {
-    if (!user && trialExhausted()) {
-      setSignupForced(true);
-      setSignupOpen(true);
-    }
-  }, [user]);
 
   const generate = useServerFn(generateGuidance);
 
@@ -105,34 +98,43 @@ function TruthPage() {
     staleTime: 30_000,
   });
 
-  function tryConsume(): boolean {
-    if (user) return true;
-    const { allowed, remaining: r } = consumeTrialAction();
+  // A "use" = one completed Truth search for a new set of terms. Counted only once
+  // results come back, and never for repeats of the same search.
+  const searchKey = submitted ? `search:${submitted.q.toLowerCase()}|${submitted.e ?? ""}` : null;
+
+  useEffect(() => {
+    if (user || !searchKey || isFetching || data === undefined) return;
+    const { remaining: r } = consumeTrialAction(searchKey);
     setRemaining(r);
-    if (!allowed) {
-      setSignupForced(true);
-      setSignupOpen(true);
-      return false;
-    }
-    return true;
+  }, [user, searchKey, isFetching, data]);
+
+  /** Blocks a new search when the guest is out of uses (browsing stays free). */
+  function canStartSearch(key: string): boolean {
+    if (user) return true;
+    if (!trialExhausted() || trialAlreadyCounted(key)) return true;
+    setSignupForced(true);
+    setSignupOpen(true);
+    return false;
+  }
+
+  function startSearch(q: string, e: string | null) {
+    const key = `search:${q.toLowerCase()}|${e ?? ""}`;
+    if (!canStartSearch(key)) return;
+    dismissTour();
+    setSubmitted({ q, e });
   }
 
   function submit(e?: React.FormEvent) {
     e?.preventDefault();
     if (!query.trim() && !emotion) return;
-    if (!tryConsume()) return;
-    dismissTour();
-    setSubmitted({ q: query.trim(), e: emotion });
+    startSearch(query.trim(), emotion);
   }
 
   function toggleEmotion(c: string) {
     const next = emotion === c ? null : c;
     setEmotion(next);
-    if (next || query.trim()) {
-      if (!tryConsume()) return;
-      dismissTour();
-      setSubmitted({ q: query.trim(), e: next });
-    }
+    // Selecting/deselecting a feeling alone is free; it only searches when there's something to search.
+    if (next || query.trim()) startSearch(query.trim(), next);
   }
 
   async function goDeeper(verse: Verse) {
@@ -147,15 +149,8 @@ function TruthPage() {
       }
       return;
     }
-    // Guest: spend a trial action to peek at the deeper view inline
-    if (trialExhausted()) {
-      setSignupForced(true);
-      setSignupOpen(true);
-      return;
-    }
-    const { remaining: r } = consumeTrialAction();
-    setRemaining(r);
-    setExpanded(verse.id);
+    // Guest: reading the inline context preview is browsing — it never costs a use.
+    setExpanded(expanded === verse.id ? null : verse.id);
   }
 
   function dismissTour() {
@@ -183,9 +178,20 @@ function TruthPage() {
           Search a struggle or tap an emotion. We'll surface verses from across the Bible.
         </p>
         {showTrialChip && (
-          <p className="inline-flex items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-[11px] text-muted-foreground">
-            Free uses left: <span className="text-foreground font-medium">{remaining}/{TRIAL_LIMIT}</span>
-          </p>
+          <div className="space-y-1.5">
+            <p className="inline-flex items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-[11px] text-muted-foreground">
+              {remaining > 0 ? (
+                <>
+                  <span className="text-foreground font-medium">{remaining} of {TRIAL_LIMIT}</span> free searches left
+                </>
+              ) : (
+                <span className="text-foreground font-medium">You've used all {TRIAL_LIMIT} free searches</span>
+              )}
+            </p>
+            <p className="text-[11px] text-muted-foreground/80">
+              One search counts as one use. Reading verses, opening context, and browsing are always free.
+            </p>
+          </div>
         )}
       </header>
 
