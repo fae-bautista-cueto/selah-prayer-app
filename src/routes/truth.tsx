@@ -9,7 +9,7 @@ import { ArrowRight, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { SoftSignupModal } from "@/components/SoftSignupModal";
-import { consumeTrialAction, trialRemaining, trialExhausted, TRIAL_LIMIT } from "@/lib/trial";
+import { consumeTrialAction, trialRemaining, trialExhausted, trialAlreadyCounted, TRIAL_LIMIT } from "@/lib/trial";
 
 export const Route = createFileRoute("/truth")({
   head: () => ({
@@ -58,13 +58,6 @@ function TruthPage() {
       .then(({ data }) => setGreetName((data?.display_name as string | null) ?? (user.email?.split("@")[0] ?? null)));
   }, [user]);
 
-  // On mount, if guest already exhausted, force the gate
-  useEffect(() => {
-    if (!user && trialExhausted()) {
-      setSignupForced(true);
-      setSignupOpen(true);
-    }
-  }, [user]);
 
   const generate = useServerFn(generateGuidance);
 
@@ -185,9 +178,20 @@ function TruthPage() {
           Search a struggle or tap an emotion. We'll surface verses from across the Bible.
         </p>
         {showTrialChip && (
-          <p className="inline-flex items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-[11px] text-muted-foreground">
-            Free uses left: <span className="text-foreground font-medium">{remaining}/{TRIAL_LIMIT}</span>
-          </p>
+          <div className="space-y-1.5">
+            <p className="inline-flex items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-[11px] text-muted-foreground">
+              {remaining > 0 ? (
+                <>
+                  <span className="text-foreground font-medium">{remaining} of {TRIAL_LIMIT}</span> free searches left
+                </>
+              ) : (
+                <span className="text-foreground font-medium">You've used all {TRIAL_LIMIT} free searches</span>
+              )}
+            </p>
+            <p className="text-[11px] text-muted-foreground/80">
+              One search counts as one use. Reading verses, opening context, and browsing are always free.
+            </p>
+          </div>
         )}
       </header>
 
