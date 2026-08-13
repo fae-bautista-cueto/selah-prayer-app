@@ -105,34 +105,43 @@ function TruthPage() {
     staleTime: 30_000,
   });
 
-  function tryConsume(): boolean {
-    if (user) return true;
-    const { allowed, remaining: r } = consumeTrialAction();
+  // A "use" = one completed Truth search for a new set of terms. Counted only once
+  // results come back, and never for repeats of the same search.
+  const searchKey = submitted ? `search:${submitted.q.toLowerCase()}|${submitted.e ?? ""}` : null;
+
+  useEffect(() => {
+    if (user || !searchKey || isFetching || data === undefined) return;
+    const { remaining: r } = consumeTrialAction(searchKey);
     setRemaining(r);
-    if (!allowed) {
-      setSignupForced(true);
-      setSignupOpen(true);
-      return false;
-    }
-    return true;
+  }, [user, searchKey, isFetching, data]);
+
+  /** Blocks a new search when the guest is out of uses (browsing stays free). */
+  function canStartSearch(key: string): boolean {
+    if (user) return true;
+    if (!trialExhausted() || trialAlreadyCounted(key)) return true;
+    setSignupForced(true);
+    setSignupOpen(true);
+    return false;
+  }
+
+  function startSearch(q: string, e: string | null) {
+    const key = `search:${q.toLowerCase()}|${e ?? ""}`;
+    if (!canStartSearch(key)) return;
+    dismissTour();
+    setSubmitted({ q, e });
   }
 
   function submit(e?: React.FormEvent) {
     e?.preventDefault();
     if (!query.trim() && !emotion) return;
-    if (!tryConsume()) return;
-    dismissTour();
-    setSubmitted({ q: query.trim(), e: emotion });
+    startSearch(query.trim(), emotion);
   }
 
   function toggleEmotion(c: string) {
     const next = emotion === c ? null : c;
     setEmotion(next);
-    if (next || query.trim()) {
-      if (!tryConsume()) return;
-      dismissTour();
-      setSubmitted({ q: query.trim(), e: next });
-    }
+    // Selecting/deselecting a feeling alone is free; it only searches when there's something to search.
+    if (next || query.trim()) startSearch(query.trim(), next);
   }
 
   async function goDeeper(verse: Verse) {
@@ -147,15 +156,8 @@ function TruthPage() {
       }
       return;
     }
-    // Guest: spend a trial action to peek at the deeper view inline
-    if (trialExhausted()) {
-      setSignupForced(true);
-      setSignupOpen(true);
-      return;
-    }
-    const { remaining: r } = consumeTrialAction();
-    setRemaining(r);
-    setExpanded(verse.id);
+    // Guest: reading the inline context preview is browsing — it never costs a use.
+    setExpanded(expanded === verse.id ? null : verse.id);
   }
 
   function dismissTour() {
