@@ -81,13 +81,27 @@ function TourPage() {
         </ul>
       </div>
 
-      <div className="sticky bottom-0 pt-6 pb-2 bg-gradient-to-t from-background via-background/90 to-transparent">
-        <button
-          onClick={() => navigate({ to: "/truth" })}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-cta px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.01] active:scale-[0.99]"
-        >
-          Enter Selah <ArrowRight className="h-4 w-4" />
-        </button>
+      <div className="sticky bottom-0 space-y-3 pt-6 pb-2 bg-gradient-to-t from-background via-background/90 to-transparent">
+        {user ? (
+          <button
+            onClick={() => navigate({ to: HOME_ROUTE, replace: true })}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-cta px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.01] active:scale-[0.99]"
+          >
+            Enter Selah <ArrowRight className="h-4 w-4" />
+          </button>
+        ) : (
+          <>
+            <Link
+              to={SIGN_IN_ROUTE}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-cta px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft"
+            >
+              {loading ? "One moment…" : "Sign in to continue"} <ArrowRight className="h-4 w-4" />
+            </Link>
+            <p className="text-center text-xs text-muted-foreground">
+              You can still look around — signing in keeps your verses and prayers.
+            </p>
+          </>
+        )}
       </div>
     </div>
   );
