@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { SIGN_IN_ROUTE } from "@/lib/auth-flow";
 import { useAuth } from "@/hooks/use-auth";
 import { useState } from "react";
 import { LogOut, Trash2, ChevronRight, MessageSquare, HelpCircle, FileText, Info } from "lucide-react";
