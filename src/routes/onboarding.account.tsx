@@ -1,10 +1,9 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { toast } from "sonner";
-import { GUEST_KEY, ONBOARDED_KEY } from "@/components/onboarding/OnboardingLayout";
-import { resetTrial } from "@/lib/trial";
+import { SIGN_IN_ROUTE, authErrorMessage, markSignedInState } from "@/lib/auth-flow";
 
 export const Route = createFileRoute("/onboarding/account")({
   component: Page,
@@ -16,6 +15,7 @@ function Page() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [checkEmail, setCheckEmail] = useState(false);
 
   async function persistName(userId: string) {
     if (!name.trim()) return;
@@ -25,27 +25,23 @@ function Page() {
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const signIn = await supabase.auth.signInWithPassword({ email, password });
-    let err = signIn.error;
-    let userId = signIn.data.user?.id;
-    if (err && err.message.toLowerCase().includes("invalid")) {
-      const up = await supabase.auth.signUp({
-        email, password,
-        options: {
-          emailRedirectTo: window.location.origin + "/onboarding/tour",
-          data: name.trim() ? { display_name: name.trim() } : undefined,
-        },
-      });
-      err = up.error;
-      userId = up.data.user?.id;
-    }
+    // Explicit sign-up only — never silently create an account from a failed sign-in.
+    const { data, error } = await supabase.auth.signUp({
+      email, password,
+      options: {
+        emailRedirectTo: window.location.origin + "/onboarding/tour",
+        data: name.trim() ? { display_name: name.trim() } : undefined,
+      },
+    });
     setBusy(false);
-    if (err) { toast.error(err.message); return; }
-    if (userId) await persistName(userId);
-    localStorage.setItem(ONBOARDED_KEY, "true");
-    localStorage.removeItem(GUEST_KEY);
-    resetTrial();
-    navigate({ to: "/onboarding/tour" });
+    if (error) { toast.error(authErrorMessage(error.message)); return; }
+
+    // With email confirmation on, signUp returns no session: don't pretend we're in.
+    if (!data.session) { setCheckEmail(true); return; }
+
+    if (data.user?.id) await persistName(data.user.id);
+    markSignedInState();
+    navigate({ to: "/onboarding/tour", replace: true });
   }
 
   async function handleGoogle() {
@@ -54,6 +50,24 @@ function Page() {
       redirect_uri: window.location.origin + "/onboarding/tour",
     });
     if (result.error) { setBusy(false); toast.error("Couldn't sign in with Google."); }
+  }
+
+  if (checkEmail) {
+    return (
+      <div className="min-h-[100dvh] flex flex-col justify-center px-5 py-8 md:px-8 max-w-md mx-auto w-full animate-fade-in">
+        <div className="space-y-3 text-center">
+          <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Selah</p>
+          <h1 className="text-3xl font-semibold tracking-tight">Check your email.</h1>
+          <p className="text-sm text-muted-foreground">
+            We sent a confirmation link to <span className="text-foreground">{email}</span>. Open it to finish
+            creating your account, then you'll land right back here.
+          </p>
+          <Link to={SIGN_IN_ROUTE} className="inline-block pt-2 text-sm underline underline-offset-4">
+            Already confirmed? Sign in
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   return (
