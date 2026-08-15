@@ -1,8 +1,9 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowRight, Globe2, Search, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { HOME_ROUTE, SIGN_IN_ROUTE, markSignedInState } from "@/lib/auth-flow";
 
 export const Route = createFileRoute("/onboarding/tour")({
   head: () => ({ meta: [{ title: "Welcome — Selah" }] }),
@@ -15,14 +16,14 @@ function TourPage() {
   const [name, setName] = useState<string | null>(null);
 
   useEffect(() => {
-    if (loading) return;
-    if (!user) { navigate({ to: "/onboarding/verse" }); return; }
+    if (loading || !user) return;
+    markSignedInState();
     supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle()
       .then(({ data }) => {
         const n = (data?.display_name as string | null) ?? (user.email?.split("@")[0] ?? null);
         setName(n);
       });
-  }, [user, loading, navigate]);
+  }, [user, loading]);
 
   const first = name?.split(" ")[0] ?? "friend";
 
