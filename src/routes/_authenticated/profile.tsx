@@ -36,7 +36,12 @@ function ProfilePage() {
   const [fbCat, setFbCat] = useState<"bug" | "feature" | "content" | "other">("bug");
   const [fbBody, setFbBody] = useState("");
 
-  async function handleLogout() { await signOut(); navigate({ to: "/" }); }
+  async function handleLogout() {
+    await qc.cancelQueries();
+    qc.clear();
+    await signOut();
+    navigate({ to: SIGN_IN_ROUTE, replace: true });
+  }
 
   async function handleDelete() {
     setDeleting(true);
