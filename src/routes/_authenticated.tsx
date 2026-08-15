@@ -1,23 +1,15 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
-import { LoadingScreen } from "@/components/LoadingScreen";
+import { SIGN_IN_ROUTE } from "@/lib/auth-flow";
 
 export const Route = createFileRoute("/_authenticated")({
+  // The Supabase session lives in localStorage, so the server can never see it.
+  // Skipping SSR for this subtree avoids redirect loops and auth flashes.
+  ssr: false,
   beforeLoad: async () => {
-    if (typeof window === "undefined") return;
-    const { data } = await supabase.auth.getSession();
-    if (!data.session) {
-      throw redirect({ to: "/auth" });
-    }
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user) throw redirect({ to: SIGN_IN_ROUTE, replace: true });
+    return { user: data.user };
   },
-  component: AuthGate,
+  component: () => <Outlet />,
 });
-
-function AuthGate() {
-  const { user, loading } = useAuth();
-  if (loading || !user) {
-    return <LoadingScreen variant="fullscreen" />;
-  }
-  return <Outlet />;
-}

@@ -1,8 +1,9 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowRight, Globe2, Search, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { HOME_ROUTE, SIGN_IN_ROUTE, markSignedInState } from "@/lib/auth-flow";
 
 export const Route = createFileRoute("/onboarding/tour")({
   head: () => ({ meta: [{ title: "Welcome — Selah" }] }),
@@ -15,14 +16,14 @@ function TourPage() {
   const [name, setName] = useState<string | null>(null);
 
   useEffect(() => {
-    if (loading) return;
-    if (!user) { navigate({ to: "/onboarding/verse" }); return; }
+    if (loading || !user) return;
+    markSignedInState();
     supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle()
       .then(({ data }) => {
         const n = (data?.display_name as string | null) ?? (user.email?.split("@")[0] ?? null);
         setName(n);
       });
-  }, [user, loading, navigate]);
+  }, [user, loading]);
 
   const first = name?.split(" ")[0] ?? "friend";
 
@@ -80,13 +81,27 @@ function TourPage() {
         </ul>
       </div>
 
-      <div className="sticky bottom-0 pt-6 pb-2 bg-gradient-to-t from-background via-background/90 to-transparent">
-        <button
-          onClick={() => navigate({ to: "/truth" })}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-cta px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.01] active:scale-[0.99]"
-        >
-          Enter Selah <ArrowRight className="h-4 w-4" />
-        </button>
+      <div className="sticky bottom-0 space-y-3 pt-6 pb-2 bg-gradient-to-t from-background via-background/90 to-transparent">
+        {user ? (
+          <button
+            onClick={() => navigate({ to: HOME_ROUTE, replace: true })}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-cta px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.01] active:scale-[0.99]"
+          >
+            Enter Selah <ArrowRight className="h-4 w-4" />
+          </button>
+        ) : (
+          <>
+            <Link
+              to={SIGN_IN_ROUTE}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-cta px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft"
+            >
+              {loading ? "One moment…" : "Sign in to continue"} <ArrowRight className="h-4 w-4" />
+            </Link>
+            <p className="text-center text-xs text-muted-foreground">
+              You can still look around — signing in keeps your verses and prayers.
+            </p>
+          </>
+        )}
       </div>
     </div>
   );
