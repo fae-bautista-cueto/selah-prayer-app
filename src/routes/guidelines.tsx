@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { Heart, Shield, Users, MessageCircle, EyeOff, AlertTriangle, Sparkles } from "lucide-react";
 
 export const Route = createFileRoute("/guidelines")({
   head: () => ({
@@ -14,33 +15,16 @@ export const Route = createFileRoute("/guidelines")({
   component: GuidelinesPage,
 });
 
-const DO = [
-  "Share honestly — your struggle, doubt, or thanksgiving is welcome exactly as it is.",
-  "Pray before you reply. A committed prayer is worth more than advice.",
-  "Point to Scripture gently, with the person in mind rather than the argument.",
-  "Respect anonymity. If someone posted anonymously, let them stay that way.",
-  "Report anything that feels unsafe instead of confronting it publicly.",
-];
-
-const DONT = [
-  "No harassment, mockery, or shaming — especially of someone who just opened up.",
-  "No doctrinal fights, denominational point-scoring, or prophecy over someone's life.",
-  "No spam, fundraising, self-promotion, or recruiting into other groups.",
-  "No medical, legal, or crisis advice in place of professional help.",
-  "No sharing someone else's story, location, or details outside Selah.",
-];
-
-export default function GuidelinesPageDefault() {
-  return <GuidelinesPage />;
-}
-
 function GuidelinesPage() {
   return (
     <div className="max-w-2xl mx-auto px-5 md:px-8 py-10 pb-32 space-y-6 animate-fade-in">
       <header className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Community Guidelines</h1>
+        <span className="inline-flex items-center gap-2 rounded-full bg-gradient-prayer px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
+          <Sparkles className="h-3 w-3" /> Community
+        </span>
+        <h1 className="text-3xl font-semibold tracking-tight mt-3">Community Guidelines</h1>
         <p className="text-sm text-muted-foreground leading-relaxed">
-          Selah is a quiet place for honest faith. These are the few things that keep it that way.
+          Selah is a quiet place for honest faith. These guidelines keep the community safe, kind, and prayer-centred.
         </p>
         <p className="text-muted-foreground text-sm">
           <Link to="/privacy" className="text-primary hover:underline">Privacy &amp; Terms</Link>
@@ -50,41 +34,139 @@ function GuidelinesPage() {
       </header>
 
       <section className="selah-card p-5 space-y-3">
-        <h2 className="font-medium">Our posture</h2>
+        <div className="flex items-center gap-2">
+          <Heart className="h-4 w-4 text-primary" />
+          <h2 className="font-medium">Our posture</h2>
+        </div>
         <p className="text-sm text-muted-foreground leading-relaxed">
           Every prayer request here comes from a real person in a real moment. We assume good faith,
-          we move slowly, and we choose kindness over being right.
+          we move slowly, and we choose kindness over being right. We listen before we speak, and we
+          pray before we respond.
         </p>
       </section>
 
-      <section className="selah-card p-5 space-y-3">
-        <h2 className="font-medium">What belongs here</h2>
-        <ul className="text-sm text-muted-foreground leading-relaxed list-disc pl-5 space-y-1">
-          {DO.map((item) => <li key={item}>{item}</li>)}
+      <section className="selah-card p-5 space-y-4">
+        <div className="flex items-center gap-2">
+          <Shield className="h-4 w-4 text-primary" />
+          <h2 className="font-medium">What belongs here</h2>
+        </div>
+        <ul className="text-sm text-muted-foreground leading-relaxed space-y-3">
+          <li className="flex gap-2">
+            <span className="text-primary">·</span>
+            <span><strong>Share honestly</strong> — your struggle, doubt, or thanksgiving is welcome exactly as it is.</span>
+          </li>
+          <li className="flex gap-2">
+            <span className="text-primary">·</span>
+            <span><strong>Pray before you reply.</strong> A committed prayer is worth more than advice.</span>
+          </li>
+          <li className="flex gap-2">
+            <span className="text-primary">·</span>
+            <span><strong>Point to Scripture gently</strong>, with the person in mind rather than the argument.</span>
+          </li>
+          <li className="flex gap-2">
+            <span className="text-primary">·</span>
+            <span><strong>Respect anonymity.</strong> If someone posted anonymously, let them stay that way.</span>
+          </li>
+          <li className="flex gap-2">
+            <span className="text-primary">·</span>
+            <span><strong>Report anything that feels unsafe</strong> instead of confronting it publicly.</span>
+          </li>
+        </ul>
+      </section>
+
+      <section className="selah-card p-5 space-y-4">
+        <div className="flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 text-destructive" />
+          <h2 className="font-medium">What doesn't belong here</h2>
+        </div>
+        <ul className="text-sm text-muted-foreground leading-relaxed space-y-3">
+          <li className="flex gap-2">
+            <span className="text-destructive">·</span>
+            <span><strong>No harassment, mockery, or shaming</strong> — especially of someone who just opened up.</span>
+          </li>
+          <li className="flex gap-2">
+            <span className="text-destructive">·</span>
+            <span><strong>No doctrinal fights</strong>, denominational point-scoring, or prophecy over someone's life.</span>
+          </li>
+          <li className="flex gap-2">
+            <span className="text-destructive">·</span>
+            <span><strong>No spam, fundraising, self-promotion</strong>, or recruiting into other groups.</span>
+          </li>
+          <li className="flex gap-2">
+            <span className="text-destructive">·</span>
+            <span><strong>No medical, legal, or crisis advice</strong> in place of professional help.</span>
+          </li>
+          <li className="flex gap-2">
+            <span className="text-destructive">·</span>
+            <span><strong>No sharing someone else's story</strong>, location, or details outside Selah.</span>
+          </li>
         </ul>
       </section>
 
       <section className="selah-card p-5 space-y-3">
-        <h2 className="font-medium">What doesn't</h2>
-        <ul className="text-sm text-muted-foreground leading-relaxed list-disc pl-5 space-y-1">
-          {DONT.map((item) => <li key={item}>{item}</li>)}
-        </ul>
-      </section>
-
-      <section className="selah-card p-5 space-y-3">
-        <h2 className="font-medium">Reports &amp; consequences</h2>
+        <div className="flex items-center gap-2">
+          <EyeOff className="h-4 w-4 text-primary" />
+          <h2 className="font-medium">Privacy & anonymity</h2>
+        </div>
         <p className="text-sm text-muted-foreground leading-relaxed">
-          Reported content can be hidden automatically while it's reviewed. Comments on a prayer stay
-          private until the person who posted it approves them. Accounts with repeated reports may be
-          temporarily limited, and serious harm — threats, exploitation, doxxing — means removal.
+          You can post prayer requests anonymously. When you do, your name and profile are not shown
+          to others. We still store your identity securely for safety and moderation purposes, but it is
+          never displayed publicly. Please do not try to reveal the identity of anonymous posters.
         </p>
       </section>
 
       <section className="selah-card p-5 space-y-3">
-        <h2 className="font-medium">If someone is in danger</h2>
+        <div className="flex items-center gap-2">
+          <Users className="h-4 w-4 text-primary" />
+          <h2 className="font-medium">Connecting with others</h2>
+        </div>
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          You can request to connect with someone who prayed for you. Connection requests are private
+          and must be accepted before any further interaction is possible. Anonymous prayer requests
+          cannot receive connection requests, to protect the poster's identity.
+        </p>
+      </section>
+
+      <section className="selah-card p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <MessageCircle className="h-4 w-4 text-primary" />
+          <h2 className="font-medium">Responses & comments</h2>
+        </div>
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          Comments on a prayer request stay private until the person who posted it approves them. This
+          gives the author control over their own thread and helps keep responses thoughtful and safe.
+          Even after approval, all responses must follow these guidelines.
+        </p>
+      </section>
+
+      <section className="selah-card p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <Shield className="h-4 w-4 text-primary" />
+          <h2 className="font-medium">Reports &amp; consequences</h2>
+        </div>
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          Reported content can be hidden automatically while it's reviewed. Accounts with repeated reports
+          may be temporarily limited, and serious harm — threats, exploitation, doxxing, or hate speech —
+          means immediate removal. We review reports as quickly as we can and take action when necessary.
+        </p>
+      </section>
+
+      <section className="selah-card p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 text-destructive" />
+          <h2 className="font-medium">If someone is in danger</h2>
+        </div>
         <p className="text-sm text-muted-foreground leading-relaxed">
           Selah is not a crisis service. If you or someone else is at risk of harm, please contact local
           emergency services or a crisis line right away — then let us pray alongside you.
+        </p>
+      </section>
+
+      <section className="selah-card p-5 space-y-3">
+        <h2 className="font-medium">Keeping these guidelines fresh</h2>
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          These guidelines may evolve as the community grows. If you have questions or suggestions,
+          reach out through the feedback form in your Profile.
         </p>
       </section>
     </div>
