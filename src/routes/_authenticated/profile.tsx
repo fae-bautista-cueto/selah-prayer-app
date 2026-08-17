@@ -112,6 +112,7 @@ function ProfilePage() {
           <SupportRow icon={<MessageSquare className="h-4 w-4" />} label="Submit feedback" onClick={() => setFeedbackOpen(true)} />
           <SupportRow icon={<HelpCircle className="h-4 w-4" />} label="Help & FAQ" onClick={() => navigate({ to: "/help" })} />
           <SupportRow icon={<FileText className="h-4 w-4" />} label="Privacy & Terms" onClick={() => navigate({ to: "/privacy" })} />
+          <SupportRow icon={<BookOpen className="h-4 w-4" />} label="Community Guidelines" onClick={() => navigate({ to: "/guidelines" })} />
           <SupportRow icon={<Info className="h-4 w-4" />} label="About Selah" onClick={() => toast("Selah — A quiet place for honest faith. v0.2")} />
         </ul>
       </section>
