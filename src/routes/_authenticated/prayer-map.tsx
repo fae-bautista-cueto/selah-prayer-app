@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -130,7 +130,7 @@ function PrayerMapPage() {
         <h1 className="mt-4 text-3xl font-semibold md:text-[42px]">Prayer around the world.</h1>
         <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground md:text-base">
           Quiet prayers from believers around the world.
-          <a href="#guidelines" className="ml-2 underline underline-offset-4 hover:text-foreground">Community guidelines</a>
+          <Link to="/guidelines" className="ml-2 underline underline-offset-4 hover:text-foreground">Community guidelines</Link>
         </p>
       </header>
 

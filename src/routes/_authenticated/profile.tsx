@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { SIGN_IN_ROUTE } from "@/lib/auth-flow";
 import { useAuth } from "@/hooks/use-auth";
 import { useState } from "react";
-import { LogOut, Trash2, ChevronRight, MessageSquare, HelpCircle, FileText, Info } from "lucide-react";
+import { LogOut, Trash2, ChevronRight, MessageSquare, HelpCircle, FileText, Info, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
