@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { SIGN_IN_ROUTE } from "@/lib/auth-flow";
 import { useAuth } from "@/hooks/use-auth";
 import { useState } from "react";
-import { LogOut, Trash2, ChevronRight, MessageSquare, HelpCircle, FileText, Info } from "lucide-react";
+import { LogOut, Trash2, ChevronRight, MessageSquare, HelpCircle, FileText, Info, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -112,6 +112,7 @@ function ProfilePage() {
           <SupportRow icon={<MessageSquare className="h-4 w-4" />} label="Submit feedback" onClick={() => setFeedbackOpen(true)} />
           <SupportRow icon={<HelpCircle className="h-4 w-4" />} label="Help & FAQ" onClick={() => navigate({ to: "/help" })} />
           <SupportRow icon={<FileText className="h-4 w-4" />} label="Privacy & Terms" onClick={() => navigate({ to: "/privacy" })} />
+          <SupportRow icon={<BookOpen className="h-4 w-4" />} label="Community Guidelines" onClick={() => navigate({ to: "/guidelines" })} />
           <SupportRow icon={<Info className="h-4 w-4" />} label="About Selah" onClick={() => toast("Selah — A quiet place for honest faith. v0.2")} />
         </ul>
       </section>
