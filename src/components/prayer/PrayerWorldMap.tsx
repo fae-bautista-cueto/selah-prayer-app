@@ -166,11 +166,23 @@ function PrayerWorldMapImpl({ pins, onSelect, onPlace, placedPin }: Props) {
           ))}
         </g>
 
+        <defs>
+          {clusters.map((c) => (
+            <radialGradient key={`g-${c.key}`} id={`glow-${c.key.replace(/[^a-zA-Z0-9]/g, "")}`}>
+              <stop offset="0%" stopColor={categoryColor(c.category)} stopOpacity="0.55" />
+              <stop offset="100%" stopColor={categoryColor(c.category)} stopOpacity="0" />
+            </radialGradient>
+          ))}
+        </defs>
+
         <g>
           {clusters.map((c) => {
             const color = categoryColor(c.category);
-            const r = Math.min(9, 4.5 + Math.log2(c.count) * 1.4);
+            // Pin size scales with how many prayers are gathered there.
+            const r = Math.min(11, 4 + Math.log2(c.count + 1) * 1.6);
             const isActive = active === c.key;
+            const dim = active !== null && !isActive;
+            const gid = `glow-${c.key.replace(/[^a-zA-Z0-9]/g, "")}`;
             return (
               <g
                 key={c.key}
@@ -180,13 +192,17 @@ function PrayerWorldMapImpl({ pins, onSelect, onPlace, placedPin }: Props) {
                   if (active !== c.key) { setActive(c.key); return; }
                   onSelect?.(c.ids[0]);
                 }}
-                style={{ cursor: "pointer" }}
+                style={{ cursor: "pointer", opacity: dim ? 0.35 : 1, transition: "opacity 200ms" }}
                 tabIndex={0}
                 onFocus={() => setActive(c.key)}
-                aria-label={`${c.country}, ${c.category}, ${c.count}`}
+                aria-label={`${c.country} · ${c.category} · ${c.count}`}
               >
-                <circle cx={c.x} cy={c.y} r={r * 2.4} fill={color} fillOpacity="0.28" className="animate-selah-pulse" />
-                <circle cx={c.x} cy={c.y} r={r} fill={color} stroke="var(--background)" strokeWidth={isActive ? 2.5 : 1.5} />
+                {/* soft glow */}
+                <circle cx={c.x} cy={c.y} r={r * 3.2} fill={`url(#${gid})`} />
+                {/* pulsing ring */}
+                <circle cx={c.x} cy={c.y} r={r * 1.9} fill={color} fillOpacity="0.22" className="animate-selah-pulse" />
+                {/* center dot */}
+                <circle cx={c.x} cy={c.y} r={r} fill={color} stroke="var(--background)" strokeWidth={isActive ? 3 : 1.75} />
               </g>
             );
           })}
@@ -205,18 +221,18 @@ function PrayerWorldMapImpl({ pins, onSelect, onPlace, placedPin }: Props) {
           )}
         </g>
 
-        {/* Tooltip: country · category · count */}
+        {/* Tooltip: Country · Category · Count */}
         {activeCluster && (
           (() => {
-            const label = `${activeCluster.country}, ${activeCluster.category}, ${activeCluster.count}`;
-            const w = Math.max(120, label.length * 8.2 + 22);
+            const label = `${activeCluster.country} · ${activeCluster.category} · ${activeCluster.count}`;
+            const w = Math.max(130, label.length * 8.2 + 26);
             const x = Math.max(4, Math.min(W - w - 4, activeCluster.x - w / 2));
-            const y = activeCluster.y > 60 ? activeCluster.y - 46 : activeCluster.y + 18;
+            const y = activeCluster.y > 60 ? activeCluster.y - 48 : activeCluster.y + 20;
             return (
               <g style={{ pointerEvents: "none" }}>
-                <rect x={x} y={y} width={w} height={32} rx={16} fill="var(--card)" stroke="var(--border)" strokeWidth={1} />
-                <circle cx={x + 15} cy={y + 16} r={5} fill={categoryColor(activeCluster.category)} />
-                <text x={x + 26} y={y + 21} fontSize="14" fill="var(--foreground)">{label}</text>
+                <rect x={x} y={y} width={w} height={34} rx={17} fill="var(--card)" stroke="var(--border)" strokeWidth={1} />
+                <circle cx={x + 16} cy={y + 17} r={5} fill={categoryColor(activeCluster.category)} />
+                <text x={x + 28} y={y + 22} fontSize="14" fill="var(--foreground)">{label}</text>
               </g>
             );
           })()
