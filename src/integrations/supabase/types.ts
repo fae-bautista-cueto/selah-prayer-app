@@ -41,6 +41,27 @@ export type Database = {
         }
         Relationships: []
       }
+      countries: {
+        Row: {
+          code: string
+          lat: number
+          lng: number
+          name: string
+        }
+        Insert: {
+          code: string
+          lat: number
+          lng: number
+          name: string
+        }
+        Update: {
+          code?: string
+          lat?: number
+          lng?: number
+          name?: string
+        }
+        Relationships: []
+      }
       feedback: {
         Row: {
           body: string
