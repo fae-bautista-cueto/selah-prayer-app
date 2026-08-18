@@ -6,7 +6,8 @@ import { Search, HandHeart, MessageCircle, X } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 import { listPrayerRequests, offerPrayer, respondToRequest } from "@/lib/prayer.functions";
-import { REGIONS, guessCountry } from "@/lib/regions";
+import { guessCountry } from "@/lib/regions";
+import { useCountries } from "@/hooks/use-countries";
 import { categoryColor } from "@/lib/mapStyle";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,7 @@ const PAGE_SIZE = 20;
 
 function PrayerSearchPage() {
   const { user } = useAuth();
+  const countries = useCountries();
   const qc = useQueryClient();
   const list = useServerFn(listPrayerRequests);
   const pray = useServerFn(offerPrayer);
@@ -45,13 +47,13 @@ function PrayerSearchPage() {
     let rows = items;
     if (cat) rows = rows.filter(r => (r.category ?? "").toLowerCase() === cat.toLowerCase());
     if (country) {
-      const region = REGIONS.find(r => r.code === country);
+      const region = countries.find(r => r.code === country);
       if (region) {
         rows = rows.filter(r => r.lat != null && r.lng != null && guessCountry(r.lat as number, r.lng as number) === region.name);
       }
     }
     return rows;
-  }, [items, cat, country]);
+  }, [items, cat, country, countries]);
 
   const visible = filtered.slice(0, page * PAGE_SIZE);
   const hasMore = filtered.length > visible.length;
@@ -89,7 +91,7 @@ function PrayerSearchPage() {
             className="rounded-full border border-border bg-card px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
           >
             <option value="">Anywhere</option>
-            {REGIONS.map(r => <option key={r.code} value={r.code}>{r.name}</option>)}
+            {countries.map(r => <option key={r.code} value={r.code}>{r.name}</option>)}
           </select>
         </div>
 

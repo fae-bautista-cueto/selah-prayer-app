@@ -12,7 +12,8 @@ import { toast } from "sonner";
 import { Globe2, HandHeart, X, RefreshCw, MoreVertical, Flag, Link2, MessageCircle, CheckCircle2, Trash2, MapPin } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { PrayerGoogleMap, type MapPin as MapPinType } from "@/components/prayer/PrayerGoogleMap";
-import { REGIONS, guessCountry } from "@/lib/regions";
+import { guessCountry } from "@/lib/regions";
+import { useCountries } from "@/hooks/use-countries";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { categoryColor } from "@/lib/mapStyle";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ const GOOGLE_MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? "";
 
 function PrayerMapPage() {
   const { user } = useAuth();
+  const countries = useCountries();
   const list = useServerFn(listPrayerRequests);
   const pray = useServerFn(offerPrayer);
   const create = useServerFn(createPrayerRequest);
@@ -117,7 +119,7 @@ function PrayerMapPage() {
   function chooseRegion(code: string) {
     setRegionCode(code);
     if (!code) { setPin(null); return; }
-    const r = REGIONS.find(x => x.code === code);
+    const r = countries.find(x => x.code === code);
     if (r) setPin({ lat: r.lat, lng: r.lng, label: r.name });
   }
 
@@ -219,7 +221,7 @@ function PrayerMapPage() {
             <select value={regionCode} onChange={e => chooseRegion(e.target.value)}
               className="rounded-full border border-border bg-card px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring">
               <option value="">Choose a region…</option>
-              {REGIONS.map(r => <option key={r.code} value={r.code}>{r.name}</option>)}
+              {countries.map(r => <option key={r.code} value={r.code}>{r.name}</option>)}
             </select>
             {pin && (
               <span className="text-[11px] text-muted-foreground inline-flex items-center gap-1">
