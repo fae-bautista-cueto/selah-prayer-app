@@ -328,13 +328,6 @@ export type Database = {
             referencedRelation: "prayer_requests"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "prayers_offered_request_id_fkey"
-            columns: ["request_id"]
-            isOneToOne: false
-            referencedRelation: "prayer_requests_feed"
-            referencedColumns: ["id"]
-          },
         ]
       }
       profiles: {
@@ -525,45 +518,7 @@ export type Database = {
       }
     }
     Views: {
-      prayer_requests_feed: {
-        Row: {
-          anonymous: boolean | null
-          category: string | null
-          created_at: string | null
-          id: string | null
-          lat: number | null
-          lng: number | null
-          message: string | null
-          status: Database["public"]["Enums"]["prayer_status"] | null
-          updated_at: string | null
-          user_id: string | null
-        }
-        Insert: {
-          anonymous?: boolean | null
-          category?: string | null
-          created_at?: string | null
-          id?: string | null
-          lat?: never
-          lng?: never
-          message?: string | null
-          status?: Database["public"]["Enums"]["prayer_status"] | null
-          updated_at?: string | null
-          user_id?: never
-        }
-        Update: {
-          anonymous?: boolean | null
-          category?: string | null
-          created_at?: string | null
-          id?: string | null
-          lat?: never
-          lng?: never
-          message?: string | null
-          status?: Database["public"]["Enums"]["prayer_status"] | null
-          updated_at?: string | null
-          user_id?: never
-        }
-        Relationships: []
-      }
+      [_ in never]: never
     }
     Functions: {
       has_role: {

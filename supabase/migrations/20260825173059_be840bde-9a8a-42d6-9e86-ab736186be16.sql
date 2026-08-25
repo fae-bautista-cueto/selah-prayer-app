@@ -1,0 +1,1 @@
+DROP VIEW IF EXISTS public.prayer_requests_feed;
