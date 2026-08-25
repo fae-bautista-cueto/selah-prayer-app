@@ -175,7 +175,9 @@ export const requestConnect = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     // Resolve the recipient server-side; never trust a client-supplied user id.
-    const { data: req, error: lookupError } = await context.supabase
+    // The recipient id is used only to create the connect row — it is never returned.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: req, error: lookupError } = await supabaseAdmin
       .from("prayer_requests")
       .select("user_id, anonymous")
       .eq("id", data.requestId)
