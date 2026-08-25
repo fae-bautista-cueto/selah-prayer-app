@@ -24,10 +24,16 @@ function coarse(v: number | null | undefined): number | null {
 export const listPrayerRequests = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<{ items: PrayerRequestRow[]; error: string | null }> => {
-    const { data, error } = await context.supabase
+    // Caller is authenticated (middleware). The base table is owner-only at the
+    // RLS level so identities/locations can never be read directly by clients;
+    // the shared feed is assembled here and redacted before it leaves the server.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin
       .from("prayer_requests")
       .select("id, message, category, anonymous, created_at, user_id, lat, lng, status")
       .neq("status", "removed")
+      .eq("hidden_by_reports", false)
+      .eq("pending_review", false)
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) {
