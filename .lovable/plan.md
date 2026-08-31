@@ -1,54 +1,54 @@
-## Goal
-Smooth out the first-run experience so the trial actually feels like a guided try, not an instant paywall, and clean up redundant UI.
+# Local WEB Bible + rebuilt context fields
 
----
+## One technical note up front
 
-## 1. Loading screen copy (looks like an error)
+The app's backend runs in an edge runtime with no filesystem, so a bundled SQLite file can't actually be read at runtime (native SQLite drivers don't run there). To get the same outcome — verse lookup and search served entirely from our own data, with zero external Bible API calls — the Bible ships in the project's own Postgres database instead. Same schema, same offline behaviour, no third-party requests at read time.
 
-`src/lib/loading-page.ts` and `src/components/LoadingScreen.tsx` both show `A QUIET MOMENT…` in tracked-out uppercase, which reads like a system warning on a near-blank screen. Also the HTML `<title>` is `Selah — loading`.
+## Phase 1 — schema + 3 sample verses (this plan)
+
+### Tables
+
+`bible_verses`
+- translation code (`WEB`), book, book_slug, testament (`OT`/`NT`), book_order, chapter, verse, text
+- unique on (translation, book_slug, chapter, verse), indexes for reference lookup and full-text search on text
+
+`verse_context`
+- links to a verse (start verse id) plus optional `end_verse` for ranges like Philippians 4:6-7
+- `who_wrote_it`, `who_it_was_written_to`, `what_it_means`
+- optional `scholarship_note` for genuinely split cases (e.g. authorship debates)
+- read-only to everyone, writes limited to service role
+
+Both tables get GRANTs and RLS with public SELECT (Scripture and historical context are public content).
+
+### Seed data (in the migration itself)
+
+WEB text plus context entries for:
+- Psalm 34:18
+- Philippians 4:6-7 (as one range entry)
+- Matthew 6:34
+
+Context written in objective historical register following mainstream scholarship — e.g. Psalm 34 as a post-exilic-edited acrostic with a secondary Davidic superscription; Philippians as a genuine Pauline letter from imprisonment (Rome or Ephesus, both positions noted); Matthew as an anonymous Greek gospel from c. 80-90 CE addressed to a mixed Jewish-Christian community. No devotional or prescriptive language.
+
+### Renaming the context fields
+
+Currently the app stores and displays Speaker / Audience / Setting. Replacing with:
+- Who wrote it
+- Who it was written to
+- What it means
 
 Changes:
-- Title → `Selah`
-- Replace uppercase-tracked caption with a softer sentence-case line: `Just a moment` (default) or the optional `caption` prop, normal weight, not uppercase.
-- Keep the three pulsing dots; soften their color to match the cream background tokens.
+- `src/lib/guidance.functions.ts` — context schema and AI prompt rewritten to the three fields with a scholarly, non-devotional instruction; fallback content updated; `parseStoredContext` maps existing stored Speaker/Audience/Setting sessions onto the new fields so old sessions still render.
+- `src/routes/_authenticated/truth.$sessionId.tsx` — Context card shows the three new labelled sections.
+- Go deeper first looks up `verse_context` for the passage in our own database; only when there's no stored entry does it fall back to the AI-generated context. For the three sample verses it will always be the local record.
 
-## 2. One button per verse card (merge Show context + Go deeper)
+### Data loading script (Phase 2, written now, run later)
 
-In `src/routes/truth.tsx`, each result card currently has both `Show context` (inline blurb) and `Go deeper` (gated route). The inline blurb is just a static "Tap Go deeper for…" placeholder — it's redundant.
+`scripts/load-web-bible.ts` reads a standard public-domain WEB dataset (book/chapter/verse/text JSON), normalises book names and testament, and inserts in batches into `bible_verses`, skipping duplicates so it can be re-run safely. It stays out of the app bundle and is run deliberately, not on page load.
 
-Changes:
-- Remove the `Show context` button and the `expanded` state.
-- Keep one primary button per card: **`Go deeper`** with the arrow icon.
-- Tapping it consumes a trial action (see #3) for guests, or navigates to the deep-dive session for signed-in users.
+## What you'll be able to confirm after this phase
 
-## 3. Guests can actually use their 3 free tries on Go deeper
+Search on Truth still returns the curated verse cards; opening Go deeper on Psalm 34:18, Philippians 4:6-7, or Matthew 6:34 shows the three renamed context sections filled from the local database rather than the model.
 
-Today, a guest clicking `Go deeper` is sent straight to `SoftSignupModal` / `/auth` — so the very first interaction hits the wall the user just complained about. The 3-action trial only counts search submits, not deep dives.
+## Phase 2 (after your confirmation)
 
-Changes in `src/routes/truth.tsx` `goDeeper()`:
-- For guests with trial remaining: `consumeTrialAction()`, then call `generateGuidance` (already auth-gated → won't work for guests).
-- Since `generateGuidance` requires auth, the guest deep-dive needs to render a **read-only preview** of the verse's context inline (expand the card) instead of hitting the server fn. So:
-  - For guests: tapping `Go deeper` consumes a trial action and expands the card in place with a short canned context block (`Speaker / Audience / Setting` derived from the verse's `book_category` + `why_applies`, or a friendly "Sign in to unlock full context" teaser of ~2 lines from `why_applies`).
-  - For signed-in users: behavior unchanged — navigates to `/truth/$sessionId` with the full AI deep-dive.
-- After all 3 actions are used, the forced `SoftSignupModal` kicks in (already wired).
-
-This way the first tap actually does something, and the gate appears only after the user has felt the value.
-
-## 4. Walkthrough feel (light interactivity)
-
-Small, low-risk additions only — no new routes.
-
-- `onboarding.verse.tsx`: stagger the verse lines (reference → verse → subtitle → button) with a 150ms fade-up so it feels like the verse is being offered, not pasted. Change CTA label to `Try it with what's on your heart →`.
-- `truth.tsx` (first visit only, gated by `localStorage["selah:tour-truth"]`): show a one-line coachmark under the search bar: `Type a word, or tap a feeling below. You have 3 free tries.` Dismisses on first submit.
-- When a guest expands a `Go deeper` preview (#3), add a one-time soft hint at the bottom of the card: `Sign in to see the full context, the prayer behind it, and save this verse.` Only on the most recently expanded card.
-
----
-
-## Files touched
-
-- `src/lib/loading-page.ts` — copy + title
-- `src/components/LoadingScreen.tsx` — copy + style
-- `src/routes/truth.tsx` — merge buttons, new `goDeeper` guest path, coachmark, hint
-- `src/routes/onboarding.verse.tsx` — staggered fade, CTA copy
-
-No DB / server-fn / route-tree changes.
+Run the loader for the full WEB text, then move Truth search onto the local Bible table (tag/emotion mapping kept, verse text resolved from `bible_verses`) and backfill context entries for the passages the app surfaces most.
