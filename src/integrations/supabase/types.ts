@@ -14,6 +14,45 @@ export type Database = {
   }
   public: {
     Tables: {
+      bible_verses: {
+        Row: {
+          book: string
+          book_order: number
+          book_slug: string
+          chapter: number
+          created_at: string
+          id: string
+          testament: string
+          text: string
+          translation: string
+          verse: number
+        }
+        Insert: {
+          book: string
+          book_order: number
+          book_slug: string
+          chapter: number
+          created_at?: string
+          id?: string
+          testament: string
+          text: string
+          translation?: string
+          verse: number
+        }
+        Update: {
+          book?: string
+          book_order?: number
+          book_slug?: string
+          chapter?: number
+          created_at?: string
+          id?: string
+          testament?: string
+          text?: string
+          translation?: string
+          verse?: number
+        }
+        Relationships: []
+      }
       connect_requests: {
         Row: {
           created_at: string
@@ -461,6 +500,60 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      verse_context: {
+        Row: {
+          created_at: string
+          end_verse_id: string | null
+          id: string
+          reference: string
+          scholarship_note: string | null
+          updated_at: string
+          verse_id: string
+          what_it_means: string
+          who_it_was_written_to: string
+          who_wrote_it: string
+        }
+        Insert: {
+          created_at?: string
+          end_verse_id?: string | null
+          id?: string
+          reference: string
+          scholarship_note?: string | null
+          updated_at?: string
+          verse_id: string
+          what_it_means: string
+          who_it_was_written_to: string
+          who_wrote_it: string
+        }
+        Update: {
+          created_at?: string
+          end_verse_id?: string | null
+          id?: string
+          reference?: string
+          scholarship_note?: string | null
+          updated_at?: string
+          verse_id?: string
+          what_it_means?: string
+          who_it_was_written_to?: string
+          who_wrote_it?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "verse_context_end_verse_id_fkey"
+            columns: ["end_verse_id"]
+            isOneToOne: false
+            referencedRelation: "bible_verses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "verse_context_verse_id_fkey"
+            columns: ["verse_id"]
+            isOneToOne: true
+            referencedRelation: "bible_verses"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       verses: {
         Row: {

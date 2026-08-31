@@ -5,6 +5,14 @@ import { generateText } from "ai";
 import { z } from "zod";
 
 const ContextSchema = z.object({
+  who_wrote_it: z.string(),
+  who_it_was_written_to: z.string(),
+  what_it_means: z.string(),
+  scholarship_note: z.string().nullish(),
+});
+
+/** Legacy shape stored on older sessions. */
+const LegacyContextSchema = z.object({
   speaker: z.string(),
   audience: z.string(),
   setting: z.string(),
@@ -21,9 +29,9 @@ const GuidanceSchema = z.object({
 
 export type VerseContext = z.infer<typeof ContextSchema>;
 
-const SYSTEM_PROMPT = `You are Selah, a gentle biblical companion. A user shares what they are going through. Choose ONE passage (1-3 verses) most fitting to their need and describe its original context.
+const SYSTEM_PROMPT = `You are Selah. A user shares what they are going through. Choose ONE passage (1-3 verses) most fitting to their need, then describe its historical background.
 
-Tone: calm, intentional, emotionally safe. Never use exclamation marks. Never quote the user back verbatim.`;
+Passage selection may be pastoral. The background fields must not be. Write them as a historian of the ancient world would: objective, descriptive, and grounded in mainstream academic biblical scholarship — including where that differs from traditional or denominational attribution (for example: the Pentateuch as composite and post-Mosaic, the Gospels as anonymous first-century Greek compositions, and only the seven undisputed letters treated as written by Paul). Where academic consensus is genuinely split, state the main positions instead of choosing one. No devotional interpretation, no application, no advice, no exclamation marks.`;
 
 const JSON_SYSTEM_PROMPT = `${SYSTEM_PROMPT}
 
@@ -31,9 +39,10 @@ Return only valid JSON with this exact shape:
 {
   "scripture": { "reference": "", "text": "", "translation": "ESV" },
   "context": {
-    "speaker": "Who spoke or wrote these words (1 short sentence).",
-    "audience": "Who it was originally addressed to (1 short sentence).",
-    "setting": "When and where, and what was happening (1-2 short sentences)."
+    "who_wrote_it": "Authorship and dating per mainstream scholarship, and the circumstances of composition (2-3 sentences).",
+    "who_it_was_written_to": "The original community or audience, their circumstances, and what their situation was (2-3 sentences).",
+    "what_it_means": "What the passage meant in its original literary and historical setting, before any applied meaning (2-3 sentences).",
+    "scholarship_note": "Only when scholarly consensus is genuinely split: the main positions. Otherwise null."
   }
 }
 Do not wrap the JSON in markdown. Do not add any text outside the JSON.`;
@@ -72,33 +81,83 @@ const FALLBACK_GUIDANCE: z.infer<typeof GuidanceSchema> = {
     translation: "ESV",
   },
   context: {
-    speaker: "King David, while hiding from danger.",
-    audience: "Worshipers gathered to sing — anyone weary or afraid.",
-    setting: "Likely composed after David escaped from Abimelech; a song of deliverance reminding the lowly that God draws close.",
+    who_wrote_it:
+      "The psalm is formally anonymous; the Davidic superscription is a later editorial heading rather than evidence of authorship. It is an alphabetic acrostic, a form associated with scribal circles, and is dated anywhere from the late monarchy to the post-exilic period.",
+    who_it_was_written_to:
+      "An Israelite worshipping assembly, most plausibly the Second Temple community, including the poor and socially powerless whose position was precarious.",
+    what_it_means:
+      "The line sits in a thanksgiving-and-instruction sequence. The Hebrew terms rendered \"broken heart\" and \"crushed spirit\" describe affliction and low social standing rather than a modern interior emotional state, and the language of nearness is temple language locating the deity with the afflicted.",
+    scholarship_note: "Dating is debated, from the late monarchy through the post-exilic period.",
   },
 };
 
 /** Parses the stored `sessions.context` value — supports both new JSON and legacy plain text. */
 export function parseStoredContext(raw: string | null | undefined): VerseContext {
-  if (!raw) return { speaker: "", audience: "", setting: "" };
+  const empty: VerseContext = {
+    who_wrote_it: "",
+    who_it_was_written_to: "",
+    what_it_means: "",
+    scholarship_note: null,
+  };
+  if (!raw) return empty;
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(raw);
-    return ContextSchema.parse(parsed);
+    parsed = JSON.parse(raw);
   } catch {
-    return { speaker: "", audience: "", setting: raw };
+    return { ...empty, what_it_means: raw };
   }
+  const current = ContextSchema.safeParse(parsed);
+  if (current.success) return current.data;
+  // Older sessions stored Speaker / Audience / Setting.
+  const legacy = LegacyContextSchema.safeParse(parsed);
+  if (legacy.success) {
+    return {
+      who_wrote_it: legacy.data.speaker,
+      who_it_was_written_to: legacy.data.audience,
+      what_it_means: legacy.data.setting,
+      scholarship_note: null,
+    };
+  }
+  return empty;
 }
 
 export const generateGuidance = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { input: string; category?: string }) => {
+  .inputValidator((data: { input: string; category?: string; reference?: string }) => {
     const schema = z.object({
       input: z.string().trim().min(1).max(2000),
       category: z.string().max(64).optional(),
+      reference: z.string().trim().max(120).optional(),
     });
     return schema.parse(data);
   })
   .handler(async ({ data, context }) => {
+    // Prefer our own local Bible + historical context when we already have this passage.
+    if (data.reference) {
+      const { findLocalPassage } = await import("./bible.server");
+      const local = await findLocalPassage(data.reference);
+      if (local) {
+        const { supabase, userId } = context;
+        const { data: session, error } = await supabase
+          .from("sessions")
+          .insert({
+            user_id: userId,
+            input_text: data.input,
+            category: data.category ?? null,
+            scripture_ref: local.reference,
+            scripture_text: local.text,
+            context: JSON.stringify(local.context),
+            understanding: "",
+            application: "",
+            prayer: "",
+          })
+          .select("id")
+          .single();
+        if (error) throw new Error("Couldn't save your session. Please try again.");
+        return { sessionId: session.id };
+      }
+    }
+
     const apiKey = process.env.LOVABLE_API_KEY;
     if (!apiKey) throw new Error("AI is not configured. Please try again later.");
 

@@ -141,7 +141,13 @@ function TruthPage() {
     if (user) {
       setDiving(verse.id);
       try {
-        const { sessionId } = await generate({ data: { input: query.trim() || verse.reference, category: emotion ?? undefined } });
+        const { sessionId } = await generate({
+          data: {
+            input: query.trim() || verse.reference,
+            category: emotion ?? undefined,
+            reference: verse.reference,
+          },
+        });
         navigate({ to: "/truth/$sessionId", params: { sessionId } });
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Couldn't go deeper.");
