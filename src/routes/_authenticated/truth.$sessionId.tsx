@@ -79,16 +79,21 @@ function TruthSession() {
           <BookOpen className="h-3.5 w-3.5" /> Context
         </div>
 
-        {ctx.speaker && (
-          <ContextRow icon={<User className="h-3.5 w-3.5" />} label="Speaker">{ctx.speaker}</ContextRow>
+        {ctx.who_wrote_it && (
+          <ContextRow icon={<User className="h-3.5 w-3.5" />} label="Who wrote it">{ctx.who_wrote_it}</ContextRow>
         )}
-        {ctx.audience && (
-          <ContextRow icon={<Users className="h-3.5 w-3.5" />} label="Audience">{ctx.audience}</ContextRow>
+        {ctx.who_it_was_written_to && (
+          <ContextRow icon={<Users className="h-3.5 w-3.5" />} label="Who it was written to">{ctx.who_it_was_written_to}</ContextRow>
         )}
-        {ctx.setting && (
-          <ContextRow icon={<Sparkles className="h-3.5 w-3.5" />} label="Setting">{ctx.setting}</ContextRow>
+        {ctx.what_it_means && (
+          <ContextRow icon={<Sparkles className="h-3.5 w-3.5" />} label="What it means">{ctx.what_it_means}</ContextRow>
         )}
-        {!ctx.speaker && !ctx.audience && !ctx.setting && (
+        {ctx.scholarship_note && (
+          <p className="rounded-xl bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+            <span className="font-medium text-foreground">Where scholars differ.</span> {ctx.scholarship_note}
+          </p>
+        )}
+        {!ctx.who_wrote_it && !ctx.who_it_was_written_to && !ctx.what_it_means && (
           <p className="text-sm text-muted-foreground">No context available for this verse.</p>
         )}
       </section>
