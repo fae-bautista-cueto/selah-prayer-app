@@ -79,8 +79,18 @@ export async function searchLocalBible(
 
   if (error || !data) return [];
 
+  const CATEGORY_RANK: Record<string, number> = {
+    psalm: 0, gospel: 1, epistle: 2, proverb: 3, prophet: 4, "ot-history": 5,
+  };
+  const needle = q.toLowerCase();
+
   const rows = (data as Array<{ id: string; book: string; chapter: number; verse: number; text: string }>)
-    .filter((r) => r.text.length >= 40 && r.text.length <= 320);
+    .filter((r) => r.text.length >= 40 && r.text.length <= 320)
+    .sort((a, b) => {
+      const direct = (b.text.toLowerCase().includes(needle) ? 1 : 0) - (a.text.toLowerCase().includes(needle) ? 1 : 0);
+      if (needle.length > 2 && direct !== 0) return direct;
+      return CATEGORY_RANK[bookCategory(a.book)] - CATEGORY_RANK[bookCategory(b.book)];
+    });
 
   // One verse per book keeps results from clustering in a single chapter.
   const seenBooks = new Set<string>();
