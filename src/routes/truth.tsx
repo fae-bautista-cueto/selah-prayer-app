@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { SoftSignupModal } from "@/components/SoftSignupModal";
 import { consumeTrialAction, trialRemaining, trialExhausted, trialAlreadyCounted, TRIAL_LIMIT } from "@/lib/trial";
+import { searchLocalBible } from "@/lib/bible-search";
 
 export const Route = createFileRoute("/truth")({
   head: () => ({
