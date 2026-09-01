@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import { searchLocalBible } from "@/lib/bible-search";
 
 export type Verse = {
   id: string;
@@ -85,6 +86,19 @@ export const searchTruth = createServerFn({ method: "POST" })
     for (const v of matches) {
       if (diverse.length >= 5) break;
       if (!diverse.includes(v)) diverse.push(v);
+    }
+
+    // Top up from the local WEB Bible when the curated set is thin.
+    if (diverse.length < 5) {
+      const extra = await searchLocalBible(context.supabase, {
+        query: data.query,
+        tag: tag ?? null,
+        limit: 5 - diverse.length,
+      });
+      const have = new Set(diverse.map((v) => v.reference));
+      for (const v of extra) {
+        if (!have.has(v.reference)) diverse.push(v as Verse);
+      }
     }
 
     return { items: diverse.slice(0, 5) };

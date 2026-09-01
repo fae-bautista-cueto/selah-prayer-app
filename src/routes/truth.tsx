@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { SoftSignupModal } from "@/components/SoftSignupModal";
 import { consumeTrialAction, trialRemaining, trialExhausted, trialAlreadyCounted, TRIAL_LIMIT } from "@/lib/trial";
+import { searchLocalBible } from "@/lib/bible-search";
 
 export const Route = createFileRoute("/truth")({
   head: () => ({
@@ -92,6 +93,16 @@ function TruthPage() {
       for (const v of rows) {
         if (diverse.length >= 5) break;
         if (!diverse.includes(v)) diverse.push(v);
+      }
+      // Top up from the local WEB Bible so a search always finds Scripture.
+      if (diverse.length < 5) {
+        const extra = await searchLocalBible(supabase, {
+          query: submitted?.q,
+          tag,
+          limit: 5 - diverse.length,
+        });
+        const have = new Set(diverse.map((v) => v.reference));
+        for (const v of extra) if (!have.has(v.reference)) diverse.push(v as Verse);
       }
       return diverse.slice(0, 5);
     },
