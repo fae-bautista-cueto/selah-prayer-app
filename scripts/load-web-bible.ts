@@ -13,7 +13,7 @@
 import { createClient } from "@supabase/supabase-js";
 
 const DEFAULT_SOURCE =
-  "https://raw.githubusercontent.com/scrollmapper/bible_databases/master/formats/json/WEB.json";
+  "https://api.getbible.net/v2/web.json";
 
 const OT_BOOKS = [
   "Genesis", "Exodus", "Leviticus", "Numbers", "Deuteronomy", "Joshua", "Judges", "Ruth",
