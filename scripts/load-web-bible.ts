@@ -65,6 +65,26 @@ async function loadSource(source: string): Promise<RawVerse[]> {
     ? await (await fetch(source)).text()
     : await Bun.file(source).text();
   const parsed = JSON.parse(text);
+
+  // getbible.net v2 shape: { books: [{ name, chapters: [{ chapter, verses: [...] }] }] }
+  if (parsed && Array.isArray(parsed.books)) {
+    const out: RawVerse[] = [];
+    for (const book of parsed.books) {
+      for (const ch of book.chapters ?? []) {
+        for (const v of ch.verses ?? []) {
+          out.push({
+            book_name: book.name,
+            chapter: v.chapter ?? ch.chapter,
+            verse: v.verse,
+            text: v.text,
+          });
+        }
+      }
+    }
+    if (out.length === 0) throw new Error("No verses found in dataset.");
+    return out;
+  }
+
   const rows: RawVerse[] = Array.isArray(parsed) ? parsed : (parsed.verses ?? parsed.rows ?? []);
   if (!Array.isArray(rows) || rows.length === 0) throw new Error("No verses found in dataset.");
   return rows;
