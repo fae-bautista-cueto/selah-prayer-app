@@ -555,6 +555,41 @@ export type Database = {
           },
         ]
       }
+      verse_highlights: {
+        Row: {
+          color: string
+          created_at: string
+          id: string
+          updated_at: string
+          user_id: string
+          verse_id: string
+        }
+        Insert: {
+          color?: string
+          created_at?: string
+          id?: string
+          updated_at?: string
+          user_id: string
+          verse_id: string
+        }
+        Update: {
+          color?: string
+          created_at?: string
+          id?: string
+          updated_at?: string
+          user_id?: string
+          verse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "verse_highlights_verse_id_fkey"
+            columns: ["verse_id"]
+            isOneToOne: false
+            referencedRelation: "bible_verses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       verses: {
         Row: {
           book_category: string
