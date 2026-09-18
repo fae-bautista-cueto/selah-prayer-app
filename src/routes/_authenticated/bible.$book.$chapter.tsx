@@ -1,4 +1,4 @@
-import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -46,7 +46,6 @@ function ChapterPage() {
   const { book, chapter } = Route.useLoaderData();
   const { user } = useAuth();
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const saveEntry = useServerFn(createJournalEntry);
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -201,12 +200,6 @@ function ChapterPage() {
                       className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] hover:bg-accent"
                     >
                       <Copy className="h-3 w-3" /> Copy
-                    </button>
-                    <button
-                      onClick={() => navigate({ to: "/truth", search: { q: reference } as never })}
-                      className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] hover:bg-accent"
-                    >
-                      Go deeper
                     </button>
                   </div>
                 )}
