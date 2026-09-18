@@ -193,6 +193,135 @@ export const requestConnect = createServerFn({ method: "POST" })
   });
 
 
+export type ReceivedEncouragement = {
+  id: string;
+  body: string | null;
+  created_at: string;
+  status: "pending" | "approved" | "declined";
+  approved_at: string | null;
+  /** Display name of the sender, or null when they stay unnamed. */
+  from: string | null;
+};
+
+export type ReceivedConnect = { id: string; created_at: string; from: string | null };
+
+export type PrayersReceived = {
+  prayCount: number;
+  lastPrayedAt: string | null;
+  pending: ReceivedEncouragement[];
+  approved: ReceivedEncouragement[];
+  connects: ReceivedConnect[];
+};
+
+/** Confirms the caller owns the request; throws otherwise. */
+async function assertOwnsRequest(requestId: string, userId: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin
+    .from("prayer_requests")
+    .select("user_id")
+    .eq("id", requestId)
+    .maybeSingle();
+  if (error || !data) throw new Error("That prayer is no longer available.");
+  if (data.user_id !== userId) throw new Error("That isn't your prayer.");
+  return supabaseAdmin;
+}
+
+export const listReceivedForRequest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { requestId: string }) => z.object({ requestId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }): Promise<PrayersReceived> => {
+    const admin = await assertOwnsRequest(data.requestId, context.userId);
+
+    const [offered, responses, connects] = await Promise.all([
+      admin.from("prayers_offered").select("created_at").eq("request_id", data.requestId)
+        .order("created_at", { ascending: false }),
+      admin.from("prayer_responses")
+        .select("id, body, created_at, status, approved_at, responder_id")
+        .eq("request_id", data.requestId)
+        .order("created_at", { ascending: false }),
+      admin.from("connect_requests")
+        .select("id, created_at, requester_id")
+        .eq("request_id", data.requestId).eq("status", "pending")
+        .order("created_at", { ascending: false }),
+    ]);
+
+    const ids = [
+      ...(responses.data ?? []).map((r) => r.responder_id),
+      ...(connects.data ?? []).map((c) => c.requester_id),
+    ];
+    const names = new Map<string, string>();
+    if (ids.length > 0) {
+      const { data: profiles } = await admin
+        .from("profiles").select("id, display_name").in("id", Array.from(new Set(ids)));
+      for (const p of profiles ?? []) if (p.display_name) names.set(p.id, p.display_name);
+    }
+
+    const mapped = (responses.data ?? []).map((r) => ({
+      id: r.id,
+      body: r.body,
+      created_at: r.created_at,
+      status: r.status,
+      approved_at: r.approved_at,
+      from: names.get(r.responder_id) ?? null,
+    })) as ReceivedEncouragement[];
+
+    return {
+      prayCount: (offered.data ?? []).length,
+      lastPrayedAt: offered.data?.[0]?.created_at ?? null,
+      pending: mapped.filter((r) => r.status === "pending"),
+      approved: mapped.filter((r) => r.status === "approved"),
+      connects: (connects.data ?? []).map((c) => ({
+        id: c.id,
+        created_at: c.created_at,
+        from: names.get(c.requester_id) ?? null,
+      })),
+    };
+  });
+
+export const decideResponse = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { requestId: string; responseId: string; decision: "approved" | "declined" }) =>
+    z.object({
+      requestId: z.string().uuid(),
+      responseId: z.string().uuid(),
+      decision: z.enum(["approved", "declined"]),
+    }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const admin = await assertOwnsRequest(data.requestId, context.userId);
+    const { error } = await admin
+      .from("prayer_responses")
+      .update({
+        status: data.decision,
+        approved_at: data.decision === "approved" ? new Date().toISOString() : null,
+      })
+      .eq("id", data.responseId)
+      .eq("request_id", data.requestId);
+    if (error) throw new Error("Couldn't save that decision.");
+    return { ok: true };
+  });
+
+export const respondToConnect = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { requestId: string; connectId: string; decision: "accepted" | "declined" }) =>
+    z.object({
+      requestId: z.string().uuid(),
+      connectId: z.string().uuid(),
+      decision: z.enum(["accepted", "declined"]),
+    }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const admin = await assertOwnsRequest(data.requestId, context.userId);
+    const { error } = await admin
+      .from("connect_requests")
+      .update({ status: data.decision })
+      .eq("id", data.connectId)
+      .eq("request_id", data.requestId)
+      .eq("recipient_id", context.userId);
+    if (error) throw new Error("Couldn't save that decision.");
+    return { ok: true };
+  });
+
 export const reportContent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { subjectType: "prayer" | "comment"; subjectId: string; reason?: string }) =>

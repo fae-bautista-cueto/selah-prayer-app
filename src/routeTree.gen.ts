@@ -32,7 +32,10 @@ import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedPrayerSearchRouteImport } from './routes/_authenticated/prayer-search'
 import { Route as AuthenticatedPrayerMapRouteImport } from './routes/_authenticated/prayer-map'
 import { Route as AuthenticatedJournalRouteImport } from './routes/_authenticated/journal'
+import { Route as AuthenticatedBibleIndexRouteImport } from './routes/_authenticated/bible.index'
 import { Route as AuthenticatedTruthSessionIdRouteImport } from './routes/_authenticated/truth.$sessionId'
+import { Route as AuthenticatedBibleBookRouteImport } from './routes/_authenticated/bible.$book'
+import { Route as AuthenticatedBibleBookChapterRouteImport } from './routes/_authenticated/bible.$book.$chapter'
 
 const TruthRoute = TruthRouteImport.update({
   id: '/truth',
@@ -149,11 +152,27 @@ const AuthenticatedJournalRoute = AuthenticatedJournalRouteImport.update({
   path: '/journal',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedBibleIndexRoute = AuthenticatedBibleIndexRouteImport.update({
+  id: '/bible/',
+  path: '/bible/',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedTruthSessionIdRoute =
   AuthenticatedTruthSessionIdRouteImport.update({
     id: '/truth/$sessionId',
     path: '/truth/$sessionId',
     getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedBibleBookRoute = AuthenticatedBibleBookRouteImport.update({
+  id: '/bible/$book',
+  path: '/bible/$book',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedBibleBookChapterRoute =
+  AuthenticatedBibleBookChapterRouteImport.update({
+    id: '/$chapter',
+    path: '/$chapter',
+    getParentRoute: () => AuthenticatedBibleBookRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -179,7 +198,10 @@ export interface FileRoutesByFullPath {
   '/onboarding/verse': typeof OnboardingVerseRoute
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/onboarding/': typeof OnboardingIndexRoute
+  '/bible/$book': typeof AuthenticatedBibleBookRouteWithChildren
   '/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
+  '/bible/': typeof AuthenticatedBibleIndexRoute
+  '/bible/$book/$chapter': typeof AuthenticatedBibleBookChapterRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -204,7 +226,10 @@ export interface FileRoutesByTo {
   '/onboarding/verse': typeof OnboardingVerseRoute
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/onboarding': typeof OnboardingIndexRoute
+  '/bible/$book': typeof AuthenticatedBibleBookRouteWithChildren
   '/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
+  '/bible': typeof AuthenticatedBibleIndexRoute
+  '/bible/$book/$chapter': typeof AuthenticatedBibleBookChapterRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -231,7 +256,10 @@ export interface FileRoutesById {
   '/onboarding/verse': typeof OnboardingVerseRoute
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/onboarding/': typeof OnboardingIndexRoute
+  '/_authenticated/bible/$book': typeof AuthenticatedBibleBookRouteWithChildren
   '/_authenticated/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
+  '/_authenticated/bible/': typeof AuthenticatedBibleIndexRoute
+  '/_authenticated/bible/$book/$chapter': typeof AuthenticatedBibleBookChapterRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -258,7 +286,10 @@ export interface FileRouteTypes {
     | '/onboarding/verse'
     | '/onboarding/welcome'
     | '/onboarding/'
+    | '/bible/$book'
     | '/truth/$sessionId'
+    | '/bible/'
+    | '/bible/$book/$chapter'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -283,7 +314,10 @@ export interface FileRouteTypes {
     | '/onboarding/verse'
     | '/onboarding/welcome'
     | '/onboarding'
+    | '/bible/$book'
     | '/truth/$sessionId'
+    | '/bible'
+    | '/bible/$book/$chapter'
   id:
     | '__root__'
     | '/'
@@ -309,7 +343,10 @@ export interface FileRouteTypes {
     | '/onboarding/verse'
     | '/onboarding/welcome'
     | '/onboarding/'
+    | '/_authenticated/bible/$book'
     | '/_authenticated/truth/$sessionId'
+    | '/_authenticated/bible/'
+    | '/_authenticated/bible/$book/$chapter'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -497,6 +534,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedJournalRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/bible/': {
+      id: '/_authenticated/bible/'
+      path: '/bible'
+      fullPath: '/bible/'
+      preLoaderRoute: typeof AuthenticatedBibleIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/truth/$sessionId': {
       id: '/_authenticated/truth/$sessionId'
       path: '/truth/$sessionId'
@@ -504,15 +548,45 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTruthSessionIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/bible/$book': {
+      id: '/_authenticated/bible/$book'
+      path: '/bible/$book'
+      fullPath: '/bible/$book'
+      preLoaderRoute: typeof AuthenticatedBibleBookRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/bible/$book/$chapter': {
+      id: '/_authenticated/bible/$book/$chapter'
+      path: '/$chapter'
+      fullPath: '/bible/$book/$chapter'
+      preLoaderRoute: typeof AuthenticatedBibleBookChapterRouteImport
+      parentRoute: typeof AuthenticatedBibleBookRoute
+    }
   }
 }
+
+interface AuthenticatedBibleBookRouteChildren {
+  AuthenticatedBibleBookChapterRoute: typeof AuthenticatedBibleBookChapterRoute
+}
+
+const AuthenticatedBibleBookRouteChildren: AuthenticatedBibleBookRouteChildren =
+  {
+    AuthenticatedBibleBookChapterRoute: AuthenticatedBibleBookChapterRoute,
+  }
+
+const AuthenticatedBibleBookRouteWithChildren =
+  AuthenticatedBibleBookRoute._addFileChildren(
+    AuthenticatedBibleBookRouteChildren,
+  )
 
 interface AuthenticatedRouteChildren {
   AuthenticatedJournalRoute: typeof AuthenticatedJournalRoute
   AuthenticatedPrayerMapRoute: typeof AuthenticatedPrayerMapRoute
   AuthenticatedPrayerSearchRoute: typeof AuthenticatedPrayerSearchRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
+  AuthenticatedBibleBookRoute: typeof AuthenticatedBibleBookRouteWithChildren
   AuthenticatedTruthSessionIdRoute: typeof AuthenticatedTruthSessionIdRoute
+  AuthenticatedBibleIndexRoute: typeof AuthenticatedBibleIndexRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
@@ -520,7 +594,9 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedPrayerMapRoute: AuthenticatedPrayerMapRoute,
   AuthenticatedPrayerSearchRoute: AuthenticatedPrayerSearchRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
+  AuthenticatedBibleBookRoute: AuthenticatedBibleBookRouteWithChildren,
   AuthenticatedTruthSessionIdRoute: AuthenticatedTruthSessionIdRoute,
+  AuthenticatedBibleIndexRoute: AuthenticatedBibleIndexRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
