@@ -17,6 +17,7 @@ import { useCountries } from "@/hooks/use-countries";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { categoryColor } from "@/lib/mapStyle";
 import { cn } from "@/lib/utils";
+import { PrayersReceived } from "@/components/prayer/PrayersReceived";
 
 export const Route = createFileRoute("/_authenticated/prayer-map")({
   component: PrayerMapPage,
@@ -348,6 +349,7 @@ function PrayerMapPage() {
                 </button>
               )}
             </div>
+            {selected.user_id === user?.id && <PrayersReceived requestId={selected.id} />}
           </div>
         </div>
       )}

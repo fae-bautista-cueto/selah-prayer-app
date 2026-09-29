@@ -12,6 +12,7 @@ import { categoryColor } from "@/lib/mapStyle";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
+import { PrayersReceived } from "@/components/prayer/PrayersReceived";
 
 export const Route = createFileRoute("/_authenticated/prayer-search")({
   head: () => ({ meta: [{ title: "Prayer Search — Selah" }] }),
@@ -169,6 +170,8 @@ function PrayerSearchPage() {
                       </p>
                     </div>
                   </div>
+
+                  {isOwn && <PrayersReceived requestId={r.id} />}
 
                   {!isOwn && (
                     <div className="flex flex-wrap gap-2">
