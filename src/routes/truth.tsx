@@ -1,11 +1,11 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, useMemo, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useServerFn } from "@tanstack/react-start";
 import { generateGuidance } from "@/lib/guidance.functions";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Search, Sparkles } from "lucide-react";
+import { ArrowRight, Compass, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { SoftSignupModal } from "@/components/SoftSignupModal";
@@ -43,7 +43,6 @@ function TruthPage() {
   const [signupOpen, setSignupOpen] = useState(false);
   const [signupForced, setSignupForced] = useState(false);
   const [remaining, setRemaining] = useState<number>(TRIAL_LIMIT);
-  const [greetName, setGreetName] = useState<string | null>(null);
   const [showTour, setShowTour] = useState(false);
 
   useEffect(() => {
@@ -53,16 +52,28 @@ function TruthPage() {
     }
   }, []);
 
-  useEffect(() => {
-    if (!user) { setGreetName(null); return; }
-    supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle()
-      .then(({ data }) => setGreetName((data?.display_name as string | null) ?? (user.email?.split("@")[0] ?? null)));
-  }, [user]);
-
+  const { data: profileIdentity } = useQuery({
+    queryKey: ["profile-identity", user?.id],
+    enabled: Boolean(user?.id),
+    staleTime: 60_000,
+    queryFn: async () => {
+      if (!user?.id) return null;
+      const { data: row } = await supabase
+        .from("profiles")
+        .select("display_name, avatar_url")
+        .eq("id", user.id)
+        .maybeSingle();
+      return {
+        name: (row?.display_name as string | null) ?? (user.email?.split("@")[0] ?? null),
+        avatar: (row?.avatar_url as string | null) ?? null,
+      };
+    },
+  });
+  const greetName = user ? (profileIdentity?.name ?? user.email?.split("@")[0] ?? null) : null;
 
   const generate = useServerFn(generateGuidance);
 
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, isError, refetch } = useQuery({
     queryKey: ["truth-search", submitted?.q ?? "", submitted?.e ?? ""],
     enabled: submitted !== null,
     queryFn: async () => {
@@ -114,10 +125,10 @@ function TruthPage() {
   const searchKey = submitted ? `search:${submitted.q.toLowerCase()}|${submitted.e ?? ""}` : null;
 
   useEffect(() => {
-    if (user || !searchKey || isFetching || data === undefined) return;
+    if (user || !searchKey || isFetching || isError || data === undefined) return;
     const { remaining: r } = consumeTrialAction(searchKey);
     setRemaining(r);
-  }, [user, searchKey, isFetching, data]);
+  }, [user, searchKey, isFetching, isError, data]);
 
   /** Blocks a new search when the guest is out of uses (browsing stays free). */
   function canStartSearch(key: string): boolean {
@@ -178,6 +189,7 @@ function TruthPage() {
 
   const results = useMemo(() => data ?? [], [data]);
   const showTrialChip = !user;
+  const discoverQuery = [submitted?.q, submitted?.e].filter(Boolean).join(" ").trim();
 
   return (
     <div className="mx-auto max-w-3xl px-5 py-10 pb-32 md:px-8 md:py-14 space-y-8 animate-fade-in">
@@ -241,7 +253,6 @@ function TruthPage() {
         </p>
       )}
 
-
       <div className="flex flex-wrap gap-2">
         {CHIPS.map((c) => {
           const active = emotion === c;
@@ -264,14 +275,56 @@ function TruthPage() {
 
       {submitted && (
         <section className="space-y-3">
-          <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-            {isFetching ? "Searching…" : `${results.length} ${results.length === 1 ? "verse" : "verses"} for you`}
-          </h2>
-          {results.length === 0 && !isFetching && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
+              {isFetching
+                ? "Searching…"
+                : isError
+                  ? "Search interrupted"
+                  : `${results.length} ${results.length === 1 ? "verse" : "verses"} for you`}
+            </h2>
+            {discoverQuery && !isFetching && (
+              <Link
+                to="/discover"
+                search={{ q: discoverQuery }}
+                className="inline-flex items-center gap-1 text-xs text-primary hover:underline underline-offset-4"
+              >
+                <Compass className="h-3.5 w-3.5" />
+                Explore deeper in Discover
+                <ArrowRight className="h-3 w-3" />
+              </Link>
+            )}
+          </div>
+
+          {isError && !isFetching && (
+            <div className="selah-card p-5 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-muted-foreground">
+                We couldn't complete that search right now.
+              </p>
+              <button
+                type="button"
+                onClick={() => refetch()}
+                className="rounded-full bg-gradient-cta px-4 py-1.5 text-xs font-medium text-primary-foreground shadow-soft"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {!isError && results.length === 0 && !isFetching && (
             <p className="selah-card p-5 text-sm text-muted-foreground">
-              Nothing matched yet. Try a different word or pick an emotion.
+              Nothing matched yet. Try a different word, pick an emotion, or explore this topic in{" "}
+              <Link
+                to="/discover"
+                search={discoverQuery ? { q: discoverQuery } : {}}
+                className="text-primary hover:underline underline-offset-4"
+              >
+                Discover
+              </Link>
+              .
             </p>
           )}
+
           <ul className="space-y-3">
             {results.map((v) => {
               const isOpen = expanded === v.id;
@@ -295,15 +348,24 @@ function TruthPage() {
                     <ArrowRight className="h-3 w-3" />
                   </button>
                   {isOpen && !user && (
-                    <div className="rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground leading-relaxed animate-fade-in space-y-2">
+                    <div className="rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground leading-relaxed animate-fade-in space-y-2.5">
                       <p>
                         <span className="font-medium text-foreground">A glimpse of context.</span>{" "}
                         This passage sits in the <span className="font-medium">{v.book_category.replace(/-/g, " ")}</span> writings of Scripture.
                         {v.why_applies ? ` ${v.why_applies}` : ""}
                       </p>
-                      <p className="text-[11px] text-muted-foreground/80">
-                        Sign in to see the full speaker, audience, setting, and a written prayer — and to save this verse.
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <p className="text-[11px] text-muted-foreground/85">
+                          Sign in to read the full historical context and save this verse to your journal.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => { setSignupForced(false); setSignupOpen(true); }}
+                          className="shrink-0 rounded-full bg-primary px-3 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90"
+                        >
+                          Sign in
+                        </button>
+                      </div>
                     </div>
                   )}
                 </li>
@@ -314,9 +376,15 @@ function TruthPage() {
       )}
 
       {!submitted && (
-        <p className="text-xs text-center text-muted-foreground py-6">
-          Type a struggle or tap an emotion to begin.
-        </p>
+        <div className="text-xs text-center text-muted-foreground py-6 space-y-2">
+          <p>Type a struggle or tap an emotion to begin.</p>
+          <p>
+            Want to explore a deeper question across Bible translations?{" "}
+            <Link to="/discover" className="text-primary hover:underline underline-offset-4">
+              Try Topic Discovery
+            </Link>
+          </p>
+        </div>
       )}
 
       <SoftSignupModal
@@ -327,7 +395,7 @@ function TruthPage() {
         reason={
           signupForced
             ? "You've used your free previews. Create a free account to continue searching, praying, and saving what speaks to you."
-            : "Save your journey to dive deeper into this verse with reflection, context, and a written prayer."
+            : "Create a free account to read the full historical context and save verses to your private journal."
         }
       />
     </div>

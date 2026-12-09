@@ -1,15 +1,30 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
 import { getSession, parseStoredContext } from "@/lib/guidance.functions";
 import { createJournalEntry } from "@/lib/journal.functions";
+import { BIBLE_BOOKS } from "@/lib/bible-books";
 import { toast } from "sonner";
-import { BookmarkPlus, BookOpen, Sparkles, User, Users, X } from "lucide-react";
+import { BookmarkPlus, BookMarked, BookOpen, ChevronLeft, Sparkles, User, Users, X } from "lucide-react";
 import { MoodPicker } from "@/components/journal/MoodPicker";
 import { TagsEditor } from "@/components/journal/TagsEditor";
 import type { Mood } from "@/components/journal/JournalMeta";
 import { LoadingScreen } from "@/components/LoadingScreen";
+
+function resolveChapterLink(ref: string | null | undefined): { book: string; chapter: string; label: string } | null {
+  if (!ref) return null;
+  const match = ref.trim().match(/^([1-3]?\s*[A-Za-z][A-Za-z\s]*?)\s+(\d+)(?::\d+.*)?$/);
+  if (!match) return null;
+  const rawBook = match[1].trim().toLowerCase().replace(/\s+/g, " ");
+  const chapterNum = Number(match[2]);
+  if (!Number.isInteger(chapterNum) || chapterNum < 1) return null;
+  const normalized =
+    rawBook === "psalm" ? "psalms" : rawBook === "song of songs" ? "song of solomon" : rawBook;
+  const book = BIBLE_BOOKS.find((b) => b.name.toLowerCase() === normalized);
+  if (!book || chapterNum > book.chapters) return null;
+  return { book: book.slug, chapter: String(chapterNum), label: `${book.name} ${chapterNum}` };
+}
 
 export const Route = createFileRoute("/_authenticated/truth/$sessionId")({
   component: TruthSession,
@@ -29,6 +44,7 @@ export const Route = createFileRoute("/_authenticated/truth/$sessionId")({
 function TruthSession() {
   const { sessionId } = Route.useParams();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const fetchSession = useServerFn(getSession);
   const journal = useServerFn(createJournalEntry);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -42,6 +58,7 @@ function TruthSession() {
   });
 
   const ctx = useMemo(() => parseStoredContext(data?.context), [data?.context]);
+  const chapterLink = useMemo(() => resolveChapterLink(data?.scripture_ref), [data?.scripture_ref]);
 
   const saveMut = useMutation({
     mutationFn: () => journal({
@@ -55,15 +72,38 @@ function TruthSession() {
         tags,
       },
     }),
-    onSuccess: () => { toast.success("Saved to your journal."); navigate({ to: "/journal" }); },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["journal"] });
+      qc.invalidateQueries({ queryKey: ["my-stats"] });
+      toast.success("Saved to your journal.");
+      navigate({ to: "/journal" });
+    },
     onError: (e: Error) => toast.error(e.message || "Couldn't save."),
   });
 
   if (isLoading) return <LoadingScreen variant="inline" />;
-  if (error || !data) return <div className="p-8 text-center text-sm text-muted-foreground">Couldn't load this moment.</div>;
+  if (error || !data) {
+    return (
+      <div className="p-8 text-center space-y-3">
+        <p className="text-sm text-muted-foreground">Couldn't load this moment.</p>
+        <Link to="/truth" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+          <ChevronLeft className="h-3.5 w-3.5" /> Back to Truth
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <article className="mx-auto max-w-3xl px-5 py-10 pb-32 md:px-8 md:py-14 animate-fade-in">
+      <div className="mb-6">
+        <Link
+          to="/truth"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" /> Back to Truth
+        </Link>
+      </div>
+
       <section className="space-y-5 animate-fade-up">
         <span className="inline-flex items-center gap-2 rounded-full bg-gradient-truth px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
           <Sparkles className="h-3 w-3" /> The Truth Layer
@@ -98,7 +138,7 @@ function TruthSession() {
         )}
       </section>
 
-      <section className="flex justify-center pt-8 animate-fade-in">
+      <section className="flex flex-wrap justify-center gap-3 pt-8 animate-fade-in">
         <button
           onClick={() => setSheetOpen(true)}
           className="inline-flex items-center gap-2 rounded-full bg-gradient-cta px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.02]"
@@ -106,6 +146,16 @@ function TruthSession() {
           <BookmarkPlus className="h-4 w-4" />
           Save to journal
         </button>
+        {chapterLink && (
+          <Link
+            to="/bible/$book/$chapter"
+            params={{ book: chapterLink.book, chapter: chapterLink.chapter }}
+            className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-5 py-2.5 text-sm text-foreground hover:bg-accent transition-colors"
+          >
+            <BookMarked className="h-4 w-4 text-primary" />
+            Read {chapterLink.label}
+          </Link>
+        )}
       </section>
 
       {sheetOpen && (

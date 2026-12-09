@@ -15,10 +15,14 @@ function ResetPasswordPage() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
 
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") setMode("set");
+      if (event === "PASSWORD_RECOVERY") {
+        setSent(false);
+        setMode("set");
+      }
     });
     // If user arrived already authed via recovery link (token in URL), Supabase fires PASSWORD_RECOVERY.
     // Otherwise stay in request mode.
@@ -33,7 +37,10 @@ function ResetPasswordPage() {
     });
     setBusy(false);
     if (error) toast.error(error.message);
-    else toast.success("Check your email for the reset link.");
+    else {
+      setSent(true);
+      toast.success("Check your email for the reset link.");
+    }
   }
 
   async function handleSet(e: React.FormEvent) {
@@ -48,6 +55,36 @@ function ResetPasswordPage() {
       toast.success("Password updated.");
       navigate({ to: "/" });
     }
+  }
+
+  if (mode === "request" && sent) {
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center px-5 py-12 animate-fade-in">
+        <div className="w-full max-w-sm space-y-5 text-center">
+          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Selah</p>
+          <h1 className="text-xl font-light">Check your email</h1>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            We sent a password reset link to <span className="text-foreground">{email}</span>. Open it on this device to set a new password.
+          </p>
+          <div className="flex flex-col items-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSent(false)}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              Use a different email
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate({ to: "/auth" })}
+              className="text-xs text-primary hover:underline"
+            >
+              Back to sign in
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (

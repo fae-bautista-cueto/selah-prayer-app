@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Search, HandHeart, MessageCircle, X } from "lucide-react";
+import { Search, HandHeart, MessageCircle, RefreshCw, X } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 import { listPrayerRequests, offerPrayer, respondToRequest } from "@/lib/prayer.functions";
@@ -36,13 +36,14 @@ function PrayerSearchPage() {
   const [encourageFor, setEncourageFor] = useState<string | null>(null);
   const [note, setNote] = useState("");
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ["prayer-requests"],
     queryFn: () => list(),
     staleTime: 30_000,
   });
 
-  const items = data?.items ?? [];
+  const items = useMemo(() => data?.items ?? [], [data?.items]);
+  const loadError = data?.error ?? null;
 
   const filtered = useMemo(() => {
     let rows = items;
@@ -61,7 +62,11 @@ function PrayerSearchPage() {
 
   const prayMut = useMutation({
     mutationFn: (id: string) => pray({ data: { requestId: id } }),
-    onSuccess: () => { toast.success("You committed to pray."); qc.invalidateQueries({ queryKey: ["prayer-requests"] }); },
+    onSuccess: () => {
+      toast.success("You committed to pray.");
+      qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+      qc.invalidateQueries({ queryKey: ["my-stats"] });
+    },
     onError: () => toast.error("Couldn't record prayer."),
   });
 
@@ -82,6 +87,19 @@ function PrayerSearchPage() {
           Filter by country and category. Commit to pray, or send a quiet word of encouragement.
         </p>
       </header>
+
+      {loadError && (
+        <div className="selah-card flex items-center justify-between gap-3 p-4 text-sm">
+          <p className="text-muted-foreground">Couldn't load prayer requests right now.</p>
+          <button
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-cta px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3 w-3 ${isFetching ? "animate-spin" : ""}`} /> Retry
+          </button>
+        </div>
+      )}
 
       <section className="selah-card p-4 md:p-5 space-y-3">
         <div className="flex flex-wrap gap-2 items-center">

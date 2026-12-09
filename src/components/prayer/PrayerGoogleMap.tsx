@@ -100,6 +100,15 @@ export function PrayerGoogleMap({ pins, onSelect, apiKey, onPlace, placedPin }: 
           }}
         >
           <ClusteredMarkers pins={pins} onSelect={onSelect} />
+          {placedPin && (
+            <AdvancedMarker position={{ lat: placedPin.lat, lng: placedPin.lng }}>
+              <div
+                className="rounded-full ring-2 ring-white shadow-md animate-selah-pulse"
+                style={{ width: 18, height: 18, background: "var(--success)" }}
+                title="Your prayer pin"
+              />
+            </AdvancedMarker>
+          )}
         </Map>
       </APIProvider>
     </div>

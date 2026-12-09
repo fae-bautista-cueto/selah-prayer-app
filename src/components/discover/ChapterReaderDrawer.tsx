@@ -1,0 +1,330 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import {
+  AlertCircle,
+  BookOpen,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  Loader2,
+} from "lucide-react";
+import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  getBibleChapter,
+  type DiscoverChapterResponse,
+  type DiscoverTranslation,
+} from "@/lib/discover.functions";
+import { BIBLE_BOOKS } from "@/lib/bible-books";
+import { useAuth } from "@/hooks/use-auth";
+import { cn } from "@/lib/utils";
+
+export type ChapterReaderTarget = {
+  book: string;
+  bookName: string;
+  chapter: number;
+  highlightStartVerse?: number;
+  highlightEndVerse?: number;
+  translationId?: string;
+};
+
+type ChapterReaderDrawerProps = {
+  target: ChapterReaderTarget | null;
+  translationId: string;
+  translations: DiscoverTranslation[];
+  onClose: () => void;
+  onTranslationChange: (translationId: string) => void;
+};
+
+function findMatchingLocalBook(bookName: string) {
+  const norm = bookName.trim().toLowerCase();
+  return BIBLE_BOOKS.find(
+    (b) =>
+      b.name.toLowerCase() === norm ||
+      (norm === "psalm" && b.slug === "psalms") ||
+      (norm === "song of songs" && b.slug === "song-of-solomon"),
+  );
+}
+
+export function ChapterReaderDrawer({
+  target,
+  translationId,
+  translations,
+  onClose,
+  onTranslationChange,
+}: ChapterReaderDrawerProps) {
+  const { user } = useAuth();
+  const [chapterNum, setChapterNum] = useState<number>(target?.chapter ?? 1);
+  const [readerTranslation, setReaderTranslation] = useState<string>(
+    target?.translationId ?? translationId,
+  );
+  const [retryToken, setRetryToken] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<DiscoverChapterResponse | null>(null);
+  const [copiedVerse, setCopiedVerse] = useState<number | null>(null);
+  const highlightedRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (target) {
+      setChapterNum(target.chapter);
+      setReaderTranslation(target.translationId ?? translationId);
+    }
+  }, [target, translationId]);
+
+  const localBook = useMemo(
+    () => (target ? findMatchingLocalBook(target.bookName) : undefined),
+    [target],
+  );
+
+  useEffect(() => {
+    if (!target) return;
+    let cancelled = false;
+    setLoading(true);
+    setResult(null);
+
+    getBibleChapter({
+      data: {
+        book: target.book,
+        chapter: chapterNum,
+        translation: readerTranslation,
+      },
+    })
+      .then((res) => {
+        if (!cancelled) setResult(res);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setResult({
+            ok: false,
+            errorCode: "UNAVAILABLE",
+            errorMessage: "Could not load this chapter right now. Please try again.",
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [target, chapterNum, readerTranslation, retryToken]);
+
+  // Smoothly scroll the target verse into view once loaded
+  useEffect(() => {
+    if (!loading && result?.ok && target && chapterNum === target.chapter) {
+      const timer = window.setTimeout(() => {
+        highlightedRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 120);
+      return () => window.clearTimeout(timer);
+    }
+  }, [loading, result, target, chapterNum]);
+
+  const maxChapters = localBook?.chapters ?? 150;
+  const canPrev = chapterNum > 1;
+  const canNext = chapterNum < maxChapters;
+
+  const isTargetChapter = target !== null && chapterNum === target.chapter;
+
+  async function handleCopyVerse(verseNumber: number, verseText: string) {
+    if (!result || !result.ok) return;
+    const formatted = `"${verseText}" — ${result.book.name} ${result.chapter}:${verseNumber} (${result.translation.id.toUpperCase()})`;
+    try {
+      await navigator.clipboard.writeText(formatted);
+      setCopiedVerse(verseNumber);
+      toast.success(`Copied ${result.book.name} ${result.chapter}:${verseNumber}`);
+      window.setTimeout(() => setCopiedVerse(null), 1800);
+    } catch {
+      toast.error("Could not copy to clipboard.");
+    }
+  }
+
+  return (
+    <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex max-h-[88vh] w-full max-w-2xl flex-col gap-0 overflow-hidden rounded-3xl border border-border/80 bg-background p-0 shadow-2xl">
+        {/* Header */}
+        <DialogHeader className="border-b border-border/70 px-6 py-5 pr-12 text-left">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+              <BookOpen className="h-3.5 w-3.5 text-primary" />
+              <span>Full Chapter</span>
+              {result?.ok && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{result.translation.name}</span>
+                </>
+              )}
+            </div>
+            <DialogTitle className="mt-1.5 text-2xl font-medium tracking-tight text-foreground">
+              {result?.ok ? result.book.name : target?.bookName} {chapterNum}
+            </DialogTitle>
+            <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
+              Tap any verse to copy with its reference. Verbatim Scripture from the Tuxr Bible API.
+            </DialogDescription>
+          </div>
+        </DialogHeader>
+
+        {/* Controls strip: translation switcher + chapter prev/next */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-secondary/35 px-6 py-3">
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="chapter-reader-translation"
+              className="text-xs font-medium text-muted-foreground"
+            >
+              Translation
+            </label>
+            <select
+              id="chapter-reader-translation"
+              value={readerTranslation}
+              onChange={(e) => {
+                const next = e.target.value;
+                setReaderTranslation(next);
+                onTranslationChange(next);
+              }}
+              className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground shadow-2xs transition focus:border-primary focus:outline-none"
+            >
+              {translations.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.id.toUpperCase()} — {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {localBook && (
+              <span className="hidden text-xs text-muted-foreground sm:inline">
+                Ch. {chapterNum} / {localBook.chapters}
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={!canPrev || loading}
+              onClick={() => setChapterNum((c) => Math.max(1, c - 1))}
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              Prev
+            </button>
+            <button
+              type="button"
+              disabled={!canNext || loading}
+              onClick={() => setChapterNum((c) => c + 1)}
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable chapter body */}
+        <div className="flex-1 overflow-y-auto px-6 py-6 sm:px-8">
+          {loading && (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <p className="mt-3 text-sm text-muted-foreground">
+                Loading {target?.bookName} {chapterNum}…
+              </p>
+            </div>
+          )}
+
+          {!loading && result && !result.ok && (
+            <div className="rounded-2xl border border-destructive/25 bg-destructive/5 p-6 text-center">
+              <AlertCircle className="mx-auto h-6 w-6 text-destructive" />
+              <p className="mt-3 text-sm font-medium text-foreground">{result.errorMessage}</p>
+              <button
+                type="button"
+                onClick={() => setRetryToken((n) => n + 1)}
+                className="mt-4 inline-flex items-center rounded-full border border-border bg-background px-4 py-1.5 text-xs font-medium text-foreground transition hover:bg-secondary"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {!loading && result?.ok && (
+            <article className="space-y-3">
+              {result.verses.map((v) => {
+                const startV = target?.highlightStartVerse;
+                const endV = target?.highlightEndVerse ?? startV;
+                const isHighlighted =
+                  isTargetChapter &&
+                  startV !== undefined &&
+                  endV !== undefined &&
+                  v.verse >= startV &&
+                  v.verse <= endV;
+                const isFirstHighlight = isTargetChapter && startV === v.verse;
+
+                return (
+                  <div
+                    key={v.verse}
+                    ref={isFirstHighlight ? highlightedRef : undefined}
+                    onClick={() => handleCopyVerse(v.verse, v.text)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        handleCopyVerse(v.verse, v.text);
+                      }
+                    }}
+                    className={cn(
+                      "group flex items-baseline gap-3 rounded-xl px-3 py-2 text-left transition cursor-pointer",
+                      isHighlighted
+                        ? "bg-journal/12 ring-1 ring-journal/30"
+                        : "hover:bg-secondary/50",
+                    )}
+                    title={`Copy ${result.book.name} ${result.chapter}:${v.verse}`}
+                  >
+                    <span className="w-6 shrink-0 select-none text-right font-mono text-xs tabular-nums text-muted-foreground">
+                      {v.verse}
+                    </span>
+                    <p className="flex-1 text-[1.03125rem] leading-[1.8] text-foreground">
+                      {v.text}
+                    </p>
+                    <span className="shrink-0 opacity-0 transition group-hover:opacity-100">
+                      {copiedVerse === v.verse ? (
+                        <Check className="h-3.5 w-3.5 text-success" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5 text-muted-foreground" />
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+            </article>
+          )}
+        </div>
+
+        {/* Footer attribution + optional deep link into Selah's Bible reader for signed-in users */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-secondary/25 px-6 py-3.5 text-xs text-muted-foreground">
+          <span>
+            {result?.ok
+              ? `${result.translation.name} (${result.translation.id.toUpperCase()}) · Tuxr Bible API`
+              : "Tuxr Bible API"}
+          </span>
+          {user && localBook && (
+            <Link
+              to="/bible/$book/$chapter"
+              params={{ book: localBook.slug, chapter: String(chapterNum) }}
+              onClick={onClose}
+              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+            >
+              Open in Selah Bible Reader
+              <ExternalLink className="h-3 w-3" />
+            </Link>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

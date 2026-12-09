@@ -1,8 +1,9 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, Globe2, Search, Sparkles } from "lucide-react";
+import { ArrowRight, BookMarked, Compass, Globe2, Search, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { GUEST_KEY } from "@/components/onboarding/OnboardingLayout";
 import { HOME_ROUTE, SIGN_IN_ROUTE, markSignedInState } from "@/lib/auth-flow";
 
 export const Route = createFileRoute("/onboarding/tour")({
@@ -35,6 +36,18 @@ function TourPage() {
       desc: "Type a struggle. We surface verses from across the Bible, with their original context.",
     },
     {
+      icon: Compass,
+      tone: "text-primary",
+      title: "Topic Discovery",
+      desc: "Ask any personal question or theme and explore verified Scripture across translations.",
+    },
+    {
+      icon: BookMarked,
+      tone: "text-truth",
+      title: "Bible & Journal",
+      desc: "Read full chapters, highlight verses, and keep private reflections in one quiet place.",
+    },
+    {
       icon: Globe2,
       tone: "text-prayer",
       title: "Prayer Map",
@@ -48,6 +61,11 @@ function TourPage() {
     },
   ];
 
+  function exploreAsGuest() {
+    if (typeof window !== "undefined") localStorage.setItem(GUEST_KEY, "true");
+    navigate({ to: HOME_ROUTE });
+  }
+
   return (
     <div className="min-h-[100dvh] flex flex-col px-5 py-10 md:px-8 md:py-14 max-w-2xl mx-auto w-full animate-fade-in">
       <div className="flex-1 flex flex-col justify-center space-y-8">
@@ -56,7 +74,7 @@ function TourPage() {
           <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-balance">
             Here's what's inside Selah.
           </h1>
-          <p className="text-muted-foreground">Three quiet spaces — use any of them, anytime.</p>
+          <p className="text-muted-foreground">Quiet spaces for Scripture, prayer, and reflection — use any of them, anytime.</p>
         </div>
 
         <ul className="space-y-3">
@@ -98,7 +116,14 @@ function TourPage() {
               {loading ? "One moment…" : "Sign in to continue"} <ArrowRight className="h-4 w-4" />
             </Link>
             <p className="text-center text-xs text-muted-foreground">
-              You can still look around — signing in keeps your verses and prayers.
+              <button
+                type="button"
+                onClick={exploreAsGuest}
+                className="text-foreground hover:underline underline-offset-4"
+              >
+                Or look around first
+              </button>{" "}
+              — signing in keeps your verses and prayers.
             </p>
           </>
         )}

@@ -51,7 +51,7 @@ function ChapterPage() {
 
   useEffect(() => { setSelected(null); }, [book.slug, chapter]);
 
-  const { data: verses, isLoading } = useQuery({
+  const { data: verses, isLoading, isError, refetch } = useQuery({
     queryKey: ["bible-chapter", book.slug, chapter],
     queryFn: () => fetchChapter(book.slug, chapter),
     staleTime: Infinity,
@@ -83,7 +83,11 @@ function ChapterPage() {
   const journalMut = useMutation({
     mutationFn: (v: { reference: string; verseText: string }) =>
       saveEntry({ data: { kind: "saved_verse", reference: v.reference, verseText: v.verseText } }),
-    onSuccess: () => toast.success("Saved to your journal."),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["journal"] });
+      qc.invalidateQueries({ queryKey: ["my-stats"] });
+      toast.success("Saved to your journal.");
+    },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -139,6 +143,17 @@ function ChapterPage() {
 
       {isLoading ? (
         <LoadingScreen variant="inline" caption="Opening the chapter…" />
+      ) : isError ? (
+        <div className="selah-card p-6 text-center space-y-3">
+          <p className="text-sm text-muted-foreground">We couldn't load this chapter right now.</p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="rounded-full bg-gradient-cta px-4 py-1.5 text-xs font-medium text-primary-foreground shadow-soft"
+          >
+            Try again
+          </button>
+        </div>
       ) : (verses ?? []).length === 0 ? (
         <p className="selah-card p-6 text-center text-sm text-muted-foreground">This chapter isn't available yet.</p>
       ) : (

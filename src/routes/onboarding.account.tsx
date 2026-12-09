@@ -1,9 +1,11 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
+import { useAuth } from "@/hooks/use-auth";
+import { GUEST_KEY } from "@/components/onboarding/OnboardingLayout";
 import { toast } from "sonner";
-import { SIGN_IN_ROUTE, authErrorMessage, markSignedInState } from "@/lib/auth-flow";
+import { HOME_ROUTE, SIGN_IN_ROUTE, authErrorMessage, markSignedInState } from "@/lib/auth-flow";
 
 export const Route = createFileRoute("/onboarding/account")({
   component: Page,
@@ -11,11 +13,18 @@ export const Route = createFileRoute("/onboarding/account")({
 
 function Page() {
   const navigate = useNavigate();
+  const { user, loading } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [checkEmail, setCheckEmail] = useState(false);
+
+  useEffect(() => {
+    if (loading || !user) return;
+    markSignedInState();
+    navigate({ to: HOME_ROUTE, replace: true });
+  }, [user, loading, navigate]);
 
   async function persistName(userId: string) {
     if (!name.trim()) return;
@@ -50,6 +59,11 @@ function Page() {
       redirect_uri: window.location.origin + "/onboarding/tour",
     });
     if (result.error) { setBusy(false); toast.error("Couldn't sign in with Google."); }
+  }
+
+  function continueAsGuest() {
+    if (typeof window !== "undefined") localStorage.setItem(GUEST_KEY, "true");
+    navigate({ to: "/truth" });
   }
 
   if (checkEmail) {
@@ -120,6 +134,19 @@ function Page() {
             {busy ? "…" : "Create account"}
           </button>
         </form>
+
+        <div className="space-y-2 text-center pt-1">
+          <Link to={SIGN_IN_ROUTE} className="block text-xs text-muted-foreground hover:text-foreground">
+            Already have an account? Sign in
+          </Link>
+          <button
+            type="button"
+            onClick={continueAsGuest}
+            className="block mx-auto text-xs text-muted-foreground hover:text-foreground"
+          >
+            Continue browsing as guest
+          </button>
+        </div>
       </div>
     </div>
   );

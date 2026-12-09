@@ -1,5 +1,7 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
+import { GUEST_KEY } from "@/components/onboarding/OnboardingLayout";
+import { SIGN_IN_ROUTE } from "@/lib/auth-flow";
 
 export const Route = createFileRoute("/onboarding/verse")({
   head: () => ({ meta: [{ title: "John 3:16 — Selah" }] }),
@@ -8,6 +10,12 @@ export const Route = createFileRoute("/onboarding/verse")({
 
 function VersePage() {
   const navigate = useNavigate();
+
+  function continueAsGuest() {
+    if (typeof window !== "undefined") localStorage.setItem(GUEST_KEY, "true");
+    navigate({ to: "/truth" });
+  }
+
   return (
     <div className="min-h-[100dvh] flex flex-col items-center justify-center px-6 py-10 text-center max-w-2xl mx-auto">
       <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground mb-4 opacity-0 animate-fade-in [animation-delay:0ms] [animation-fill-mode:forwards]">Selah</p>
@@ -19,13 +27,16 @@ function VersePage() {
         This is what Selah is for — sitting quietly with truth like this, whenever you need it.
       </p>
       <button
-        onClick={() => navigate({ to: "/truth" })}
+        onClick={continueAsGuest}
         className="mt-10 inline-flex items-center gap-2 rounded-full bg-gradient-cta px-7 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.02] active:scale-[0.99] opacity-0 animate-fade-up [animation-delay:1400ms] [animation-fill-mode:forwards]"
       >
         Try it with what's on your heart <ArrowRight className="h-4 w-4" />
       </button>
       <p className="mt-4 text-xs text-muted-foreground opacity-0 animate-fade-in [animation-delay:1700ms] [animation-fill-mode:forwards]">
-        Free to try — no account needed yet.
+        Free to try — no account needed yet.{" "}
+        <Link to={SIGN_IN_ROUTE} className="text-foreground hover:underline underline-offset-4">
+          Sign in
+        </Link>
       </p>
     </div>
   );

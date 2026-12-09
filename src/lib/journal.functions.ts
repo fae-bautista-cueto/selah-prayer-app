@@ -110,7 +110,11 @@ export const deleteJournalEntry = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data: { id: string }) => z.object({ id: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.from("journal_entries").delete().eq("id", data.id);
+    const { error } = await context.supabase
+      .from("journal_entries")
+      .delete()
+      .eq("id", data.id)
+      .eq("user_id", context.userId);
     if (error) throw new Error("Couldn't delete entry.");
     return { ok: true };
   });

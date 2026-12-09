@@ -12,12 +12,12 @@ import { Switch } from "@/components/ui/switch";
 import { getMyStats, getNotificationPreferences, upsertNotificationPreferences, type NotificationPreferences } from "@/lib/onboarding.functions";
 import { submitFeedback } from "@/lib/feedback.functions";
 import { ProfileIdentityCard } from "@/components/profile/ProfileIdentityCard";
+import { GUEST_KEY, ONBOARDED_KEY } from "@/components/onboarding/OnboardingLayout";
+import { resetTrial } from "@/lib/trial";
 
 export const Route = createFileRoute("/_authenticated/profile")({
   component: ProfilePage,
 });
-
-type EditStep = "/onboarding/carrying" | "/onboarding/engage" | "/onboarding/background" | "/onboarding/intentions";
 
 function ProfilePage() {
   const { user, signOut } = useAuth();
@@ -36,6 +36,7 @@ function ProfilePage() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [fbCat, setFbCat] = useState<"bug" | "feature" | "content" | "other">("bug");
   const [fbBody, setFbBody] = useState("");
+  const [fbSending, setFbSending] = useState(false);
 
   async function handleLogout() {
     await qc.cancelQueries();
@@ -45,18 +46,50 @@ function ProfilePage() {
   }
 
   async function handleDelete() {
+    if (!user) return;
     setDeleting(true);
     try {
-      await Promise.all([
-        supabase.from("journal_entries").delete().eq("user_id", user!.id),
-        supabase.from("prayer_requests").delete().eq("user_id", user!.id),
-        supabase.from("sessions").delete().eq("user_id", user!.id),
-        supabase.from("onboarding_profiles").delete().eq("user_id", user!.id),
+      const results = await Promise.all([
+        supabase.from("journal_entries").delete().eq("user_id", user.id),
+        supabase.from("prayer_requests").delete().eq("user_id", user.id),
+        supabase.from("prayers_offered").delete().eq("user_id", user.id),
+        supabase.from("verse_highlights").delete().eq("user_id", user.id),
+        supabase.from("sessions").delete().eq("user_id", user.id),
+        supabase.from("onboarding_profiles").delete().eq("user_id", user.id),
+        supabase.from("notification_preferences" as never).delete().eq("user_id", user.id),
       ]);
+      const failed = results.find((r) => r.error);
+      if (failed?.error) throw new Error(failed.error.message);
+
+      await qc.cancelQueries();
+      qc.clear();
+      if (typeof window !== "undefined") {
+        localStorage.removeItem(ONBOARDED_KEY);
+        localStorage.removeItem(GUEST_KEY);
+        resetTrial();
+      }
       await signOut();
       toast.success("Your data has been removed.");
-      navigate({ to: "/" });
-    } catch { toast.error("Couldn't delete account."); setDeleting(false); }
+      navigate({ to: "/", replace: true });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't delete account data.");
+      setDeleting(false);
+    }
+  }
+
+  async function handleSendFeedback() {
+    if (fbBody.trim().length < 3 || fbSending) return;
+    setFbSending(true);
+    try {
+      await sendFeedback({ data: { category: fbCat, body: fbBody.trim() } });
+      toast.success("Thank you.");
+      setFeedbackOpen(false);
+      setFbBody("");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't send feedback.");
+    } finally {
+      setFbSending(false);
+    }
   }
 
   const statItems = [
@@ -151,11 +184,13 @@ function ProfilePage() {
             <textarea value={fbBody} onChange={e => setFbBody(e.target.value)} rows={4} placeholder="Tell us what's on your mind…"
               className="w-full rounded-2xl border border-border bg-background/60 p-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring" />
             <div className="flex gap-2 justify-end">
-              <button onClick={() => setFeedbackOpen(false)} className="rounded-full px-4 py-2 text-sm bg-card border border-border">Cancel</button>
-              <button onClick={() => sendFeedback({ data: { category: fbCat, body: fbBody.trim() } }).then(() => { toast.success("Thank you."); setFeedbackOpen(false); setFbBody(""); }).catch((e: Error) => toast.error(e.message))}
-                disabled={fbBody.trim().length < 3}
-                className="rounded-full bg-gradient-cta px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
-                Send
+              <button onClick={() => setFeedbackOpen(false)} disabled={fbSending} className="rounded-full px-4 py-2 text-sm bg-card border border-border">Cancel</button>
+              <button
+                onClick={handleSendFeedback}
+                disabled={fbSending || fbBody.trim().length < 3}
+                className="rounded-full bg-gradient-cta px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
+              >
+                {fbSending ? "Sending…" : "Send"}
               </button>
             </div>
           </div>

@@ -41,14 +41,26 @@ function BibleIndexPage() {
         </p>
       </header>
 
-      <div className="selah-card flex items-center gap-2 p-3">
-        <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Find a book…"
-          className="w-full bg-transparent text-sm focus:outline-none"
-        />
+      <div className="space-y-2">
+        <div className="selah-card flex items-center gap-2 p-3">
+          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Find a book…"
+            className="w-full bg-transparent text-sm focus:outline-none"
+          />
+        </div>
+        <p className="text-xs text-muted-foreground px-1">
+          Searching by topic, emotion, or question instead of a book?{" "}
+          <Link
+            to="/discover"
+            search={q.trim() ? { q: q.trim() } : {}}
+            className="text-primary hover:underline underline-offset-4"
+          >
+            Search in Discover →
+          </Link>
+        </p>
       </div>
 
       {(["OT", "NT"] as const).map((t) => (

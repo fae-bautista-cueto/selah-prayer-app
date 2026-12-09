@@ -94,7 +94,8 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const hideChrome = path === "/auth" || path.startsWith("/onboarding") || path === "/";
+  const hideChrome =
+    path === "/auth" || path === "/reset-password" || path.startsWith("/onboarding") || path === "/";
 
   // Single app-wide auth subscriber: keep router + cache in step with identity changes only.
   useEffect(() => {

@@ -7,7 +7,7 @@ import {
   type PrayerRequestRow,
 } from "@/lib/prayer.functions";
 import { useAuth } from "@/hooks/use-auth";
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { toast } from "sonner";
 import { Globe2, HandHeart, X, RefreshCw, MoreVertical, Flag, Link2, MessageCircle, CheckCircle2, Trash2, MapPin } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -47,6 +47,24 @@ function PrayerMapPage() {
   const [pin, setPin] = useState<{ lat: number; lng: number; label: string } | null>(null);
   const [regionCode, setRegionCode] = useState("");
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [encourageFor, setEncourageFor] = useState<string | null>(null);
+  const [encourageNote, setEncourageNote] = useState("");
+
+  useEffect(() => {
+    if (!openMenu) return;
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key === "Escape") setOpenMenu(null);
+    }
+    function onDocClick() {
+      setOpenMenu(null);
+    }
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("click", onDocClick);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("click", onDocClick);
+    };
+  }, [openMenu]);
 
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ["prayer-requests"],
@@ -54,7 +72,7 @@ function PrayerMapPage() {
     staleTime: 30_000,
   });
 
-  const items = data?.items ?? [];
+  const items = useMemo(() => data?.items ?? [], [data?.items]);
   const loadError = data?.error ?? null;
 
   const filtered = useMemo(
@@ -74,8 +92,22 @@ function PrayerMapPage() {
 
   const m = useMutation({
     mutationFn: (id: string) => pray({ data: { requestId: id } }),
-    onSuccess: () => { toast.success("Held in prayer."); qc.invalidateQueries({ queryKey: ["prayer-requests"] }); },
+    onSuccess: () => {
+      toast.success("Held in prayer.");
+      qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+      qc.invalidateQueries({ queryKey: ["my-stats"] });
+    },
     onError: () => toast.error("Couldn't record prayer."),
+  });
+
+  const encourageMut = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: string }) => respond({ data: { requestId: id, body } }),
+    onSuccess: () => {
+      toast.success("Encouragement sent. Waiting for approval.");
+      setEncourageFor(null);
+      setEncourageNote("");
+    },
+    onError: (e: Error) => toast.error(e.message),
   });
 
   const submitMut = useMutation({
@@ -88,12 +120,20 @@ function PrayerMapPage() {
       toast.success("Prayer shared.");
       setMsg(""); setCat(""); setPin(null); setRegionCode("");
       qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+      qc.invalidateQueries({ queryKey: ["my-stats"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
-  function ownAction(fn: () => Promise<unknown>, msg: string) {
-    fn().then(() => { toast.success(msg); qc.invalidateQueries({ queryKey: ["prayer-requests"] }); setSelected(null); setOpenMenu(null); })
+  function ownAction(fn: () => Promise<unknown>, successMsg: string) {
+    fn()
+      .then(() => {
+        toast.success(successMsg);
+        qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+        qc.invalidateQueries({ queryKey: ["my-stats"] });
+        setSelected(null);
+        setOpenMenu(null);
+      })
       .catch((e: Error) => toast.error(e.message));
   }
 
@@ -256,7 +296,7 @@ function PrayerMapPage() {
                     <p className="mt-1 line-clamp-3 text-sm text-foreground/90">{r.message}</p>
                     <p className="mt-1 text-[11px] text-muted-foreground">{formatDistanceToNow(new Date(r.created_at), { addSuffix: true })}</p>
                   </button>
-                  <div className="relative">
+                  <div className="relative" onClick={(ev) => ev.stopPropagation()}>
                     <button onClick={() => setOpenMenu(openMenu === r.id ? null : r.id)} aria-label="More" className="text-muted-foreground hover:text-foreground p-1 rounded-full hover:bg-accent">
                       <MoreVertical className="h-4 w-4" />
                     </button>
@@ -264,10 +304,12 @@ function PrayerMapPage() {
                       <div className="absolute right-0 top-8 z-10 selah-card p-1 min-w-[180px] text-sm">
                         {r.user_id === user?.id ? (
                           <>
-                            <button onClick={() => ownAction(() => markAns({ data: { id: r.id } }), "Marked answered.")}
-                              className="w-full text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2">
-                              <CheckCircle2 className="h-3.5 w-3.5" /> Mark answered
-                            </button>
+                            {r.status !== "answered" && (
+                              <button onClick={() => ownAction(() => markAns({ data: { id: r.id } }), "Marked answered.")}
+                                className="w-full text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2">
+                                <CheckCircle2 className="h-3.5 w-3.5" /> Mark answered
+                              </button>
+                            )}
                             <button onClick={() => ownAction(() => remove({ data: { id: r.id } }), "Removed.")}
                               className="w-full text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2 text-destructive">
                               <Trash2 className="h-3.5 w-3.5" /> Remove
@@ -275,14 +317,16 @@ function PrayerMapPage() {
                           </>
                         ) : (
                           <>
-                            <button onClick={() => respond({ data: { requestId: r.id } }).then(() => { toast.success("Sent. Waiting for approval."); setOpenMenu(null); }).catch((e: Error) => toast.error(e.message))}
+                            <button onClick={() => { setEncourageFor(r.id); setEncourageNote(""); setOpenMenu(null); }}
                               className="w-full text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2">
-                              <MessageCircle className="h-3.5 w-3.5" /> Respond
+                              <MessageCircle className="h-3.5 w-3.5" /> Send encouragement
                             </button>
-                            <button onClick={() => connect({ data: { requestId: r.id } }).then(() => { toast.success("Connect request sent."); setOpenMenu(null); }).catch((e: Error) => toast.error(e.message))}
-                              className="w-full text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2">
-                              <Link2 className="h-3.5 w-3.5" /> Request to connect
-                            </button>
+                            {!r.anonymous && (
+                              <button onClick={() => connect({ data: { requestId: r.id } }).then(() => { toast.success("Connect request sent."); setOpenMenu(null); }).catch((e: Error) => toast.error(e.message))}
+                                className="w-full text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2">
+                                <Link2 className="h-3.5 w-3.5" /> Request to connect
+                              </button>
+                            )}
                             <button onClick={() => report({ data: { subjectType: "prayer", subjectId: r.id } }).then(() => { toast.success("Reported."); setOpenMenu(null); qc.invalidateQueries({ queryKey: ["prayer-requests"] }); }).catch((e: Error) => toast.error(e.message))}
                               className="w-full text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2 text-destructive">
                               <Flag className="h-3.5 w-3.5" /> Report
@@ -308,12 +352,17 @@ function PrayerMapPage() {
           <div className="w-full md:max-w-md selah-card p-6 m-3 space-y-4 animate-fade-up" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                {selected.category && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.2em] text-white"
-                    style={{ background: categoryColor(selected.category) }}>
-                    {selected.category}
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {selected.category && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.2em] text-white"
+                      style={{ background: categoryColor(selected.category) }}>
+                      {selected.category}
+                    </span>
+                  )}
+                  {selected.status === "answered" && (
+                    <span className="text-[10px] uppercase tracking-[0.2em] text-success">Answered</span>
+                  )}
+                </div>
                 {selected.lat != null && selected.lng != null && (
                   <p className="text-[11px] text-muted-foreground mt-1">From {guessCountry(selected.lat, selected.lng)}</p>
                 )}
@@ -333,23 +382,85 @@ function PrayerMapPage() {
               </button>
               {selected.user_id !== user?.id ? (
                 <>
-                  <button onClick={() => respond({ data: { requestId: selected.id } }).then(() => toast.success("Sent. Waiting for approval.")).catch((e: Error) => toast.error(e.message))}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-card border border-border px-3.5 py-2 text-xs hover:bg-accent">
-                    <MessageCircle className="h-3.5 w-3.5" /> Respond
+                  <button
+                    onClick={() => {
+                      setEncourageFor(selected.id);
+                      setEncourageNote("");
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-card border border-border px-3.5 py-2 text-xs hover:bg-accent"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" /> Encourage
                   </button>
-                  <button onClick={() => connect({ data: { requestId: selected.id } }).then(() => toast.success("Connect request sent.")).catch((e: Error) => toast.error(e.message))}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-card border border-border px-3.5 py-2 text-xs hover:bg-accent">
-                    <Link2 className="h-3.5 w-3.5" /> Connect
+                  {!selected.anonymous && (
+                    <button onClick={() => connect({ data: { requestId: selected.id } }).then(() => toast.success("Connect request sent.")).catch((e: Error) => toast.error(e.message))}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-card border border-border px-3.5 py-2 text-xs hover:bg-accent">
+                      <Link2 className="h-3.5 w-3.5" /> Connect
+                    </button>
+                  )}
+                  <button
+                    onClick={() =>
+                      report({ data: { subjectType: "prayer", subjectId: selected.id } })
+                        .then(() => {
+                          toast.success("Reported.");
+                          setSelected(null);
+                          qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+                        })
+                        .catch((e: Error) => toast.error(e.message))
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-full bg-card border border-border px-3.5 py-2 text-xs text-destructive hover:bg-accent"
+                  >
+                    <Flag className="h-3.5 w-3.5" /> Report
                   </button>
                 </>
               ) : (
-                <button onClick={() => ownAction(() => markAns({ data: { id: selected.id } }), "Marked answered.")}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-card border border-border px-3.5 py-2 text-xs hover:bg-accent">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Mark answered
-                </button>
+                <>
+                  {selected.status !== "answered" && (
+                    <button onClick={() => ownAction(() => markAns({ data: { id: selected.id } }), "Marked answered.")}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-card border border-border px-3.5 py-2 text-xs hover:bg-accent">
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Mark answered
+                    </button>
+                  )}
+                  <button onClick={() => ownAction(() => remove({ data: { id: selected.id } }), "Removed.")}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-card border border-border px-3.5 py-2 text-xs text-destructive hover:bg-accent">
+                    <Trash2 className="h-3.5 w-3.5" /> Remove
+                  </button>
+                </>
               )}
             </div>
             {selected.user_id === user?.id && <PrayersReceived requestId={selected.id} />}
+          </div>
+        </div>
+      )}
+
+      {encourageFor && (
+        <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-foreground/25 backdrop-blur-sm animate-fade-in" onClick={() => setEncourageFor(null)}>
+          <div className="w-full md:max-w-md selah-card p-5 m-3 space-y-4 animate-fade-up" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-medium">Send encouragement</h2>
+              <button onClick={() => setEncourageFor(null)} aria-label="Close"><X className="h-4 w-4" /></button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Your message goes to the person who shared this prayer once approved.
+            </p>
+            <textarea
+              autoFocus
+              rows={4}
+              maxLength={500}
+              value={encourageNote}
+              onChange={(e) => setEncourageNote(e.target.value)}
+              placeholder="A short word of support…"
+              className="w-full rounded-2xl border border-border bg-background/60 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+            />
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setEncourageFor(null)} className="rounded-full px-4 py-2 text-xs bg-card border border-border hover:bg-accent">Cancel</button>
+              <button
+                onClick={() => encourageMut.mutate({ id: encourageFor, body: encourageNote.trim() })}
+                disabled={!encourageNote.trim() || encourageMut.isPending}
+                className="rounded-full bg-gradient-cta px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50"
+              >
+                {encourageMut.isPending ? "Sending…" : "Send"}
+              </button>
+            </div>
           </div>
         </div>
       )}

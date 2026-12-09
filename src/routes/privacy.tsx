@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
@@ -11,11 +12,16 @@ export const Route = createFileRoute("/privacy")({
 });
 
 function PrivacyPage() {
+  const { user } = useAuth();
   return (
     <div className="max-w-2xl mx-auto px-5 md:px-8 py-10 pb-32 space-y-6 animate-fade-in">
       <header className="space-y-2">
         <h1 className="text-3xl font-semibold tracking-tight">Privacy & Terms</h1>
-        <p className="text-muted-foreground"><Link to="/profile" className="text-primary hover:underline">Back to profile</Link></p>
+        <p className="text-muted-foreground">
+          <Link to={user ? "/profile" : "/truth"} className="text-primary hover:underline">
+            {user ? "Back to profile" : "Back to Selah"}
+          </Link>
+        </p>
       </header>
 
       <section className="selah-card p-5 space-y-3">

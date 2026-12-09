@@ -189,10 +189,19 @@ function PrayerWorldMapImpl({ pins, onSelect, onPlace, placedPin }: Props) {
                 onMouseEnter={() => setActive(c.key)}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (active !== c.key) { setActive(c.key); return; }
+                  setActive(c.key);
                   onSelect?.(c.ids[0]);
                 }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setActive(c.key);
+                    onSelect?.(c.ids[0]);
+                  }
+                }}
                 style={{ cursor: "pointer", opacity: dim ? 0.35 : 1, transition: "opacity 200ms" }}
+                role="button"
                 tabIndex={0}
                 onFocus={() => setActive(c.key)}
                 aria-label={`${c.country} · ${c.category} · ${c.count}`}

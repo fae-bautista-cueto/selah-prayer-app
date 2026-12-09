@@ -185,6 +185,16 @@ function AuthPage() {
           >
             {mode === "magic" ? "Use email & password instead" : "Email me a magic link instead"}
           </button>
+          <p className="pt-2 text-xs text-muted-foreground">
+            Or continue browsing:{" "}
+            <Link to="/truth" className="text-foreground hover:underline underline-offset-4">
+              Truth
+            </Link>{" "}
+            ·{" "}
+            <Link to="/discover" className="text-foreground hover:underline underline-offset-4">
+              Discover
+            </Link>
+          </p>
         </div>
       </div>
     </div>

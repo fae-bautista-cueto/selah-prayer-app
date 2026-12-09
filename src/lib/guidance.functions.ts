@@ -158,42 +158,112 @@ export const generateGuidance = createServerFn({ method: "POST" })
       }
     }
 
-    const apiKey = process.env.LOVABLE_API_KEY;
-    if (!apiKey) throw new Error("AI is not configured. Please try again later.");
-
-    const gateway = createLovableAiGatewayProvider(apiKey);
-    const model = gateway("openai/gpt-5-mini");
-
-    const userPrompt = `The person shares: "${data.input}"${data.category ? `\nCategory hint: ${data.category}` : ""}`;
-
-    async function callOnce(extraSystem?: string) {
-      const result = await generateText({
-        model,
-        system: extraSystem ? `${JSON_SYSTEM_PROMPT}\n\n${extraSystem}` : JSON_SYSTEM_PROMPT,
-        prompt: userPrompt,
-        temperature: 0.35,
-      });
-      return parseGuidance(result.text);
+    const lovableKey = process.env.LOVABLE_API_KEY?.trim();
+    const geminiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!lovableKey && !geminiKey) {
+      throw new Error("AI is not configured. Please try again later.");
     }
 
+    const userPrompt = `The person shares: "${data.input}"${data.category ? `\nCategory hint: ${data.category}` : ""}${data.reference ? `\nPreferred passage reference: ${data.reference}` : ""}`;
+
     let output: z.infer<typeof GuidanceSchema>;
-    try {
-      try {
-        output = await callOnce();
-      } catch (e) {
-        if (e instanceof ParseFailed) {
-          console.warn(`[generateGuidance] PARSE_FAILED preview=${e.preview} — retrying`);
-          output = await callOnce("Reminder: respond with JSON only. No prose, no markdown, no code fences.");
-        } else {
-          throw e;
-        }
+    if (lovableKey) {
+      const gateway = createLovableAiGatewayProvider(lovableKey);
+      const model = gateway("openai/gpt-5-mini");
+
+      async function callOnce(extraSystem?: string) {
+        const result = await generateText({
+          model,
+          system: extraSystem ? `${JSON_SYSTEM_PROMPT}\n\n${extraSystem}` : JSON_SYSTEM_PROMPT,
+          prompt: userPrompt,
+          temperature: 0.35,
+        });
+        return parseGuidance(result.text);
       }
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      console.error("[generateGuidance] AI call failed:", msg);
-      if (msg.includes("429")) throw new Error("Too many requests right now. Please wait a moment and try again.");
-      if (msg.includes("402")) throw new Error("AI credits exhausted. Please add credits in workspace settings.");
-      output = FALLBACK_GUIDANCE;
+
+      try {
+        try {
+          output = await callOnce();
+        } catch (e) {
+          if (e instanceof ParseFailed) {
+            console.warn(`[generateGuidance] PARSE_FAILED preview=${e.preview} — retrying`);
+            output = await callOnce("Reminder: respond with JSON only. No prose, no markdown, no code fences.");
+          } else {
+            throw e;
+          }
+        }
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        console.error("[generateGuidance] AI call failed:", msg);
+        if (msg.includes("429")) throw new Error("Too many requests right now. Please wait a moment and try again.");
+        if (msg.includes("402")) throw new Error("AI credits exhausted. Please add credits in workspace settings.");
+        output = FALLBACK_GUIDANCE;
+      }
+    } else {
+      const [{ GoogleGenAI, ThinkingLevel, Type }, { fetchValidatedPassage }] = await Promise.all([
+        import("@google/genai"),
+        import("./tuxr-bible.server"),
+      ]);
+      const ai = new GoogleGenAI({
+        apiKey: geminiKey,
+        httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+      });
+
+      const response = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: userPrompt,
+        config: {
+          systemInstruction: SYSTEM_PROMPT,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              scripture: {
+                type: Type.OBJECT,
+                properties: {
+                  reference: { type: Type.STRING },
+                  text: { type: Type.STRING },
+                  translation: { type: Type.STRING },
+                },
+                required: ["reference", "text"],
+              },
+              context: {
+                type: Type.OBJECT,
+                properties: {
+                  who_wrote_it: { type: Type.STRING },
+                  who_it_was_written_to: { type: Type.STRING },
+                  what_it_means: { type: Type.STRING },
+                  scholarship_note: { type: Type.STRING, nullable: true },
+                },
+                required: ["who_wrote_it", "who_it_was_written_to", "what_it_means"],
+              },
+            },
+            required: ["scripture", "context"],
+          },
+        },
+      });
+
+      const rawText = response.text?.trim() ?? "";
+      output = parseGuidance(rawText);
+
+      // Verify Scripture verbatim against Tuxr Bible API so verse text is never altered or fabricated.
+      const refToVerify = data.reference || output.scripture.reference;
+      try {
+        const verified = await fetchValidatedPassage(refToVerify, "web");
+        if (verified) {
+          output = {
+            ...output,
+            scripture: {
+              reference: verified.reference,
+              text: verified.text,
+              translation: verified.translationId.toUpperCase(),
+            },
+          };
+        }
+      } catch {
+        // Keep parsed output if Tuxr API is momentarily unreachable
+      }
     }
 
     const { supabase, userId } = context;

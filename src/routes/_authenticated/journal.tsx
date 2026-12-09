@@ -5,7 +5,7 @@ import { listJournal, createJournalEntry, updateJournalEntry, deleteJournalEntry
 import { EmptyState } from "@/components/EmptyState";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BookOpen, MoreVertical, Pencil, Trash2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { KIND_META, MOOD_META, type JournalKind, type Mood } from "@/components/journal/JournalMeta";
@@ -44,18 +44,39 @@ function JournalPage() {
   const update = useServerFn(updateJournalEntry);
   const del = useServerFn(deleteJournalEntry);
   const qc = useQueryClient();
-  const { data = [], isLoading } = useQuery({ queryKey: ["journal"], queryFn: () => list() });
+  const { data = [], isLoading, isError, refetch } = useQuery({ queryKey: ["journal"], queryFn: () => list() });
 
   const [composing, setComposing] = useState<null | { mode: "new" | "edit"; entry?: Entry }>(null);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key === "Escape") setOpenMenu(null);
+    }
+    function onDocClick() {
+      setOpenMenu(null);
+    }
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("click", onDocClick);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("click", onDocClick);
+    };
+  }, [openMenu]);
 
   function startNew() { setComposing({ mode: "new" }); }
   function startEdit(entry: Entry) { setComposing({ mode: "edit", entry }); }
 
   const delMut = useMutation({
     mutationFn: (id: string) => del({ data: { id } }),
-    onSuccess: () => { toast.success("Deleted."); setConfirmDel(null); qc.invalidateQueries({ queryKey: ["journal"] }); },
+    onSuccess: () => {
+      toast.success("Deleted.");
+      setConfirmDel(null);
+      qc.invalidateQueries({ queryKey: ["journal"] });
+      qc.invalidateQueries({ queryKey: ["my-stats"] });
+    },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -86,6 +107,17 @@ function JournalPage() {
             </li>
           ))}
         </ol>
+      ) : isError ? (
+        <div className="selah-card p-6 text-center space-y-3">
+          <p className="text-sm text-muted-foreground">We couldn't load your journal right now.</p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="rounded-full bg-gradient-cta px-4 py-1.5 text-xs font-medium text-primary-foreground shadow-soft"
+          >
+            Try again
+          </button>
+        </div>
       ) : data.length === 0 ? (
         <EmptyState title="Your journal is quiet." description="Saved verses, prayers, and reflections will appear here." action={{ label: "Begin", to: "/truth" }} />
       ) : (
@@ -110,7 +142,7 @@ function JournalPage() {
                       </span>
                     )}
                     <span className="text-xs text-muted-foreground">{format(new Date(e.created_at), "MMM d, yyyy")}</span>
-                    <div className="relative">
+                    <div className="relative" onClick={(ev) => ev.stopPropagation()}>
                       <button onClick={() => setOpenMenu(openMenu === e.id ? null : e.id)} aria-label="More" className="text-muted-foreground hover:text-foreground p-1 rounded-full hover:bg-accent">
                         <MoreVertical className="h-4 w-4" />
                       </button>
@@ -169,7 +201,11 @@ function JournalPage() {
           mode={composing.mode}
           entry={composing.entry}
           onClose={() => setComposing(null)}
-          onSaved={() => { setComposing(null); qc.invalidateQueries({ queryKey: ["journal"] }); }}
+          onSaved={() => {
+            setComposing(null);
+            qc.invalidateQueries({ queryKey: ["journal"] });
+            qc.invalidateQueries({ queryKey: ["my-stats"] });
+          }}
           create={create}
           update={update}
         />
@@ -218,7 +254,7 @@ function ComposeDialog({
   const saveMut = useMutation({
     mutationFn: async () => {
       if (isEdit && entry) {
-        await update({ data: { id: entry.id, body: body.trim() || null, title: title.trim() || undefined, mood, tags } });
+        await update({ data: { id: entry.id, body: body.trim() || null, title: title.trim(), mood, tags } });
       } else {
         await create({ data: {
           kind,
