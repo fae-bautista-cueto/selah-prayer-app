@@ -4,7 +4,7 @@ import { z } from "zod";
 
 export const submitFeedback = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { category: string; body: string }) =>
+  .validator((d: { category: string; body: string }) =>
     z.object({
       category: z.enum(["bug", "feature", "content", "other"]),
       body: z.string().trim().min(3).max(2000),

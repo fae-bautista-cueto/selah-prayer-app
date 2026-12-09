@@ -12,4 +12,19 @@ export default defineConfig({
   tanstackStart: {
     server: { entry: "server" },
   },
+  plugins: [
+    {
+      name: "compat-rolldown-to-rollup-options",
+      apply: "build",
+      enforce: "post",
+      configEnvironment(_name, config) {
+        const build = config.build as
+          | { rolldownOptions?: Record<string, unknown>; rollupOptions?: Record<string, unknown> }
+          | undefined;
+        if (build?.rolldownOptions) {
+          build.rollupOptions = { ...build.rolldownOptions, ...build.rollupOptions };
+        }
+      },
+    },
+  ],
 });

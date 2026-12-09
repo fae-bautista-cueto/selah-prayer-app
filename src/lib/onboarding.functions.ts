@@ -56,7 +56,7 @@ export const getOnboardingStatus = createServerFn({ method: "GET" })
 
 export const upsertOnboardingProfile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: {
+  .validator((data: {
     carrying?: string[];
     carrying_other?: string | null;
     engage?: string[];
@@ -134,7 +134,7 @@ export const getNotificationPreferences = createServerFn({ method: "GET" })
 
 export const upsertNotificationPreferences = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: NotificationPreferences) =>
+  .validator((data: NotificationPreferences) =>
     z.object({
       notify_prayer_commitment: z.boolean(),
       notify_encouragement: z.boolean(),

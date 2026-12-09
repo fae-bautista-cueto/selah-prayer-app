@@ -19,7 +19,7 @@ export const listJournal = createServerFn({ method: "GET" })
 
 export const createJournalEntry = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: {
+  .validator((data: {
     body?: string;
     title?: string;
     kind?: "reflection" | "saved_verse" | "answered_prayer" | "prayer";
@@ -69,7 +69,7 @@ export const createJournalEntry = createServerFn({ method: "POST" })
 
 export const updateJournalEntry = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: {
+  .validator((d: {
     id: string;
     body?: string | null;
     title?: string;
@@ -108,7 +108,7 @@ export const updateJournalEntry = createServerFn({ method: "POST" })
 
 export const deleteJournalEntry = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { id: string }) => z.object({ id: z.string().uuid() }).parse(data))
+  .validator((data: { id: string }) => z.object({ id: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("journal_entries").delete().eq("id", data.id);
     if (error) throw new Error("Couldn't delete entry.");

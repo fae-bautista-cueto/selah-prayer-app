@@ -53,7 +53,7 @@ export const listPrayerRequests = createServerFn({ method: "GET" })
 
 export const createPrayerRequest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: {
+  .validator((data: {
     message: string;
     anonymous?: boolean;
     category?: string;
@@ -91,7 +91,7 @@ export const createPrayerRequest = createServerFn({ method: "POST" })
 
 export const updatePrayerRequest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string; message?: string; category?: string }) =>
+  .validator((d: { id: string; message?: string; category?: string }) =>
     z.object({
       id: z.string().uuid(),
       message: z.string().trim().min(1).max(1000).optional(),
@@ -111,7 +111,7 @@ export const updatePrayerRequest = createServerFn({ method: "POST" })
 
 export const markPrayerAnswered = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d: { id: string }) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("prayer_requests").update({ status: "answered" })
@@ -122,7 +122,7 @@ export const markPrayerAnswered = createServerFn({ method: "POST" })
 
 export const removePrayerRequest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d: { id: string }) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("prayer_requests").delete()
@@ -133,7 +133,7 @@ export const removePrayerRequest = createServerFn({ method: "POST" })
 
 export const offerPrayer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { requestId: string }) =>
+  .validator((data: { requestId: string }) =>
     z.object({ requestId: z.string().uuid() }).parse(data),
   )
   .handler(async ({ data, context }) => {
@@ -149,7 +149,7 @@ export const offerPrayer = createServerFn({ method: "POST" })
 
 export const respondToRequest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { requestId: string; body?: string }) =>
+  .validator((d: { requestId: string; body?: string }) =>
     z.object({
       requestId: z.string().uuid(),
       body: z.string().trim().min(1).max(500).optional(),
@@ -170,7 +170,7 @@ export const respondToRequest = createServerFn({ method: "POST" })
 
 export const requestConnect = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { requestId: string }) =>
+  .validator((d: { requestId: string }) =>
     z.object({ requestId: z.string().uuid() }).parse(d),
   )
   .handler(async ({ data, context }) => {
@@ -228,7 +228,7 @@ async function assertOwnsRequest(requestId: string, userId: string) {
 
 export const listReceivedForRequest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { requestId: string }) => z.object({ requestId: z.string().uuid() }).parse(d))
+  .validator((d: { requestId: string }) => z.object({ requestId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }): Promise<PrayersReceived> => {
     const admin = await assertOwnsRequest(data.requestId, context.userId);
 
@@ -280,7 +280,7 @@ export const listReceivedForRequest = createServerFn({ method: "POST" })
 
 export const decideResponse = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { requestId: string; responseId: string; decision: "approved" | "declined" }) =>
+  .validator((d: { requestId: string; responseId: string; decision: "approved" | "declined" }) =>
     z.object({
       requestId: z.string().uuid(),
       responseId: z.string().uuid(),
@@ -303,7 +303,7 @@ export const decideResponse = createServerFn({ method: "POST" })
 
 export const respondToConnect = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { requestId: string; connectId: string; decision: "accepted" | "declined" }) =>
+  .validator((d: { requestId: string; connectId: string; decision: "accepted" | "declined" }) =>
     z.object({
       requestId: z.string().uuid(),
       connectId: z.string().uuid(),
@@ -324,7 +324,7 @@ export const respondToConnect = createServerFn({ method: "POST" })
 
 export const reportContent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { subjectType: "prayer" | "comment"; subjectId: string; reason?: string }) =>
+  .validator((d: { subjectType: "prayer" | "comment"; subjectId: string; reason?: string }) =>
     z.object({
       subjectType: z.enum(["prayer", "comment"]),
       subjectId: z.string().uuid(),

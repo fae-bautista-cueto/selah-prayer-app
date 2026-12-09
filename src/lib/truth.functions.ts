@@ -29,7 +29,7 @@ const EMOTION_TO_TAG: Record<string, string> = {
 
 export const searchTruth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { query?: string; emotion?: string }) =>
+  .validator((data: { query?: string; emotion?: string }) =>
     z.object({
       query: z.string().trim().max(500).optional(),
       emotion: z.string().max(64).optional(),

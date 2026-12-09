@@ -123,7 +123,7 @@ export function parseStoredContext(raw: string | null | undefined): VerseContext
 
 export const generateGuidance = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { input: string; category?: string; reference?: string }) => {
+  .validator((data: { input: string; category?: string; reference?: string }) => {
     const schema = z.object({
       input: z.string().trim().min(1).max(2000),
       category: z.string().max(64).optional(),
@@ -219,7 +219,7 @@ export const generateGuidance = createServerFn({ method: "POST" })
 
 export const getSession = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { id: string }) => z.object({ id: z.string().uuid() }).parse(data))
+  .validator((data: { id: string }) => z.object({ id: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
     const { data: row, error } = await context.supabase
       .from("sessions")
