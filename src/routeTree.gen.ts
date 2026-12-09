@@ -9,58 +9,42 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as TruthRouteImport } from './routes/truth'
-import { Route as ResetPasswordRouteImport } from './routes/reset-password'
-import { Route as PrivacyRouteImport } from './routes/privacy'
-import { Route as HelpRouteImport } from './routes/help'
-import { Route as GuidelinesRouteImport } from './routes/guidelines'
-import { Route as AuthRouteImport } from './routes/auth'
-import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as OnboardingIndexRouteImport } from './routes/onboarding.index'
-import { Route as OnboardingWelcomeRouteImport } from './routes/onboarding.welcome'
-import { Route as OnboardingVerseRouteImport } from './routes/onboarding.verse'
-import { Route as OnboardingTourRouteImport } from './routes/onboarding.tour'
-import { Route as OnboardingReadyRouteImport } from './routes/onboarding.ready'
-import { Route as OnboardingNotificationsRouteImport } from './routes/onboarding.notifications'
-import { Route as OnboardingIntentionsRouteImport } from './routes/onboarding.intentions'
-import { Route as OnboardingEngageRouteImport } from './routes/onboarding.engage'
-import { Route as OnboardingCarryingRouteImport } from './routes/onboarding.carrying'
-import { Route as OnboardingBackgroundRouteImport } from './routes/onboarding.background'
-import { Route as OnboardingAccountRouteImport } from './routes/onboarding.account'
-import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
-import { Route as AuthenticatedPrayerSearchRouteImport } from './routes/_authenticated/prayer-search'
-import { Route as AuthenticatedPrayerMapRouteImport } from './routes/_authenticated/prayer-map'
+import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
+import { Route as AuthRouteImport } from './routes/auth'
+import { Route as GuidelinesRouteImport } from './routes/guidelines'
+import { Route as HelpRouteImport } from './routes/help'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as TruthRouteImport } from './routes/truth'
 import { Route as AuthenticatedJournalRouteImport } from './routes/_authenticated/journal'
+import { Route as AuthenticatedPrayerMapRouteImport } from './routes/_authenticated/prayer-map'
+import { Route as AuthenticatedPrayerSearchRouteImport } from './routes/_authenticated/prayer-search'
+import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
+import { Route as OnboardingIndexRouteImport } from './routes/onboarding.index'
+import { Route as OnboardingAccountRouteImport } from './routes/onboarding.account'
+import { Route as OnboardingBackgroundRouteImport } from './routes/onboarding.background'
+import { Route as OnboardingCarryingRouteImport } from './routes/onboarding.carrying'
+import { Route as OnboardingEngageRouteImport } from './routes/onboarding.engage'
+import { Route as OnboardingIntentionsRouteImport } from './routes/onboarding.intentions'
+import { Route as OnboardingNotificationsRouteImport } from './routes/onboarding.notifications'
+import { Route as OnboardingReadyRouteImport } from './routes/onboarding.ready'
+import { Route as OnboardingTourRouteImport } from './routes/onboarding.tour'
+import { Route as OnboardingVerseRouteImport } from './routes/onboarding.verse'
+import { Route as OnboardingWelcomeRouteImport } from './routes/onboarding.welcome'
 import { Route as AuthenticatedBibleIndexRouteImport } from './routes/_authenticated/bible.index'
-import { Route as AuthenticatedTruthSessionIdRouteImport } from './routes/_authenticated/truth.$sessionId'
 import { Route as AuthenticatedBibleBookRouteImport } from './routes/_authenticated/bible.$book'
+import { Route as AuthenticatedTruthSessionIdRouteImport } from './routes/_authenticated/truth.$sessionId'
 import { Route as AuthenticatedBibleBookIndexRouteImport } from './routes/_authenticated/bible.$book.index'
 import { Route as AuthenticatedBibleBookChapterRouteImport } from './routes/_authenticated/bible.$book.$chapter'
 
-const TruthRoute = TruthRouteImport.update({
-  id: '/truth',
-  path: '/truth',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ResetPasswordRoute = ResetPasswordRouteImport.update({
-  id: '/reset-password',
-  path: '/reset-password',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PrivacyRoute = PrivacyRouteImport.update({
-  id: '/privacy',
-  path: '/privacy',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const HelpRoute = HelpRouteImport.update({
-  id: '/help',
-  path: '/help',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const GuidelinesRoute = GuidelinesRouteImport.update({
-  id: '/guidelines',
-  path: '/guidelines',
+const AuthenticatedRoute = AuthenticatedRouteImport.update({
+  id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -68,73 +52,39 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedRoute = AuthenticatedRouteImport.update({
-  id: '/_authenticated',
+const GuidelinesRoute = GuidelinesRouteImport.update({
+  id: '/guidelines',
+  path: '/guidelines',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const HelpRoute = HelpRouteImport.update({
+  id: '/help',
+  path: '/help',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OnboardingIndexRoute = OnboardingIndexRouteImport.update({
-  id: '/onboarding/',
-  path: '/onboarding/',
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OnboardingWelcomeRoute = OnboardingWelcomeRouteImport.update({
-  id: '/onboarding/welcome',
-  path: '/onboarding/welcome',
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OnboardingVerseRoute = OnboardingVerseRouteImport.update({
-  id: '/onboarding/verse',
-  path: '/onboarding/verse',
+const TruthRoute = TruthRouteImport.update({
+  id: '/truth',
+  path: '/truth',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OnboardingTourRoute = OnboardingTourRouteImport.update({
-  id: '/onboarding/tour',
-  path: '/onboarding/tour',
-  getParentRoute: () => rootRouteImport,
+const AuthenticatedJournalRoute = AuthenticatedJournalRouteImport.update({
+  id: '/journal',
+  path: '/journal',
+  getParentRoute: () => AuthenticatedRoute,
 } as any)
-const OnboardingReadyRoute = OnboardingReadyRouteImport.update({
-  id: '/onboarding/ready',
-  path: '/onboarding/ready',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OnboardingNotificationsRoute = OnboardingNotificationsRouteImport.update({
-  id: '/onboarding/notifications',
-  path: '/onboarding/notifications',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OnboardingIntentionsRoute = OnboardingIntentionsRouteImport.update({
-  id: '/onboarding/intentions',
-  path: '/onboarding/intentions',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OnboardingEngageRoute = OnboardingEngageRouteImport.update({
-  id: '/onboarding/engage',
-  path: '/onboarding/engage',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OnboardingCarryingRoute = OnboardingCarryingRouteImport.update({
-  id: '/onboarding/carrying',
-  path: '/onboarding/carrying',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OnboardingBackgroundRoute = OnboardingBackgroundRouteImport.update({
-  id: '/onboarding/background',
-  path: '/onboarding/background',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OnboardingAccountRoute = OnboardingAccountRouteImport.update({
-  id: '/onboarding/account',
-  path: '/onboarding/account',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
-  id: '/profile',
-  path: '/profile',
+const AuthenticatedPrayerMapRoute = AuthenticatedPrayerMapRouteImport.update({
+  id: '/prayer-map',
+  path: '/prayer-map',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedPrayerSearchRoute =
@@ -143,19 +93,74 @@ const AuthenticatedPrayerSearchRoute =
     path: '/prayer-search',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
-const AuthenticatedPrayerMapRoute = AuthenticatedPrayerMapRouteImport.update({
-  id: '/prayer-map',
-  path: '/prayer-map',
+const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
-const AuthenticatedJournalRoute = AuthenticatedJournalRouteImport.update({
-  id: '/journal',
-  path: '/journal',
-  getParentRoute: () => AuthenticatedRoute,
+const OnboardingIndexRoute = OnboardingIndexRouteImport.update({
+  id: '/onboarding/',
+  path: '/onboarding/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingAccountRoute = OnboardingAccountRouteImport.update({
+  id: '/onboarding/account',
+  path: '/onboarding/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingBackgroundRoute = OnboardingBackgroundRouteImport.update({
+  id: '/onboarding/background',
+  path: '/onboarding/background',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingCarryingRoute = OnboardingCarryingRouteImport.update({
+  id: '/onboarding/carrying',
+  path: '/onboarding/carrying',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingEngageRoute = OnboardingEngageRouteImport.update({
+  id: '/onboarding/engage',
+  path: '/onboarding/engage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingIntentionsRoute = OnboardingIntentionsRouteImport.update({
+  id: '/onboarding/intentions',
+  path: '/onboarding/intentions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingNotificationsRoute = OnboardingNotificationsRouteImport.update({
+  id: '/onboarding/notifications',
+  path: '/onboarding/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingReadyRoute = OnboardingReadyRouteImport.update({
+  id: '/onboarding/ready',
+  path: '/onboarding/ready',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingTourRoute = OnboardingTourRouteImport.update({
+  id: '/onboarding/tour',
+  path: '/onboarding/tour',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingVerseRoute = OnboardingVerseRouteImport.update({
+  id: '/onboarding/verse',
+  path: '/onboarding/verse',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingWelcomeRoute = OnboardingWelcomeRouteImport.update({
+  id: '/onboarding/welcome',
+  path: '/onboarding/welcome',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedBibleIndexRoute = AuthenticatedBibleIndexRouteImport.update({
   id: '/bible/',
   path: '/bible/',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedBibleBookRoute = AuthenticatedBibleBookRouteImport.update({
+  id: '/bible/$book',
+  path: '/bible/$book',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedTruthSessionIdRoute =
@@ -164,11 +169,6 @@ const AuthenticatedTruthSessionIdRoute =
     path: '/truth/$sessionId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
-const AuthenticatedBibleBookRoute = AuthenticatedBibleBookRouteImport.update({
-  id: '/bible/$book',
-  path: '/bible/$book',
-  getParentRoute: () => AuthenticatedRoute,
-} as any)
 const AuthenticatedBibleBookIndexRoute =
   AuthenticatedBibleBookIndexRouteImport.update({
     id: '/',
@@ -384,46 +384,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/truth': {
-      id: '/truth'
-      path: '/truth'
-      fullPath: '/truth'
-      preLoaderRoute: typeof TruthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/reset-password': {
-      id: '/reset-password'
-      path: '/reset-password'
-      fullPath: '/reset-password'
-      preLoaderRoute: typeof ResetPasswordRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/privacy': {
-      id: '/privacy'
-      path: '/privacy'
-      fullPath: '/privacy'
-      preLoaderRoute: typeof PrivacyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/help': {
-      id: '/help'
-      path: '/help'
-      fullPath: '/help'
-      preLoaderRoute: typeof HelpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/guidelines': {
-      id: '/guidelines'
-      path: '/guidelines'
-      fullPath: '/guidelines'
-      preLoaderRoute: typeof GuidelinesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/auth': {
-      id: '/auth'
-      path: '/auth'
-      fullPath: '/auth'
-      preLoaderRoute: typeof AuthRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated': {
@@ -433,102 +398,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/onboarding/': {
-      id: '/onboarding/'
-      path: '/onboarding'
-      fullPath: '/onboarding/'
-      preLoaderRoute: typeof OnboardingIndexRouteImport
+    '/guidelines': {
+      id: '/guidelines'
+      path: '/guidelines'
+      fullPath: '/guidelines'
+      preLoaderRoute: typeof GuidelinesRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/onboarding/welcome': {
-      id: '/onboarding/welcome'
-      path: '/onboarding/welcome'
-      fullPath: '/onboarding/welcome'
-      preLoaderRoute: typeof OnboardingWelcomeRouteImport
+    '/help': {
+      id: '/help'
+      path: '/help'
+      fullPath: '/help'
+      preLoaderRoute: typeof HelpRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/onboarding/verse': {
-      id: '/onboarding/verse'
-      path: '/onboarding/verse'
-      fullPath: '/onboarding/verse'
-      preLoaderRoute: typeof OnboardingVerseRouteImport
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/onboarding/tour': {
-      id: '/onboarding/tour'
-      path: '/onboarding/tour'
-      fullPath: '/onboarding/tour'
-      preLoaderRoute: typeof OnboardingTourRouteImport
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/onboarding/ready': {
-      id: '/onboarding/ready'
-      path: '/onboarding/ready'
-      fullPath: '/onboarding/ready'
-      preLoaderRoute: typeof OnboardingReadyRouteImport
+    '/truth': {
+      id: '/truth'
+      path: '/truth'
+      fullPath: '/truth'
+      preLoaderRoute: typeof TruthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/onboarding/notifications': {
-      id: '/onboarding/notifications'
-      path: '/onboarding/notifications'
-      fullPath: '/onboarding/notifications'
-      preLoaderRoute: typeof OnboardingNotificationsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/onboarding/intentions': {
-      id: '/onboarding/intentions'
-      path: '/onboarding/intentions'
-      fullPath: '/onboarding/intentions'
-      preLoaderRoute: typeof OnboardingIntentionsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/onboarding/engage': {
-      id: '/onboarding/engage'
-      path: '/onboarding/engage'
-      fullPath: '/onboarding/engage'
-      preLoaderRoute: typeof OnboardingEngageRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/onboarding/carrying': {
-      id: '/onboarding/carrying'
-      path: '/onboarding/carrying'
-      fullPath: '/onboarding/carrying'
-      preLoaderRoute: typeof OnboardingCarryingRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/onboarding/background': {
-      id: '/onboarding/background'
-      path: '/onboarding/background'
-      fullPath: '/onboarding/background'
-      preLoaderRoute: typeof OnboardingBackgroundRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/onboarding/account': {
-      id: '/onboarding/account'
-      path: '/onboarding/account'
-      fullPath: '/onboarding/account'
-      preLoaderRoute: typeof OnboardingAccountRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_authenticated/profile': {
-      id: '/_authenticated/profile'
-      path: '/profile'
-      fullPath: '/profile'
-      preLoaderRoute: typeof AuthenticatedProfileRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
-    '/_authenticated/prayer-search': {
-      id: '/_authenticated/prayer-search'
-      path: '/prayer-search'
-      fullPath: '/prayer-search'
-      preLoaderRoute: typeof AuthenticatedPrayerSearchRouteImport
+    '/_authenticated/journal': {
+      id: '/_authenticated/journal'
+      path: '/journal'
+      fullPath: '/journal'
+      preLoaderRoute: typeof AuthenticatedJournalRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/prayer-map': {
@@ -538,12 +454,96 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPrayerMapRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/journal': {
-      id: '/_authenticated/journal'
-      path: '/journal'
-      fullPath: '/journal'
-      preLoaderRoute: typeof AuthenticatedJournalRouteImport
+    '/_authenticated/prayer-search': {
+      id: '/_authenticated/prayer-search'
+      path: '/prayer-search'
+      fullPath: '/prayer-search'
+      preLoaderRoute: typeof AuthenticatedPrayerSearchRouteImport
       parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/profile': {
+      id: '/_authenticated/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof AuthenticatedProfileRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/onboarding/': {
+      id: '/onboarding/'
+      path: '/onboarding'
+      fullPath: '/onboarding/'
+      preLoaderRoute: typeof OnboardingIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/account': {
+      id: '/onboarding/account'
+      path: '/onboarding/account'
+      fullPath: '/onboarding/account'
+      preLoaderRoute: typeof OnboardingAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/background': {
+      id: '/onboarding/background'
+      path: '/onboarding/background'
+      fullPath: '/onboarding/background'
+      preLoaderRoute: typeof OnboardingBackgroundRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/carrying': {
+      id: '/onboarding/carrying'
+      path: '/onboarding/carrying'
+      fullPath: '/onboarding/carrying'
+      preLoaderRoute: typeof OnboardingCarryingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/engage': {
+      id: '/onboarding/engage'
+      path: '/onboarding/engage'
+      fullPath: '/onboarding/engage'
+      preLoaderRoute: typeof OnboardingEngageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/intentions': {
+      id: '/onboarding/intentions'
+      path: '/onboarding/intentions'
+      fullPath: '/onboarding/intentions'
+      preLoaderRoute: typeof OnboardingIntentionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/notifications': {
+      id: '/onboarding/notifications'
+      path: '/onboarding/notifications'
+      fullPath: '/onboarding/notifications'
+      preLoaderRoute: typeof OnboardingNotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/ready': {
+      id: '/onboarding/ready'
+      path: '/onboarding/ready'
+      fullPath: '/onboarding/ready'
+      preLoaderRoute: typeof OnboardingReadyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/tour': {
+      id: '/onboarding/tour'
+      path: '/onboarding/tour'
+      fullPath: '/onboarding/tour'
+      preLoaderRoute: typeof OnboardingTourRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/verse': {
+      id: '/onboarding/verse'
+      path: '/onboarding/verse'
+      fullPath: '/onboarding/verse'
+      preLoaderRoute: typeof OnboardingVerseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/welcome': {
+      id: '/onboarding/welcome'
+      path: '/onboarding/welcome'
+      fullPath: '/onboarding/welcome'
+      preLoaderRoute: typeof OnboardingWelcomeRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_authenticated/bible/': {
       id: '/_authenticated/bible/'
@@ -552,18 +552,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedBibleIndexRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/truth/$sessionId': {
-      id: '/_authenticated/truth/$sessionId'
-      path: '/truth/$sessionId'
-      fullPath: '/truth/$sessionId'
-      preLoaderRoute: typeof AuthenticatedTruthSessionIdRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/bible/$book': {
       id: '/_authenticated/bible/$book'
       path: '/bible/$book'
       fullPath: '/bible/$book'
       preLoaderRoute: typeof AuthenticatedBibleBookRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/truth/$sessionId': {
+      id: '/_authenticated/truth/$sessionId'
+      path: '/truth/$sessionId'
+      fullPath: '/truth/$sessionId'
+      preLoaderRoute: typeof AuthenticatedTruthSessionIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/bible/$book/': {
