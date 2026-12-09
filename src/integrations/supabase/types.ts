@@ -27,6 +27,7 @@ export type Database = {
           translation: string
           verse: number
         }
+        ComputedFields: never
         Insert: {
           book: string
           book_order: number
@@ -62,6 +63,7 @@ export type Database = {
           requester_id: string
           status: Database["public"]["Enums"]["connect_status"]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -87,6 +89,7 @@ export type Database = {
           lng: number
           name: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           lat: number
@@ -109,6 +112,7 @@ export type Database = {
           id: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           body: string
           category: string
@@ -141,6 +145,7 @@ export type Database = {
           user_id: string
           verse_text: string | null
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -189,6 +194,7 @@ export type Database = {
           id: string
           sender_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           connect_id: string
@@ -214,6 +220,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           notify_circle_activity?: boolean
@@ -243,6 +250,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           carrying?: string[]
           carrying_other?: string | null
@@ -280,6 +288,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           anonymous?: boolean
           category?: string | null
@@ -320,6 +329,7 @@ export type Database = {
           responder_id: string
           status: Database["public"]["Enums"]["response_status"]
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           body?: string | null
@@ -347,6 +357,7 @@ export type Database = {
           request_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -376,6 +387,7 @@ export type Database = {
           display_name: string | null
           id: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -400,6 +412,7 @@ export type Database = {
           subject_owner_id: string | null
           subject_type: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -434,6 +447,7 @@ export type Database = {
           understanding: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           application: string
           category?: string | null
@@ -468,6 +482,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -487,6 +502,7 @@ export type Database = {
           started_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           expires_at: string
           reason?: string | null
@@ -514,6 +530,7 @@ export type Database = {
           who_it_was_written_to: string
           who_wrote_it: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           end_verse_id?: string | null
@@ -564,6 +581,7 @@ export type Database = {
           user_id: string
           verse_id: string
         }
+        ComputedFields: never
         Insert: {
           color?: string
           created_at?: string
@@ -600,6 +618,7 @@ export type Database = {
           text: string
           why_applies: string | null
         }
+        ComputedFields: never
         Insert: {
           book_category: string
           created_at?: string
@@ -628,6 +647,7 @@ export type Database = {
           text: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
