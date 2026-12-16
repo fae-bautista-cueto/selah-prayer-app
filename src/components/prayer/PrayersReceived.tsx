@@ -9,8 +9,12 @@ import {
   respondToConnect,
 } from "@/lib/prayer.functions";
 
+import { useAuth } from "@/hooks/use-auth";
+
 /** What has come back on a prayer you posted: prayers, notes to approve, connect requests. */
 export function PrayersReceived({ requestId }: { requestId: string }) {
+  const { user } = useAuth();
+  const isFirebase = user?.provider === "firebase";
   const qc = useQueryClient();
   const list = useServerFn(listReceivedForRequest);
   const decide = useServerFn(decideResponse);
@@ -19,6 +23,7 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
   const key = ["prayers-received", requestId];
   const { data, isLoading } = useQuery({
     queryKey: key,
+    enabled: !isFirebase,
     queryFn: () => list({ data: { requestId } }),
   });
 
@@ -40,6 +45,8 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
     onSuccess: (_r, v) => { after(); toast.success(v.decision === "accepted" ? "Connection accepted." : "Request declined."); },
     onError: (e: Error) => toast.error(e.message),
   });
+
+  if (isFirebase) return null;
 
   if (isLoading) {
     return <p className="text-xs text-muted-foreground">Checking what's come back…</p>;

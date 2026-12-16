@@ -1,19 +1,28 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BookMarked, BookOpen, Compass, Globe2, Search, Sparkles, User } from "lucide-react";
+import { BookMarked, Globe2, Search, Sparkles, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { getFirebaseUserProfile } from "@/integrations/firebase/client";
+import { PWAInstallButton } from "@/components/pwa/PWAInstallButton";
 
 function useDisplayName() {
   const { user } = useAuth();
   const { data } = useQuery({
-    queryKey: ["profile-identity", user?.id],
+    queryKey: ["profile-identity", user?.id, user?.provider],
     enabled: Boolean(user?.id),
     staleTime: 60_000,
     queryFn: async () => {
       if (!user?.id) return null;
+      if (user.provider === "firebase") {
+        const fbProfile = await getFirebaseUserProfile(user.id).catch(() => null);
+        return {
+          name: fbProfile?.displayName || user.displayName || user.email?.split("@")[0] || null,
+          avatar: fbProfile?.photoUrl || user.avatarUrl || null,
+        };
+      }
       const { data: row } = await supabase
         .from("profiles")
         .select("display_name, avatar_url")
@@ -26,20 +35,18 @@ function useDisplayName() {
     },
   });
   return {
-    name: user ? (data?.name ?? user.email?.split("@")[0] ?? null) : null,
-    avatar: user ? (data?.avatar ?? null) : null,
+    name: user ? (data?.name ?? user.displayName ?? user.email?.split("@")[0] ?? null) : null,
+    avatar: user ? (data?.avatar ?? user.avatarUrl ?? null) : null,
     email: user?.email ?? null,
   };
 }
 
 const items = [
-  { to: "/truth", icon: Sparkles, label: "Truth" },
-  { to: "/discover", icon: Compass, label: "Discover" },
-  { to: "/bible", icon: BookMarked, label: "Bible" },
-  { to: "/prayer-map", icon: Globe2, label: "Prayer Map" },
-  { to: "/prayer-search", icon: Search, label: "Prayer Search" },
-  { to: "/journal", icon: BookOpen, label: "Journal" },
-  { to: "/profile", icon: User, label: "Profile" },
+  { to: "/truth", icon: Sparkles, label: "Truth", shortLabel: "Truth" },
+  { to: "/bible", icon: BookMarked, label: "Bible", shortLabel: "Bible" },
+  { to: "/prayer-map", icon: Globe2, label: "Prayer Map", shortLabel: "Map" },
+  { to: "/prayer-search", icon: Search, label: "Prayer Search", shortLabel: "Prayers" },
+  { to: "/profile", icon: User, label: "Profile", shortLabel: "Profile" },
 ] as const;
 
 function isActive(path: string, to: string) {
@@ -49,23 +56,28 @@ function isActive(path: string, to: string) {
 export function BottomNav() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   return (
-    <nav className="fixed bottom-3 inset-x-2 md:hidden z-40">
-      <ul className="glass mx-auto flex max-w-lg items-center justify-around rounded-full px-1.5 py-2 shadow-soft">
+    <nav
+      aria-label="Primary navigation"
+      className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] inset-x-2 md:hidden z-40"
+    >
+      <ul className="glass mx-auto grid w-full max-w-lg grid-cols-5 items-center gap-0.5 rounded-full px-1.5 py-1.5 shadow-soft">
         {items.map((it) => {
           const active = isActive(path, it.to);
           const Icon = it.icon;
           return (
-            <li key={it.to}>
+            <li key={it.to} className="min-w-0">
               <Link
                 to={it.to}
                 aria-label={it.label}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1.5 transition-all min-w-[46px]",
+                  "flex min-h-[48px] w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 transition-all active:scale-95",
                   active ? "bg-primary text-primary-foreground shadow-soft" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <Icon className="h-[18px] w-[18px]" />
-                <span className={cn("text-[9px] tracking-wide leading-none whitespace-nowrap", active ? "font-medium" : "")}>{it.label}</span>
+                <Icon className="h-[18px] w-[18px] shrink-0" />
+                <span className={cn("max-w-full truncate text-[10px] tracking-tight leading-none", active ? "font-medium" : "")}>
+                  {it.shortLabel}
+                </span>
               </Link>
             </li>
           );
@@ -118,9 +130,12 @@ export function DesktopSidebar() {
           );
         })}
       </ul>
-      {!first && email && (
-        <p className="mt-auto px-3 text-[11px] text-muted-foreground truncate">{email}</p>
-      )}
+      <div className="mt-auto space-y-2 pt-4">
+        <PWAInstallButton variant="sidebar" />
+        {!first && email && (
+          <p className="px-3 text-[11px] text-muted-foreground truncate">{email}</p>
+        )}
+      </div>
     </aside>
   );
 }

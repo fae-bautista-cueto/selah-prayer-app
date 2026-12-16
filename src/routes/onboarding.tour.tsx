@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, BookMarked, Compass, Globe2, Search, Sparkles } from "lucide-react";
+import { ArrowRight, BookMarked, Globe2, Search, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { GUEST_KEY } from "@/components/onboarding/OnboardingLayout";
@@ -19,7 +19,21 @@ function TourPage() {
   useEffect(() => {
     if (loading || !user) return;
     markSignedInState();
-    supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle()
+    if (user.provider === "firebase") {
+      setName(user.displayName ?? user.email?.split("@")[0] ?? null);
+      import("@/integrations/firebase/client")
+        .then(({ getFirebaseUserProfile }) => getFirebaseUserProfile(user.id))
+        .then((profile) => {
+          if (profile?.displayName) setName(profile.displayName);
+        })
+        .catch(() => {});
+      return;
+    }
+    supabase
+      .from("profiles")
+      .select("display_name")
+      .eq("id", user.id)
+      .maybeSingle()
       .then(({ data }) => {
         const n = (data?.display_name as string | null) ?? (user.email?.split("@")[0] ?? null);
         setName(n);
@@ -32,20 +46,14 @@ function TourPage() {
     {
       icon: Sparkles,
       tone: "text-truth",
-      title: "Truth Search",
-      desc: "Type a struggle. We surface verses from across the Bible, with their original context.",
-    },
-    {
-      icon: Compass,
-      tone: "text-primary",
-      title: "Topic Discovery",
-      desc: "Ask any personal question or theme and explore verified Scripture across translations.",
+      title: "Truth",
+      desc: "Share a struggle, emotion, or question in your own words. Explore verified Scripture across Bible translations with clear context.",
     },
     {
       icon: BookMarked,
       tone: "text-truth",
-      title: "Bible & Journal",
-      desc: "Read full chapters, highlight verses, and keep private reflections in one quiet place.",
+      title: "Bible",
+      desc: "Read full chapters, highlight verses, and keep Scripture close at hand in one quiet place.",
     },
     {
       icon: Globe2,
@@ -67,14 +75,14 @@ function TourPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] flex flex-col px-5 py-10 md:px-8 md:py-14 max-w-2xl mx-auto w-full animate-fade-in">
-      <div className="flex-1 flex flex-col justify-center space-y-8">
+    <div className="min-h-[100dvh] flex flex-col px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-6 sm:px-6 md:px-8 md:py-14 max-w-2xl mx-auto w-full animate-fade-in">
+      <div className="flex-1 flex flex-col justify-center space-y-6 sm:space-y-8">
         <div className="space-y-2">
           <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Welcome{name ? `, ${first}` : ""}</p>
           <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-balance">
             Here's what's inside Selah.
           </h1>
-          <p className="text-muted-foreground">Quiet spaces for Scripture, prayer, and reflection — use any of them, anytime.</p>
+          <p className="text-sm sm:text-base text-muted-foreground">Quiet spaces for Scripture, prayer, and reflection — use any of them, anytime.</p>
         </div>
 
         <ul className="space-y-3">
@@ -83,13 +91,13 @@ function TourPage() {
             return (
               <li
                 key={f.title}
-                className="selah-card p-5 flex items-start gap-4 animate-fade-up"
+                className="selah-card p-4 sm:p-5 flex items-start gap-3.5 sm:gap-4 animate-fade-up"
                 style={{ animationDelay: `${i * 80}ms` }}
               >
                 <div className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full bg-background/60 border border-border">
                   <Icon className={`h-4 w-4 ${f.tone}`} />
                 </div>
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <p className="text-sm font-medium">{f.title}</p>
                   <p className="text-sm text-muted-foreground leading-relaxed">{f.desc}</p>
                 </div>
@@ -99,11 +107,11 @@ function TourPage() {
         </ul>
       </div>
 
-      <div className="sticky bottom-0 space-y-3 pt-6 pb-2 bg-gradient-to-t from-background via-background/90 to-transparent">
+      <div className="sticky bottom-0 space-y-3 pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-background via-background/95 to-transparent">
         {user ? (
           <button
             onClick={() => navigate({ to: HOME_ROUTE, replace: true })}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-cta px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.01] active:scale-[0.99]"
+            className="w-full min-h-12 inline-flex items-center justify-center gap-2 rounded-full bg-gradient-cta px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.01] active:scale-[0.99]"
           >
             Enter Selah <ArrowRight className="h-4 w-4" />
           </button>
@@ -111,7 +119,7 @@ function TourPage() {
           <>
             <Link
               to={SIGN_IN_ROUTE}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-cta px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft"
+              className="w-full min-h-12 inline-flex items-center justify-center gap-2 rounded-full bg-gradient-cta px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft"
             >
               {loading ? "One moment…" : "Sign in to continue"} <ArrowRight className="h-4 w-4" />
             </Link>
@@ -119,7 +127,7 @@ function TourPage() {
               <button
                 type="button"
                 onClick={exploreAsGuest}
-                className="text-foreground hover:underline underline-offset-4"
+                className="inline-flex min-h-9 items-center px-1 text-foreground hover:underline underline-offset-4"
               >
                 Or look around first
               </button>{" "}

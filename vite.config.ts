@@ -12,6 +12,31 @@ export default defineConfig({
   tanstackStart: {
     server: { entry: "server" },
   },
+  vite: {
+    optimizeDeps: {
+      entries: ["src/routes/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}"],
+      include: [
+        "lucide-react",
+        "@supabase/supabase-js",
+        "@lovable.dev/cloud-auth-js",
+        "@tanstack/react-query",
+        "sonner",
+        "date-fns",
+        "clsx",
+        "tailwind-merge",
+        "class-variance-authority",
+        "@radix-ui/react-avatar",
+        "@radix-ui/react-dialog",
+        "@radix-ui/react-slot",
+        "@radix-ui/react-switch",
+        "d3-geo",
+        "topojson-client",
+        "@vis.gl/react-google-maps",
+        "@googlemaps/markerclusterer",
+        "zod",
+      ],
+    },
+  },
   plugins: [
     {
       name: "compat-rolldown-to-rollup-options",

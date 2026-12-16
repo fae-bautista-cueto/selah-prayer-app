@@ -149,21 +149,21 @@ export function ChapterReaderDrawer({
 
   return (
     <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[88vh] w-full max-w-2xl flex-col gap-0 overflow-hidden rounded-3xl border border-border/80 bg-background p-0 shadow-2xl">
+      <DialogContent className="flex max-h-[90dvh] w-[calc(100vw-1rem)] max-w-2xl flex-col gap-0 overflow-hidden rounded-2xl border border-border/80 bg-background p-0 shadow-2xl sm:w-full sm:rounded-3xl">
         {/* Header */}
-        <DialogHeader className="border-b border-border/70 px-6 py-5 pr-12 text-left">
+        <DialogHeader className="border-b border-border/70 px-4 py-4 pr-14 text-left sm:px-6 sm:py-5">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-              <BookOpen className="h-3.5 w-3.5 text-primary" />
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+              <BookOpen className="h-3.5 w-3.5 shrink-0 text-primary" />
               <span>Full Chapter</span>
               {result?.ok && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span>{result.translation.name}</span>
+                  <span className="truncate">{result.translation.name}</span>
                 </>
               )}
             </div>
-            <DialogTitle className="mt-1.5 text-2xl font-medium tracking-tight text-foreground">
+            <DialogTitle className="mt-1.5 text-xl font-medium tracking-tight text-foreground sm:text-2xl">
               {result?.ok ? result.book.name : target?.bookName} {chapterNum}
             </DialogTitle>
             <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
@@ -173,11 +173,11 @@ export function ChapterReaderDrawer({
         </DialogHeader>
 
         {/* Controls strip: translation switcher + chapter prev/next */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-secondary/35 px-6 py-3">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-2.5 border-b border-border/60 bg-secondary/35 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex min-w-0 items-center gap-2">
             <label
               htmlFor="chapter-reader-translation"
-              className="text-xs font-medium text-muted-foreground"
+              className="shrink-0 text-xs font-medium text-muted-foreground"
             >
               Translation
             </label>
@@ -189,7 +189,7 @@ export function ChapterReaderDrawer({
                 setReaderTranslation(next);
                 onTranslationChange(next);
               }}
-              className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground shadow-2xs transition focus:border-primary focus:outline-none"
+              className="min-h-10 min-w-0 flex-1 truncate rounded-xl border border-border bg-background px-3 py-1.5 text-base font-medium text-foreground shadow-2xs transition focus:border-primary focus:outline-none sm:flex-initial sm:text-xs"
             >
               {translations.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -209,7 +209,7 @@ export function ChapterReaderDrawer({
               type="button"
               disabled={!canPrev || loading}
               onClick={() => setChapterNum((c) => Math.max(1, c - 1))}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40 sm:flex-initial"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
               Prev
@@ -218,7 +218,7 @@ export function ChapterReaderDrawer({
               type="button"
               disabled={!canNext || loading}
               onClick={() => setChapterNum((c) => c + 1)}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40 sm:flex-initial"
             >
               Next
               <ChevronRight className="h-3.5 w-3.5" />
@@ -227,7 +227,7 @@ export function ChapterReaderDrawer({
         </div>
 
         {/* Scrollable chapter body */}
-        <div className="flex-1 overflow-y-auto px-6 py-6 sm:px-8">
+        <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-8 sm:py-6">
           {loading && (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -244,7 +244,7 @@ export function ChapterReaderDrawer({
               <button
                 type="button"
                 onClick={() => setRetryToken((n) => n + 1)}
-                className="mt-4 inline-flex items-center rounded-full border border-border bg-background px-4 py-1.5 text-xs font-medium text-foreground transition hover:bg-secondary"
+                className="mt-4 inline-flex min-h-10 items-center rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground transition hover:bg-secondary"
               >
                 Try again
               </button>
@@ -252,7 +252,7 @@ export function ChapterReaderDrawer({
           )}
 
           {!loading && result?.ok && (
-            <article className="space-y-3">
+            <article className="space-y-2.5 sm:space-y-3">
               {result.verses.map((v) => {
                 const startV = target?.highlightStartVerse;
                 const endV = target?.highlightEndVerse ?? startV;
@@ -278,22 +278,22 @@ export function ChapterReaderDrawer({
                       }
                     }}
                     className={cn(
-                      "group flex items-baseline gap-3 rounded-xl px-3 py-2 text-left transition cursor-pointer",
+                      "group flex items-baseline gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition cursor-pointer sm:gap-3 sm:px-3",
                       isHighlighted
                         ? "bg-journal/12 ring-1 ring-journal/30"
-                        : "hover:bg-secondary/50",
+                        : "hover:bg-secondary/50 active:bg-secondary/70",
                     )}
                     title={`Copy ${result.book.name} ${result.chapter}:${v.verse}`}
                   >
                     <span className="w-6 shrink-0 select-none text-right font-mono text-xs tabular-nums text-muted-foreground">
                       {v.verse}
                     </span>
-                    <p className="flex-1 text-[1.03125rem] leading-[1.8] text-foreground">
+                    <p className="flex-1 text-base leading-[1.8] text-foreground sm:text-[1.03125rem]">
                       {v.text}
                     </p>
-                    <span className="shrink-0 opacity-0 transition group-hover:opacity-100">
+                    <span className="shrink-0 opacity-45 transition sm:opacity-0 sm:group-hover:opacity-100">
                       {copiedVerse === v.verse ? (
-                        <Check className="h-3.5 w-3.5 text-success" />
+                        <Check className="h-4 w-4 text-success" />
                       ) : (
                         <Copy className="h-3.5 w-3.5 text-muted-foreground" />
                       )}
@@ -306,8 +306,8 @@ export function ChapterReaderDrawer({
         </div>
 
         {/* Footer attribution + optional deep link into Selah's Bible reader for signed-in users */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-secondary/25 px-6 py-3.5 text-xs text-muted-foreground">
-          <span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-secondary/25 px-4 py-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] text-xs text-muted-foreground sm:px-6 sm:py-3.5">
+          <span className="min-w-0 truncate">
             {result?.ok
               ? `${result.translation.name} (${result.translation.id.toUpperCase()}) · Tuxr Bible API`
               : "Tuxr Bible API"}
@@ -317,9 +317,9 @@ export function ChapterReaderDrawer({
               to="/bible/$book/$chapter"
               params={{ book: localBook.slug, chapter: String(chapterNum) }}
               onClick={onClose}
-              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+              className="inline-flex min-h-9 items-center gap-1 font-medium text-primary hover:underline"
             >
-              Open in Selah Bible Reader
+              Open in Bible Reader
               <ExternalLink className="h-3 w-3" />
             </Link>
           )}

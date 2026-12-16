@@ -25,15 +25,15 @@ export function SoftSignupModal({ open, onClose, reason, forced, title }: Props)
       aria-modal="true"
     >
       <div
-        className="w-full md:max-w-sm selah-card p-6 m-3 space-y-4 animate-fade-up"
+        className="max-h-[88dvh] overflow-y-auto w-full md:max-w-sm selah-card rounded-t-3xl md:rounded-3xl p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:p-6 md:m-3 space-y-4 animate-fade-up"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between">
-          <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-gradient-cta shadow-soft">
+          <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-gradient-cta shadow-soft">
             <Sparkles className="h-4 w-4 text-primary-foreground" />
           </div>
           {!forced && (
-            <button onClick={onClose} aria-label="Close" className="text-muted-foreground hover:text-foreground">
+            <button onClick={onClose} aria-label="Close" className="-mr-1.5 -mt-1.5 flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground">
               <X className="h-4 w-4" />
             </button>
           )}
@@ -44,23 +44,23 @@ export function SoftSignupModal({ open, onClose, reason, forced, title }: Props)
             {reason ?? "Create a free account to keep your verses, prayers, and reflections in one quiet place."}
           </p>
         </div>
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <button
             onClick={() => { onClose(); navigate({ to: "/onboarding/account" }); }}
-            className="w-full rounded-full bg-gradient-cta px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-soft active:scale-[0.98]"
+            className="w-full min-h-12 rounded-full bg-gradient-cta px-4 py-3 text-sm font-medium text-primary-foreground shadow-soft active:scale-[0.98]"
           >
             Create free account
           </button>
           <button
             onClick={() => { onClose(); navigate({ to: "/auth" }); }}
-            className="w-full rounded-full border border-border bg-card px-4 py-2.5 text-sm hover:bg-accent"
+            className="w-full min-h-12 rounded-full border border-border bg-card px-4 py-3 text-sm font-medium hover:bg-accent"
           >
             I already have an account
           </button>
           {!forced && (
             <button
               onClick={onClose}
-              className="block mx-auto text-xs text-muted-foreground hover:text-foreground pt-1"
+              className="mx-auto flex min-h-10 items-center justify-center px-4 text-xs text-muted-foreground hover:text-foreground"
             >
               Not now
             </button>

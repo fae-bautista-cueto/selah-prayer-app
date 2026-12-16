@@ -1,15 +1,11 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
 import { getSession, parseStoredContext } from "@/lib/guidance.functions";
-import { createJournalEntry } from "@/lib/journal.functions";
 import { BIBLE_BOOKS } from "@/lib/bible-books";
 import { toast } from "sonner";
-import { BookmarkPlus, BookMarked, BookOpen, ChevronLeft, Sparkles, User, Users, X } from "lucide-react";
-import { MoodPicker } from "@/components/journal/MoodPicker";
-import { TagsEditor } from "@/components/journal/TagsEditor";
-import type { Mood } from "@/components/journal/JournalMeta";
+import { BookMarked, BookOpen, Check, ChevronLeft, Copy, Sparkles, User, Users } from "lucide-react";
 import { LoadingScreen } from "@/components/LoadingScreen";
 
 function resolveChapterLink(ref: string | null | undefined): { book: string; chapter: string; label: string } | null {
@@ -43,14 +39,8 @@ export const Route = createFileRoute("/_authenticated/truth/$sessionId")({
 
 function TruthSession() {
   const { sessionId } = Route.useParams();
-  const navigate = useNavigate();
-  const qc = useQueryClient();
   const fetchSession = useServerFn(getSession);
-  const journal = useServerFn(createJournalEntry);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [reflection, setReflection] = useState("");
-  const [mood, setMood] = useState<Mood | null>(null);
-  const [tags, setTags] = useState<string[]>(["scripture"]);
+  const [copied, setCopied] = useState(false);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["session", sessionId],
@@ -60,26 +50,17 @@ function TruthSession() {
   const ctx = useMemo(() => parseStoredContext(data?.context), [data?.context]);
   const chapterLink = useMemo(() => resolveChapterLink(data?.scripture_ref), [data?.scripture_ref]);
 
-  const saveMut = useMutation({
-    mutationFn: () => journal({
-      data: {
-        kind: "saved_verse",
-        sessionId,
-        reference: data?.scripture_ref ?? "",
-        verseText: data?.scripture_text ?? "",
-        body: reflection.trim() || undefined,
-        mood: mood ?? undefined,
-        tags,
-      },
-    }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["journal"] });
-      qc.invalidateQueries({ queryKey: ["my-stats"] });
-      toast.success("Saved to your journal.");
-      navigate({ to: "/journal" });
-    },
-    onError: (e: Error) => toast.error(e.message || "Couldn't save."),
-  });
+  async function handleCopy() {
+    if (!data?.scripture_text) return;
+    try {
+      await navigator.clipboard.writeText(`“${data.scripture_text}” — ${data.scripture_ref ?? ""}`.trim());
+      setCopied(true);
+      toast.success("Copied verse.");
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast.error("Couldn't copy verse.");
+    }
+  }
 
   if (isLoading) return <LoadingScreen variant="inline" />;
   if (error || !data) {
@@ -94,27 +75,27 @@ function TruthSession() {
   }
 
   return (
-    <article className="mx-auto max-w-3xl px-5 py-10 pb-32 md:px-8 md:py-14 animate-fade-in">
-      <div className="mb-6">
+    <article className="mx-auto max-w-3xl px-4 py-6 pb-12 sm:px-6 md:px-8 md:py-14 animate-fade-in">
+      <div className="mb-4 sm:mb-6">
         <Link
           to="/truth"
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+          className="inline-flex min-h-10 -ml-1.5 items-center gap-1 rounded-lg px-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           <ChevronLeft className="h-3.5 w-3.5" /> Back to Truth
         </Link>
       </div>
 
-      <section className="space-y-5 animate-fade-up">
+      <section className="space-y-4 sm:space-y-5 animate-fade-up">
         <span className="inline-flex items-center gap-2 rounded-full bg-gradient-truth px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
           <Sparkles className="h-3 w-3" /> The Truth Layer
         </span>
         <p className="text-xs font-medium uppercase tracking-[0.25em] text-truth">{data.scripture_ref}</p>
-        <h1 className="text-balance text-3xl font-semibold leading-tight text-foreground md:text-5xl">
+        <h1 className="text-balance text-2xl font-semibold leading-tight text-foreground sm:text-3xl md:text-5xl">
           {data.scripture_text}
         </h1>
       </section>
 
-      <section className="glass mt-10 border-l-[3px] border-l-truth p-6 shadow-soft animate-fade-up md:p-8 space-y-5">
+      <section className="glass mt-8 border-l-[3px] border-l-truth p-5 shadow-soft animate-fade-up sm:mt-10 sm:p-6 md:p-8 space-y-5">
         <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-truth">
           <BookOpen className="h-3.5 w-3.5" /> Context
         </div>
@@ -129,7 +110,7 @@ function TruthSession() {
           <ContextRow icon={<Sparkles className="h-3.5 w-3.5" />} label="What it means">{ctx.what_it_means}</ContextRow>
         )}
         {ctx.scholarship_note && (
-          <p className="rounded-xl bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+          <p className="rounded-xl bg-muted/40 p-3.5 text-xs leading-relaxed text-muted-foreground">
             <span className="font-medium text-foreground">Where scholars differ.</span> {ctx.scholarship_note}
           </p>
         )}
@@ -138,69 +119,26 @@ function TruthSession() {
         )}
       </section>
 
-      <section className="flex flex-wrap justify-center gap-3 pt-8 animate-fade-in">
-        <button
-          onClick={() => setSheetOpen(true)}
-          className="inline-flex items-center gap-2 rounded-full bg-gradient-cta px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.02]"
-        >
-          <BookmarkPlus className="h-4 w-4" />
-          Save to journal
-        </button>
+      <section className="flex flex-col justify-center gap-3 pt-8 sm:flex-row sm:flex-wrap animate-fade-in">
         {chapterLink && (
           <Link
             to="/bible/$book/$chapter"
             params={{ book: chapterLink.book, chapter: chapterLink.chapter }}
-            className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-5 py-2.5 text-sm text-foreground hover:bg-accent transition-colors"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-gradient-cta px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.02] sm:w-auto"
           >
-            <BookMarked className="h-4 w-4 text-primary" />
+            <BookMarked className="h-4 w-4" />
             Read {chapterLink.label}
           </Link>
         )}
+        <button
+          type="button"
+          onClick={handleCopy}
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-border bg-card px-5 py-2.5 text-sm font-medium text-foreground hover:bg-accent transition-colors sm:w-auto"
+        >
+          {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4 text-primary" />}
+          {copied ? "Copied" : "Copy verse"}
+        </button>
       </section>
-
-      {sheetOpen && (
-        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-foreground/20 backdrop-blur-sm animate-fade-in" onClick={() => setSheetOpen(false)}>
-          <div className="w-full md:max-w-lg selah-card p-5 m-3 space-y-4 animate-fade-up max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-medium">Save verse</h2>
-              <button onClick={() => setSheetOpen(false)} aria-label="Close"><X className="h-4 w-4" /></button>
-            </div>
-
-            <blockquote className="rounded-2xl border-l-[3px] border-l-truth bg-truth/10 p-3">
-              <p className="text-sm italic text-foreground/85">"{data.scripture_text}"</p>
-              <p className="mt-1 text-[11px] uppercase tracking-[0.2em] text-truth">{data.scripture_ref}</p>
-            </blockquote>
-
-            <textarea
-              autoFocus
-              value={reflection}
-              onChange={(e) => setReflection(e.target.value)}
-              rows={5}
-              maxLength={4000}
-              placeholder="Your reflection on this verse (optional)…"
-              className="w-full rounded-2xl border border-border bg-background/60 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
-            />
-
-            <div className="space-y-2">
-              <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Mood</p>
-              <MoodPicker value={mood} onChange={setMood} />
-            </div>
-
-            <div className="space-y-2">
-              <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Tags</p>
-              <TagsEditor value={tags} onChange={setTags} suggestions={["scripture", "comfort"]} />
-            </div>
-
-            <div className="flex flex-wrap gap-2 justify-end pt-2">
-              <button onClick={() => setSheetOpen(false)} className="rounded-full px-4 py-2 text-sm bg-card border border-border hover:bg-accent">Cancel</button>
-              <button onClick={() => saveMut.mutate()} disabled={saveMut.isPending}
-                className="rounded-full bg-gradient-cta px-4 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50">
-                {saveMut.isPending ? "Saving…" : "Save"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </article>
   );
 }

@@ -1,0 +1,63 @@
+{
+  "id": "/",
+  "name": "Selah — Truth & Prayer",
+  "short_name": "Selah",
+  "description": "A quiet space for biblical truth, Scripture across translations, and global prayer.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#FAF8F4",
+  "background_color": "#FAF8F4",
+  "categories": ["lifestyle", "books", "education"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Find Truth",
+      "short_name": "Truth",
+      "description": "Search Scripture by struggle, emotion, or question",
+      "url": "/truth",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Read Bible",
+      "short_name": "Bible",
+      "description": "Open the Bible reader",
+      "url": "/bible",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Prayer Map",
+      "short_name": "Map",
+      "description": "Pray with believers around the world",
+      "url": "/prayer-map",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Prayer Search",
+      "short_name": "Prayers",
+      "description": "Find prayers to lift up by country and category",
+      "url": "/prayer-search",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

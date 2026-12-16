@@ -12,6 +12,8 @@ import {
 } from "@tanstack/react-router";
 import { Toaster } from "@/components/ui/sonner";
 import { BottomNav, DesktopSidebar } from "@/components/nav/AppNav";
+import { PWAInstallButton } from "@/components/pwa/PWAInstallButton";
+import { OfflineIndicator } from "@/components/pwa/OfflineIndicator";
 
 import appCss from "../styles.css?url";
 import { LoadingScreen } from "@/components/LoadingScreen";
@@ -30,9 +32,47 @@ function NotFoundComponent() {
   );
 }
 
+const CHUNK_RELOAD_KEY = "selah:chunk-reload-ts";
+
+function isDynamicImportError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? "");
+  return (
+    msg.includes("Failed to fetch dynamically imported module") ||
+    msg.includes("Importing a module script failed") ||
+    msg.includes("error loading dynamically imported module") ||
+    msg.includes("ChunkLoadError")
+  );
+}
+
+function reloadOnceForStaleChunk(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? "0");
+    if (Date.now() - last < 15_000) return false;
+    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+    window.location.reload();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
-  console.error(error);
   const router = useRouter();
+  const isChunkErr = isDynamicImportError(error);
+
+  useEffect(() => {
+    if (isChunkErr) {
+      reloadOnceForStaleChunk();
+    } else {
+      console.error(error);
+    }
+  }, [error, isChunkErr]);
+
+  if (isChunkErr) {
+    return <LoadingScreen variant="fullscreen" caption="Refreshing…" />;
+  }
+
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
       <div className="max-w-md rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
@@ -58,6 +98,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "Selah — Truth and prayer in moments of need" },
       { name: "description", content: "A quiet space for biblical truth, prayer, and reflection." },
       { name: "theme-color", content: "#FAF8F4" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
+      { name: "apple-mobile-web-app-title", content: "Selah" },
       { property: "og:title", content: "Selah — Truth and prayer in moments of need" },
       { name: "twitter:title", content: "Selah — Truth and prayer in moments of need" },
       { property: "og:description", content: "A quiet space for biblical truth, prayer, and reflection." },
@@ -67,7 +111,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:card", content: "summary_large_image" },
       { property: "og:type", content: "website" },
     ],
-    links: [{ rel: "stylesheet", href: appCss }],
+    links: [
+      { rel: "stylesheet", href: appCss },
+      { rel: "manifest", href: "/manifest.json" },
+      { rel: "icon", type: "image/svg+xml", href: "/icon.svg" },
+      { rel: "icon", type: "image/png", sizes: "192x192", href: "/pwa-192x192.png" },
+      { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
+    ],
   }),
   shellComponent: RootShell,
   component: RootComponent,
@@ -104,19 +154,74 @@ function RootComponent() {
       router.invalidate();
       if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
     });
-    return () => sub.subscription.unsubscribe();
+
+    let unsubFb: (() => void) | undefined;
+    let mounted = true;
+    let lastFbUid: string | null | undefined;
+    import("@/integrations/firebase/client")
+      .then(async ({ getFirebaseAuth }) => {
+        if (!mounted) return;
+        const fbAuth = getFirebaseAuth();
+        if (!fbAuth) return;
+        const { onAuthStateChanged } = await import("firebase/auth");
+        if (!mounted) return;
+        unsubFb = onAuthStateChanged(fbAuth, (fbUser) => {
+          const nextUid = fbUser?.uid ?? null;
+          if (lastFbUid === undefined) {
+            lastFbUid = nextUid;
+            return;
+          }
+          if (nextUid !== lastFbUid) {
+            lastFbUid = nextUid;
+            router.invalidate();
+            if (nextUid) queryClient.invalidateQueries();
+          }
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+      unsubFb?.();
+    };
   }, [router, queryClient]);
 
+  // Recover seamlessly if a split route module becomes stale after a dev re-optimization or deploy.
+  useEffect(() => {
+    function onPreloadError(event: Event) {
+      if (reloadOnceForStaleChunk()) event.preventDefault();
+    }
+    window.addEventListener("vite:preloadError", onPreloadError);
+    return () => window.removeEventListener("vite:preloadError", onPreloadError);
+  }, []);
+
+
+  // Register the PWA service worker so Android/Chromium recognizes installability and offline support.
+  useEffect(() => {
+    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
+      // Service worker registration can fail in restricted private tabs; degrade silently.
+    });
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
-      <div className="min-h-screen flex w-full">
+      <div className="min-h-screen flex w-full max-w-full overflow-x-clip">
         {!hideChrome && <DesktopSidebar />}
-        <main className="flex-1 pb-20 md:pb-0">
+        <main
+          className={
+            hideChrome
+              ? "flex-1 min-w-0 overflow-x-clip"
+              : "flex-1 min-w-0 overflow-x-clip pt-[env(safe-area-inset-top)] pb-[calc(6rem+env(safe-area-inset-bottom))] md:pt-0 md:pb-0"
+          }
+        >
           <Outlet />
         </main>
+        {!hideChrome && <PWAInstallButton variant="mobile-banner" />}
         {!hideChrome && <BottomNav />}
       </div>
+      <OfflineIndicator />
       <Toaster position="top-center" />
     </QueryClientProvider>
   );

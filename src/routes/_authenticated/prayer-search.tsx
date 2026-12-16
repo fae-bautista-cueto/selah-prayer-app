@@ -5,7 +5,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { Search, HandHeart, MessageCircle, RefreshCw, X } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
-import { listPrayerRequests, offerPrayer, respondToRequest } from "@/lib/prayer.functions";
+import { listPrayerRequests, offerPrayer, respondToRequest, type PrayerRequestRow } from "@/lib/prayer.functions";
+import { listFirebasePrayers, offerFirebasePrayer } from "@/integrations/firebase/client";
 import { guessCountry } from "@/lib/regions";
 import { useCountries } from "@/hooks/use-countries";
 import { categoryColor } from "@/lib/mapStyle";
@@ -36,9 +37,22 @@ function PrayerSearchPage() {
   const [encourageFor, setEncourageFor] = useState<string | null>(null);
   const [note, setNote] = useState("");
 
+  const isFirebase = user?.provider === "firebase";
+
   const { data, isLoading, refetch, isFetching } = useQuery({
-    queryKey: ["prayer-requests"],
-    queryFn: () => list(),
+    queryKey: ["prayer-requests", user?.provider],
+    enabled: Boolean(user),
+    queryFn: async () => {
+      if (isFirebase && user) {
+        try {
+          const rows = await listFirebasePrayers(user.id);
+          return { items: rows as PrayerRequestRow[], error: null };
+        } catch (err) {
+          return { items: [] as PrayerRequestRow[], error: err instanceof Error ? err.message : "Couldn't load prayers." };
+        }
+      }
+      return list();
+    },
     staleTime: 30_000,
   });
 
@@ -61,7 +75,13 @@ function PrayerSearchPage() {
   const hasMore = filtered.length > visible.length;
 
   const prayMut = useMutation({
-    mutationFn: (id: string) => pray({ data: { requestId: id } }),
+    mutationFn: async (id: string) => {
+      if (isFirebase) {
+        await offerFirebasePrayer(id);
+      } else {
+        await pray({ data: { requestId: id } });
+      }
+    },
     onSuccess: () => {
       toast.success("You committed to pray.");
       qc.invalidateQueries({ queryKey: ["prayer-requests"] });
@@ -71,13 +91,16 @@ function PrayerSearchPage() {
   });
 
   const encourageMut = useMutation({
-    mutationFn: ({ id, body }: { id: string; body: string }) => respond({ data: { requestId: id, body } }),
+    mutationFn: async ({ id, body }: { id: string; body: string }) => {
+      if (isFirebase) return;
+      await respond({ data: { requestId: id, body } });
+    },
     onSuccess: () => { toast.success("Encouragement sent. Waiting for approval."); setEncourageFor(null); setNote(""); },
     onError: (e: Error) => toast.error(e.message),
   });
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 pb-32 md:px-8 md:py-14 space-y-8 animate-fade-in">
+    <div className="mx-auto max-w-4xl px-4 py-6 pb-12 sm:px-6 md:px-8 md:py-14 space-y-6 sm:space-y-8 animate-fade-in">
       <header>
         <span className="inline-flex items-center gap-2 rounded-full bg-gradient-prayer px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
           <Search className="h-3 w-3" /> Prayer Search
@@ -89,25 +112,25 @@ function PrayerSearchPage() {
       </header>
 
       {loadError && (
-        <div className="selah-card flex items-center justify-between gap-3 p-4 text-sm">
+        <div className="selah-card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
           <p className="text-muted-foreground">Couldn't load prayer requests right now.</p>
           <button
             onClick={() => refetch()}
             disabled={isFetching}
-            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-cta px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-gradient-cta px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50"
           >
-            <RefreshCw className={`h-3 w-3 ${isFetching ? "animate-spin" : ""}`} /> Retry
+            <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} /> Retry
           </button>
         </div>
       )}
 
-      <section className="selah-card p-4 md:p-5 space-y-3">
+      <section className="selah-card p-4 md:p-5 space-y-3.5">
         <div className="flex flex-wrap gap-2 items-center">
-          <label className="text-xs text-muted-foreground">Country</label>
+          <label className="text-xs font-medium text-muted-foreground">Country</label>
           <select
             value={country}
             onChange={(e) => { setCountry(e.target.value); setPage(1); }}
-            className="rounded-full border border-border bg-card px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+            className="min-h-11 max-w-full min-w-0 flex-1 sm:flex-initial truncate rounded-full border border-border bg-card px-3.5 py-2 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-ring"
           >
             <option value="">Anywhere</option>
             {countries.map(r => <option key={r.code} value={r.code}>{r.name}</option>)}
@@ -118,7 +141,7 @@ function PrayerSearchPage() {
           <button
             onClick={() => { setCat(null); setPage(1); }}
             aria-pressed={cat === null}
-            className={cn("rounded-full px-3.5 py-1.5 text-xs font-medium border transition-all active:scale-[0.97]",
+            className={cn("inline-flex min-h-10 items-center rounded-full px-4 py-2 text-xs font-medium border transition-all active:scale-[0.97]",
               cat === null ? "bg-foreground text-background border-transparent" : "bg-card border-border text-foreground hover:border-primary/40")}
           >
             All
@@ -132,7 +155,7 @@ function PrayerSearchPage() {
                 onClick={() => { setCat(active ? null : c); setPage(1); }}
                 aria-pressed={active}
                 style={active ? { backgroundColor: color, borderColor: color, color: "#fff" } : undefined}
-                className={cn("rounded-full px-3.5 py-1.5 text-xs font-medium border transition-all active:scale-[0.97]",
+                className={cn("inline-flex min-h-10 items-center rounded-full px-4 py-2 text-xs font-medium border transition-all active:scale-[0.97]",
                   !active && "bg-card border-border text-foreground hover:border-primary/40")}
               >
                 <span className="inline-flex items-center gap-1.5">
@@ -196,15 +219,15 @@ function PrayerSearchPage() {
                       <button
                         onClick={() => prayMut.mutate(r.id)}
                         disabled={prayMut.isPending}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-gradient-prayer px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50 active:scale-[0.97]"
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-gradient-prayer px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50 active:scale-[0.97]"
                       >
-                        <HandHeart className="h-3 w-3" /> Commit to pray
+                        <HandHeart className="h-3.5 w-3.5" /> Commit to pray
                       </button>
                       <button
                         onClick={() => { setEncourageFor(r.id); setNote(""); }}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-card border border-border px-3.5 py-1.5 text-xs hover:bg-accent active:scale-[0.97]"
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-card border border-border px-4 py-2 text-xs font-medium hover:bg-accent active:scale-[0.97]"
                       >
-                        <MessageCircle className="h-3 w-3" /> Encourage
+                        <MessageCircle className="h-3.5 w-3.5" /> Encourage
                       </button>
                     </div>
                   )}
@@ -217,7 +240,7 @@ function PrayerSearchPage() {
             <div className="flex justify-center pt-2">
               <button
                 onClick={() => setPage(p => p + 1)}
-                className="rounded-full bg-card border border-border px-4 py-2 text-xs hover:bg-accent"
+                className="min-h-11 w-full sm:w-auto rounded-full bg-card border border-border px-5 py-2.5 text-sm font-medium hover:bg-accent"
               >
                 Show more
               </button>
@@ -228,10 +251,12 @@ function PrayerSearchPage() {
 
       {encourageFor && (
         <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-foreground/20 backdrop-blur-sm animate-fade-in" onClick={() => setEncourageFor(null)}>
-          <div className="w-full md:max-w-md selah-card p-5 m-3 space-y-4 animate-fade-up" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between">
+          <div className="max-h-[88dvh] overflow-y-auto w-full md:max-w-md selah-card rounded-t-3xl md:rounded-3xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:m-3 space-y-4 animate-fade-up" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-medium">Send encouragement</h2>
-              <button onClick={() => setEncourageFor(null)} aria-label="Close"><X className="h-4 w-4" /></button>
+              <button onClick={() => setEncourageFor(null)} aria-label="Close" className="-mr-1.5 flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground">
+                <X className="h-4 w-4" />
+              </button>
             </div>
             <p className="text-xs text-muted-foreground">
               Your message goes to the person who shared this prayer once approved.
@@ -243,14 +268,14 @@ function PrayerSearchPage() {
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="A short word of support…"
-              className="w-full rounded-2xl border border-border bg-background/60 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+              className="w-full rounded-2xl border border-border bg-background/60 p-3 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
             />
             <div className="flex justify-end gap-2">
-              <button onClick={() => setEncourageFor(null)} className="rounded-full px-4 py-2 text-xs bg-card border border-border hover:bg-accent">Cancel</button>
+              <button onClick={() => setEncourageFor(null)} className="min-h-11 rounded-full px-5 py-2 text-sm bg-card border border-border hover:bg-accent">Cancel</button>
               <button
                 onClick={() => encourageMut.mutate({ id: encourageFor, body: note.trim() })}
                 disabled={!note.trim() || encourageMut.isPending}
-                className="rounded-full bg-gradient-cta px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50"
+                className="min-h-11 rounded-full bg-gradient-cta px-5 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50"
               >
                 {encourageMut.isPending ? "Sending…" : "Send"}
               </button>

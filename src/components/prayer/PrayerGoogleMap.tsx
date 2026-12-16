@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { APIProvider, Map, AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
 import { MarkerClusterer } from "@googlemaps/markerclusterer";
 import type { Marker } from "@googlemaps/markerclusterer";
+import { Minus, Plus, RotateCcw } from "lucide-react";
 import { categoryColor, SELAH_MAP_STYLE } from "@/lib/mapStyle";
 import { PrayerWorldMap } from "./PrayerWorldMap";
 
@@ -19,6 +20,9 @@ type Props = {
   onPlace?: (lat: number, lng: number) => void;
   placedPin?: { lat: number; lng: number } | null;
 };
+
+const DEFAULT_CENTER = { lat: 20, lng: 0 };
+const DEFAULT_ZOOM = 2;
 
 function PinDot({ color }: { color: string }) {
   return (
@@ -68,26 +72,76 @@ function ClusteredMarkers({ pins, onSelect }: { pins: MapPin[]; onSelect: (id: s
   );
 }
 
+function GoogleMapTouchControls() {
+  const map = useMap();
+
+  function adjustZoom(delta: number) {
+    if (!map) return;
+    const current = map.getZoom() ?? DEFAULT_ZOOM;
+    const next = Math.max(2, Math.min(16, current + delta));
+    map.setZoom(next);
+  }
+
+  function resetView() {
+    if (!map) return;
+    map.panTo(DEFAULT_CENTER);
+    map.setZoom(DEFAULT_ZOOM);
+  }
+
+  return (
+    <div
+      className="pointer-events-auto absolute bottom-3 right-3 z-10 flex flex-col overflow-hidden rounded-2xl border border-border bg-card/95 shadow-soft backdrop-blur-md divide-y divide-border"
+      role="group"
+      aria-label="Map zoom controls"
+    >
+      <button
+        type="button"
+        onClick={() => adjustZoom(1)}
+        aria-label="Zoom in"
+        className="flex h-10 w-10 items-center justify-center text-foreground transition hover:bg-accent active:scale-95"
+      >
+        <Plus className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        onClick={() => adjustZoom(-1)}
+        aria-label="Zoom out"
+        className="flex h-10 w-10 items-center justify-center text-foreground transition hover:bg-accent active:scale-95"
+      >
+        <Minus className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        onClick={resetView}
+        aria-label="Reset map view"
+        className="flex h-10 w-10 items-center justify-center text-foreground transition hover:bg-accent active:scale-95"
+      >
+        <RotateCcw className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+}
+
 export function PrayerGoogleMap({ pins, onSelect, apiKey, onPlace, placedPin }: Props) {
   const mapId = "selah-prayer-map";
-  const center = useMemo(() => ({ lat: 20, lng: 0 }), []);
+  const center = useMemo(() => DEFAULT_CENTER, []);
 
-  // Fallback: stylized 2D world map when no Google key is configured.
+  // Fallback: interactive zoom/pan world map when no Google key is configured.
   if (!apiKey) {
     return (
-      <div className="aspect-[16/9] w-full rounded-2xl overflow-hidden bg-muted/30 p-2">
+      <div className="w-full rounded-2xl overflow-hidden">
         <PrayerWorldMap pins={pins} onSelect={onSelect} onPlace={onPlace} placedPin={placedPin} />
       </div>
     );
   }
 
   return (
-    <div className="aspect-[16/9] w-full rounded-2xl overflow-hidden">
+    <div className="relative min-h-[280px] sm:min-h-[360px] aspect-[4/3] sm:aspect-[16/9] w-full rounded-2xl overflow-hidden">
       <APIProvider apiKey={apiKey}>
         <Map
           mapId={mapId}
           defaultCenter={center}
-          defaultZoom={2}
+          defaultZoom={DEFAULT_ZOOM}
           minZoom={2}
           gestureHandling="greedy"
           disableDefaultUI
@@ -109,6 +163,7 @@ export function PrayerGoogleMap({ pins, onSelect, apiKey, onPlace, placedPin }: 
               />
             </AdvancedMarker>
           )}
+          <GoogleMapTouchControls />
         </Map>
       </APIProvider>
     </div>

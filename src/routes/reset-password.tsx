@@ -59,25 +59,25 @@ function ResetPasswordPage() {
 
   if (mode === "request" && sent) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center px-5 py-12 animate-fade-in">
+      <div className="min-h-[100dvh] flex items-center justify-center px-5 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))] animate-fade-in">
         <div className="w-full max-w-sm space-y-5 text-center">
           <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Selah</p>
           <h1 className="text-xl font-light">Check your email</h1>
           <p className="text-sm text-muted-foreground leading-relaxed">
             We sent a password reset link to <span className="text-foreground">{email}</span>. Open it on this device to set a new password.
           </p>
-          <div className="flex flex-col items-center gap-2 pt-2">
+          <div className="flex flex-col items-center gap-1 pt-2">
             <button
               type="button"
               onClick={() => setSent(false)}
-              className="text-xs text-muted-foreground hover:text-foreground"
+              className="inline-flex min-h-10 items-center px-3 text-xs text-muted-foreground hover:text-foreground"
             >
               Use a different email
             </button>
             <button
               type="button"
               onClick={() => navigate({ to: "/auth" })}
-              className="text-xs text-primary hover:underline"
+              className="inline-flex min-h-10 items-center px-3 text-xs text-primary hover:underline"
             >
               Back to sign in
             </button>
@@ -88,11 +88,11 @@ function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] flex items-center justify-center px-5 py-12 animate-fade-in">
-      <div className="w-full max-w-sm space-y-8">
+    <div className="min-h-[100dvh] flex items-center justify-center px-5 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))] animate-fade-in">
+      <div className="w-full max-w-sm space-y-7">
         <div className="text-center space-y-1">
           <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Selah</p>
-          <h1 className="text-xl font-light">
+          <h1 className="text-2xl font-light">
             {mode === "set" ? "Set a new password" : "Reset your password"}
           </h1>
           <p className="text-xs text-muted-foreground">
@@ -110,12 +110,12 @@ function ResetPasswordPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full px-4 py-2.5 rounded-full border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full min-h-12 px-4 py-3 rounded-full border border-border bg-card text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             />
             <button
               type="submit"
               disabled={busy}
-              className="w-full px-4 py-2.5 rounded-full bg-primary text-primary-foreground text-sm disabled:opacity-50"
+              className="w-full min-h-12 px-4 py-3 rounded-full bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50"
             >
               {busy ? "Sending…" : "Send reset link"}
             </button>
@@ -129,7 +129,7 @@ function ResetPasswordPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="New password"
-              className="w-full px-4 py-2.5 rounded-full border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full min-h-12 px-4 py-3 rounded-full border border-border bg-card text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             />
             <input
               type="password"
@@ -138,12 +138,12 @@ function ResetPasswordPage() {
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               placeholder="Confirm new password"
-              className="w-full px-4 py-2.5 rounded-full border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full min-h-12 px-4 py-3 rounded-full border border-border bg-card text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             />
             <button
               type="submit"
               disabled={busy}
-              className="w-full px-4 py-2.5 rounded-full bg-primary text-primary-foreground text-sm disabled:opacity-50"
+              className="w-full min-h-12 px-4 py-3 rounded-full bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50"
             >
               {busy ? "Saving…" : "Update password"}
             </button>
@@ -153,7 +153,7 @@ function ResetPasswordPage() {
         <button
           type="button"
           onClick={() => navigate({ to: "/auth" })}
-          className="block mx-auto text-xs text-muted-foreground hover:text-foreground"
+          className="mx-auto flex min-h-10 items-center justify-center px-3 text-xs text-muted-foreground hover:text-foreground"
         >
           Back to sign in
         </button>

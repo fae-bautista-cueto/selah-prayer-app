@@ -14,6 +14,7 @@
   "dependencies": {
     "@ai-sdk/openai-compatible": "^2.0.47",
     "@cloudflare/vite-plugin": "^1.25.5",
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@google/genai": "^3.8.0",
     "@googlemaps/markerclusterer": "^2.6.2",
     "@hookform/resolvers": "^5.2.2",
@@ -60,6 +61,7 @@
     "d3-geo": "^3.1.1",
     "date-fns": "^4.1.0",
     "embla-carousel-react": "^8.6.0",
+    "firebase": "^13.5.1",
     "input-otp": "^1.4.2",
     "lucide-react": "^0.575.0",
     "nitro": "3.0.260603-beta",

@@ -123,20 +123,47 @@ export function parseStoredContext(raw: string | null | undefined): VerseContext
 
 export const generateGuidance = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((data: { input: string; category?: string; reference?: string }) => {
-    const schema = z.object({
-      input: z.string().trim().min(1).max(2000),
-      category: z.string().max(64).optional(),
-      reference: z.string().trim().max(120).optional(),
-    });
-    return schema.parse(data);
-  })
+  .validator(
+    (data: {
+      input: string;
+      category?: string;
+      reference?: string;
+      verseText?: string;
+      translation?: string;
+    }) => {
+      const schema = z.object({
+        input: z.string().trim().min(1).max(2000),
+        category: z.string().max(64).optional(),
+        reference: z.string().trim().max(120).optional(),
+        verseText: z.string().trim().max(4000).optional(),
+        translation: z.string().trim().min(2).max(16).optional(),
+      });
+      return schema.parse(data);
+    },
+  )
   .handler(async ({ data, context }) => {
-    // Prefer our own local Bible + historical context when we already have this passage.
+    const requestedTranslation = (data.translation || "web").toLowerCase();
+
+    // Prefer our own stored historical context when we already have this passage,
+    // while preserving the verbatim Bible API verse text in the user's selected translation.
     if (data.reference) {
       const { findLocalPassage } = await import("./bible.server");
       const local = await findLocalPassage(data.reference);
       if (local) {
+        let finalRef = local.reference;
+        let finalText = data.verseText?.trim() || local.text;
+        if (!data.verseText && requestedTranslation) {
+          try {
+            const { fetchValidatedPassage } = await import("./tuxr-bible.server");
+            const verified = await fetchValidatedPassage(data.reference, requestedTranslation);
+            if (verified) {
+              finalRef = verified.reference;
+              finalText = verified.text;
+            }
+          } catch {
+            // Fall back to local WEB text if Bible API is momentarily unreachable
+          }
+        }
         const { supabase, userId } = context;
         const { data: session, error } = await supabase
           .from("sessions")
@@ -144,8 +171,8 @@ export const generateGuidance = createServerFn({ method: "POST" })
             user_id: userId,
             input_text: data.input,
             category: data.category ?? null,
-            scripture_ref: local.reference,
-            scripture_text: local.text,
+            scripture_ref: finalRef,
+            scripture_text: finalText,
             context: JSON.stringify(local.context),
             understanding: "",
             application: "",
@@ -249,20 +276,31 @@ export const generateGuidance = createServerFn({ method: "POST" })
 
       // Verify Scripture verbatim against Tuxr Bible API so verse text is never altered or fabricated.
       const refToVerify = data.reference || output.scripture.reference;
-      try {
-        const verified = await fetchValidatedPassage(refToVerify, "web");
-        if (verified) {
-          output = {
-            ...output,
-            scripture: {
-              reference: verified.reference,
-              text: verified.text,
-              translation: verified.translationId.toUpperCase(),
-            },
-          };
+      if (data.reference && data.verseText?.trim()) {
+        output = {
+          ...output,
+          scripture: {
+            reference: data.reference,
+            text: data.verseText.trim(),
+            translation: requestedTranslation.toUpperCase(),
+          },
+        };
+      } else {
+        try {
+          const verified = await fetchValidatedPassage(refToVerify, requestedTranslation);
+          if (verified) {
+            output = {
+              ...output,
+              scripture: {
+                reference: verified.reference,
+                text: verified.text,
+                translation: verified.translationId.toUpperCase(),
+              },
+            };
+          }
+        } catch {
+          // Keep parsed output if Tuxr API is momentarily unreachable
         }
-      } catch {
-        // Keep parsed output if Tuxr API is momentarily unreachable
       }
     }
 

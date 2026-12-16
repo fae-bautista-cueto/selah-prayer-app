@@ -17,7 +17,7 @@ export const Route = createFileRoute("/guidelines")({
 
 function GuidelinesPage() {
   return (
-    <div className="max-w-2xl mx-auto px-5 md:px-8 py-10 pb-32 space-y-6 animate-fade-in">
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-10 pb-12 space-y-5 sm:space-y-6 animate-fade-in">
       <header className="space-y-2">
         <span className="inline-flex items-center gap-2 rounded-full bg-gradient-prayer px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
           <Sparkles className="h-3 w-3" /> Community

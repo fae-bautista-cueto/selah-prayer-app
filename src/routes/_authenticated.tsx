@@ -1,47 +1,27 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
-import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
 import { SIGN_IN_ROUTE } from "@/lib/auth-flow";
 import { LoadingScreen } from "@/components/LoadingScreen";
 
 export const Route = createFileRoute("/_authenticated")({
-  // The Supabase session lives in localStorage, so the server can never see it.
-  // Checking auth inside the layout after hydration avoids SSR/client hydration
-  // mismatches caused by pre-hydration redirects while still blocking child routes.
+  // Sessions live client-side (Supabase localStorage or Firebase Auth), so
+  // checking auth after hydration avoids SSR mismatches while gating routes.
   component: AuthenticatedLayout,
 });
 
 function AuthenticatedLayout() {
   const navigate = useNavigate();
-  const [status, setStatus] = useState<"checking" | "authed" | "unauthed">("checking");
+  const { user, loading } = useAuth();
 
   useEffect(() => {
-    let cancelled = false;
+    if (loading) return;
+    if (!user) {
+      navigate({ to: SIGN_IN_ROUTE, replace: true });
+    }
+  }, [loading, user, navigate]);
 
-    supabase.auth.getUser().then(({ data, error }) => {
-      if (cancelled) return;
-      if (error || !data.user) {
-        setStatus("unauthed");
-        navigate({ to: SIGN_IN_ROUTE, replace: true });
-      } else {
-        setStatus("authed");
-      }
-    });
-
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") {
-        setStatus("unauthed");
-        navigate({ to: SIGN_IN_ROUTE, replace: true });
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      sub.subscription.unsubscribe();
-    };
-  }, [navigate]);
-
-  if (status !== "authed") {
+  if (loading || !user) {
     return <LoadingScreen variant="fullscreen" />;
   }
 

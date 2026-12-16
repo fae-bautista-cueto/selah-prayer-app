@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowRight,
   Bookmark,
   BookOpen,
   Check,
@@ -8,7 +8,6 @@ import {
   ChevronUp,
   Compass,
   Copy,
-  Feather,
   Loader2,
   Sparkles,
 } from "lucide-react";
@@ -18,8 +17,6 @@ import {
   type DiscoverPassageItem,
   type DiscoverRelatedResponse,
 } from "@/lib/discover.functions";
-import { createJournalEntry } from "@/lib/journal.functions";
-import { useAuth } from "@/hooks/use-auth";
 import { HighlightScripture } from "@/components/discover/HighlightScripture";
 import type { ChapterReaderTarget } from "@/components/discover/ChapterReaderDrawer";
 import { cn } from "@/lib/utils";
@@ -30,6 +27,8 @@ type PassageResultCardProps = {
   onToggleBookmark: (item: DiscoverPassageItem) => void;
   onOpenChapter: (target: ChapterReaderTarget) => void;
   onSelectTopic: (topic: string) => void;
+  onGoDeeper?: (item: DiscoverPassageItem) => void;
+  isDiving?: boolean;
 };
 
 export function PassageResultCard({
@@ -38,12 +37,10 @@ export function PassageResultCard({
   onToggleBookmark,
   onOpenChapter,
   onSelectTopic,
+  onGoDeeper,
+  isDiving = false,
 }: PassageResultCardProps) {
-  const { user } = useAuth();
-  const qc = useQueryClient();
   const [copied, setCopied] = useState(false);
-  const [savingJournal, setSavingJournal] = useState(false);
-  const [savedToJournal, setSavedToJournal] = useState(false);
 
   const [relatedOpen, setRelatedOpen] = useState(false);
   const [relatedLoading, setRelatedLoading] = useState(false);
@@ -64,31 +61,6 @@ export function PassageResultCard({
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       toast.error("Could not copy passage to clipboard.");
-    }
-  }
-
-  async function handleSaveToJournal() {
-    if (!user || savingJournal || savedToJournal) return;
-    setSavingJournal(true);
-    try {
-      await createJournalEntry({
-        data: {
-          kind: "saved_verse",
-          title: item.reference,
-          reference: `${item.reference} (${item.translationId.toUpperCase()})`,
-          verseText: item.text,
-          body: `AI study reflection: ${item.explanation}`,
-          tags: item.topicTags.slice(0, 5),
-        },
-      });
-      setSavedToJournal(true);
-      qc.invalidateQueries({ queryKey: ["journal"] });
-      qc.invalidateQueries({ queryKey: ["my-stats"] });
-      toast.success(`Saved ${item.reference} to your Selah journal.`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save to journal.");
-    } finally {
-      setSavingJournal(false);
     }
   }
 
@@ -134,7 +106,7 @@ export function PassageResultCard({
   }
 
   return (
-    <article className="rounded-3xl border border-border/80 bg-card/85 p-6 shadow-soft backdrop-blur-sm transition-colors hover:border-border sm:p-7">
+    <article className="rounded-3xl border border-border/80 bg-card/85 p-4 shadow-soft backdrop-blur-sm transition-colors hover:border-border sm:p-6 md:p-7">
       {/* Top editorial reference & metadata bar (unboxed typographic hierarchy) */}
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
         <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
@@ -175,27 +147,40 @@ export function PassageResultCard({
         <HighlightScripture text={item.text} phrases={item.highlightPhrases} />
       </blockquote>
 
-      {/* Clearly separated AI Relevance Reflection */}
+      {/* Clearly separated relevance / context note */}
       <div className="mt-5 rounded-2xl border border-border/60 bg-secondary/45 px-4 py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1.5 font-medium uppercase tracking-[0.12em] text-foreground/75">
-            <Sparkles className="h-3 w-3 text-primary" />
-            AI relevance note
+            {item.noteKind === "direct" ? (
+              <>
+                <BookOpen className="h-3 w-3 text-primary" />
+                Passage note
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-3 w-3 text-primary" />
+                AI relevance note
+              </>
+            )}
           </span>
-          <span>Study aid · not definitive interpretation</span>
+          <span>
+            {item.noteKind === "direct"
+              ? "Verified from Bible API"
+              : "Study aid · not definitive interpretation"}
+          </span>
         </div>
         <p className="mt-1.5 text-sm leading-relaxed text-foreground/85">{item.explanation}</p>
       </div>
 
       {/* Interactive related topic tags */}
       {item.topicTags.length > 0 && (
-        <div className="mt-4 flex flex-wrap items-center gap-1.5">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           {item.topicTags.map((tag) => (
             <button
               key={tag}
               type="button"
               onClick={() => onSelectTopic(tag)}
-              className="rounded-lg border border-border/70 bg-background/70 px-2.5 py-1 text-xs text-muted-foreground transition hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
+              className="inline-flex min-h-9 items-center rounded-xl border border-border/70 bg-background/70 px-3 py-1.5 text-xs text-muted-foreground transition hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
               title={`Explore "${tag}" across Scripture`}
             >
               {tag}
@@ -206,7 +191,28 @@ export function PassageResultCard({
 
       {/* Action bar */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-4">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {onGoDeeper && (
+            <button
+              type="button"
+              onClick={() => onGoDeeper(item)}
+              disabled={isDiving}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-gradient-cta px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft transition hover:opacity-95 disabled:opacity-50 active:scale-[0.97]"
+            >
+              {isDiving ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Opening…
+                </>
+              ) : (
+                <>
+                  Go deeper
+                  <ArrowRight className="h-3 w-3" />
+                </>
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() =>
@@ -218,16 +224,16 @@ export function PassageResultCard({
                 highlightEndVerse: item.endVerse,
               })
             }
-            className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-1.5 text-xs font-medium text-primary transition hover:bg-primary/15"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-2 text-xs font-medium text-primary transition hover:bg-primary/15"
           >
             <BookOpen className="h-3.5 w-3.5" />
-            Read full chapter
+            Read chapter
           </button>
 
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-background/80 px-3 py-1.5 text-xs font-medium text-foreground/85 transition hover:bg-secondary"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border/80 bg-background/80 px-3.5 py-2 text-xs font-medium text-foreground/85 transition hover:bg-secondary"
           >
             {copied ? (
               <Check className="h-3.5 w-3.5 text-success" />
@@ -241,7 +247,7 @@ export function PassageResultCard({
             type="button"
             onClick={() => onToggleBookmark(item)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition",
+              "inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition",
               isBookmarked
                 ? "border-primary/40 bg-primary/10 text-primary"
                 : "border-border/80 bg-background/80 text-foreground/85 hover:bg-secondary",
@@ -250,35 +256,12 @@ export function PassageResultCard({
             <Bookmark className={cn("h-3.5 w-3.5", isBookmarked && "fill-current")} />
             {isBookmarked ? "Bookmarked" : "Bookmark"}
           </button>
-
-          {user && (
-            <button
-              type="button"
-              onClick={handleSaveToJournal}
-              disabled={savingJournal || savedToJournal}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition",
-                savedToJournal
-                  ? "border-success/35 bg-success/10 text-success"
-                  : "border-border/80 bg-background/80 text-foreground/85 hover:bg-secondary",
-              )}
-            >
-              {savingJournal ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : savedToJournal ? (
-                <Check className="h-3.5 w-3.5" />
-              ) : (
-                <Feather className="h-3.5 w-3.5 text-muted-foreground" />
-              )}
-              {savedToJournal ? "In journal" : "Journal"}
-            </button>
-          )}
         </div>
 
         <button
           type="button"
           onClick={handleToggleRelated}
-          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
         >
           <Compass className="h-3.5 w-3.5" />
           Explore related
@@ -340,18 +323,18 @@ export function PassageResultCard({
                     >
                       {rel.reference} · {rel.translationId.toUpperCase()}
                     </button>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() =>
                           handleCopyRelated(rel.reference, rel.text, rel.translationId)
                         }
-                        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                        className="inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
                       >
                         {copiedRelatedRef === rel.reference ? (
-                          <Check className="h-3 w-3 text-success" />
+                          <Check className="h-3.5 w-3.5 text-success" />
                         ) : (
-                          <Copy className="h-3 w-3" />
+                          <Copy className="h-3.5 w-3.5" />
                         )}
                         Copy
                       </button>
@@ -366,7 +349,7 @@ export function PassageResultCard({
                             highlightEndVerse: rel.verse,
                           })
                         }
-                        className="text-[11px] font-medium text-primary hover:underline"
+                        className="inline-flex min-h-9 items-center rounded-full px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/10"
                       >
                         Chapter
                       </button>

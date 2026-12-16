@@ -1,8 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
-import { ChevronLeft, ChevronRight, Copy, Highlighter, BookMarked, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Highlighter, X } from "lucide-react";
 import { toast } from "sonner";
 import { findBook, bookAtOrder } from "@/lib/bible-books";
 import {
@@ -13,7 +12,6 @@ import {
   highlightCss,
   HIGHLIGHT_COLORS,
 } from "@/lib/bible-read";
-import { createJournalEntry } from "@/lib/journal.functions";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
@@ -46,7 +44,6 @@ function ChapterPage() {
   const { book, chapter } = Route.useLoaderData();
   const { user } = useAuth();
   const qc = useQueryClient();
-  const saveEntry = useServerFn(createJournalEntry);
   const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => { setSelected(null); }, [book.slug, chapter]);
@@ -80,17 +77,6 @@ function ChapterPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const journalMut = useMutation({
-    mutationFn: (v: { reference: string; verseText: string }) =>
-      saveEntry({ data: { kind: "saved_verse", reference: v.reference, verseText: v.verseText } }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["journal"] });
-      qc.invalidateQueries({ queryKey: ["my-stats"] });
-      toast.success("Saved to your journal.");
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
   const prevChapter = chapter > 1
     ? { book: book.slug, chapter: chapter - 1 }
     : (() => { const b = bookAtOrder(book.order - 1); return b ? { book: b.slug, chapter: b.chapters } : null; })();
@@ -104,18 +90,18 @@ function ChapterPage() {
         <Link
           to="/bible/$book/$chapter"
           params={{ book: prevChapter.book, chapter: String(prevChapter.chapter) }}
-          className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs hover:bg-accent"
+          className="inline-flex min-h-10 items-center gap-1 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium hover:bg-accent"
         >
-          <ChevronLeft className="h-3 w-3" /> Previous
+          <ChevronLeft className="h-3.5 w-3.5" /> Previous
         </Link>
       ) : <span />}
       {nextChapter ? (
         <Link
           to="/bible/$book/$chapter"
           params={{ book: nextChapter.book, chapter: String(nextChapter.chapter) }}
-          className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs hover:bg-accent"
+          className="inline-flex min-h-10 items-center gap-1 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium hover:bg-accent"
         >
-          Next <ChevronRight className="h-3 w-3" />
+          Next <ChevronRight className="h-3.5 w-3.5" />
         </Link>
       ) : <span />}
     </div>
@@ -124,10 +110,14 @@ function ChapterPage() {
   const highlightCount = byVerse.size;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10 pb-32 md:px-8 md:py-14 space-y-6 animate-fade-in">
-      <header className="space-y-3">
-        <Link to="/bible/$book" params={{ book: book.slug }} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-          <ChevronLeft className="h-3 w-3" /> {book.name}
+    <div className="mx-auto max-w-3xl px-4 py-6 pb-12 sm:px-6 md:px-8 md:py-14 space-y-5 sm:space-y-6 animate-fade-in">
+      <header className="space-y-2.5 sm:space-y-3">
+        <Link
+          to="/bible/$book"
+          params={{ book: book.slug }}
+          className="inline-flex min-h-10 -ml-1.5 items-center gap-1 rounded-lg px-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" /> {book.name}
         </Link>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h1 className="text-3xl font-semibold md:text-[40px]">{book.name} {chapter}</h1>
@@ -149,7 +139,7 @@ function ChapterPage() {
           <button
             type="button"
             onClick={() => refetch()}
-            className="rounded-full bg-gradient-cta px-4 py-1.5 text-xs font-medium text-primary-foreground shadow-soft"
+            className="inline-flex min-h-10 items-center rounded-full bg-gradient-cta px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft"
           >
             Try again
           </button>
@@ -157,7 +147,7 @@ function ChapterPage() {
       ) : (verses ?? []).length === 0 ? (
         <p className="selah-card p-6 text-center text-sm text-muted-foreground">This chapter isn't available yet.</p>
       ) : (
-        <article className="selah-card space-y-1 p-4 md:p-6">
+        <article className="selah-card space-y-1 p-3.5 sm:p-5 md:p-6">
           {(verses ?? []).map((v) => {
             const color = byVerse.get(v.id) ?? null;
             const isOpen = selected === v.id;
@@ -169,52 +159,53 @@ function ChapterPage() {
                   onClick={() => setSelected(isOpen ? null : v.id)}
                   style={color ? { background: highlightCss(color) } : undefined}
                   className={cn(
-                    "w-full rounded-xl px-2 py-1.5 text-left text-[15px] leading-[1.9] transition-colors",
-                    isOpen ? "ring-2 ring-ring" : "hover:bg-accent/60",
+                    "w-full rounded-xl px-2.5 py-2 text-left text-base leading-[1.85] transition-colors sm:text-[15px]",
+                    isOpen ? "ring-2 ring-ring" : "hover:bg-accent/60 active:bg-accent/70",
                   )}
                 >
-                  <sup className="mr-1.5 select-none text-[10px] font-medium text-muted-foreground">{v.verse}</sup>
+                  <sup className="mr-1.5 select-none text-[11px] font-medium text-muted-foreground">{v.verse}</sup>
                   {v.text}
                 </button>
 
                 {isOpen && (
-                  <div className="mt-2 mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-background/60 p-2.5">
+                  <div className="mt-2 mb-3 flex flex-wrap items-center gap-2.5 rounded-2xl border border-border bg-background/80 p-3">
                     <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-                      <Highlighter className="h-3 w-3" /> Highlight
+                      <Highlighter className="h-3.5 w-3.5" /> Highlight
                     </span>
-                    {HIGHLIGHT_COLORS.map((c) => (
-                      <button
-                        key={c.key}
-                        aria-label={c.label}
-                        onClick={() => highlightMut.mutate({ verseId: v.id, color: c.key })}
-                        style={{ background: c.css }}
-                        className={cn("h-6 w-6 rounded-full border border-border", color === c.key && "ring-2 ring-ring")}
-                      />
-                    ))}
+                    <div className="flex items-center gap-2">
+                      {HIGHLIGHT_COLORS.map((c) => (
+                        <button
+                          key={c.key}
+                          type="button"
+                          aria-label={c.label}
+                          onClick={() => highlightMut.mutate({ verseId: v.id, color: c.key })}
+                          style={{ background: c.css }}
+                          className={cn(
+                            "h-8 w-8 rounded-full border border-border transition active:scale-95",
+                            color === c.key && "ring-2 ring-ring ring-offset-1",
+                          )}
+                        />
+                      ))}
+                    </div>
                     {color && (
                       <button
+                        type="button"
                         onClick={() => highlightMut.mutate({ verseId: v.id, color: null })}
-                        className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] hover:bg-accent"
+                        className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-accent"
                       >
-                        <X className="h-3 w-3" /> Clear
+                        <X className="h-3.5 w-3.5" /> Clear
                       </button>
                     )}
-                    <span className="mx-1 hidden h-4 w-px bg-border sm:block" />
+                    <span className="mx-0.5 hidden h-4 w-px bg-border sm:block" />
                     <button
-                      onClick={() => journalMut.mutate({ reference, verseText: v.text })}
-                      disabled={journalMut.isPending}
-                      className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] hover:bg-accent disabled:opacity-50"
-                    >
-                      <BookMarked className="h-3 w-3" /> Save to journal
-                    </button>
-                    <button
+                      type="button"
                       onClick={() => {
                         void navigator.clipboard.writeText(`“${v.text}” — ${reference} (WEB)`);
                         toast.success("Copied.");
                       }}
-                      className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] hover:bg-accent"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-accent"
                     >
-                      <Copy className="h-3 w-3" /> Copy
+                      <Copy className="h-3.5 w-3.5" /> Copy
                     </button>
                   </div>
                 )}
