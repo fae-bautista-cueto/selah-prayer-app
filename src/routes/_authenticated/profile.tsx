@@ -294,20 +294,27 @@ function NotificationsSection({
                 <Skeleton className="h-5 w-9 rounded-full" />
               </div>
             ))
-          : NOTIF_OPTIONS.map((o) => (
-              <button
-                key={o.key}
-                type="button"
-                onClick={() => onToggle(o.key)}
-                className="w-full selah-card p-4 md:p-5 text-left flex items-start gap-4 transition-all active:scale-[0.995] hover:border-primary/30"
-              >
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-foreground">{o.title}</p>
-                  <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{o.sub}</p>
-                </div>
-                <Switch checked={prefs[o.key]} onCheckedChange={() => onToggle(o.key)} onClick={(e) => e.stopPropagation()} className="mt-1" />
-              </button>
-            ))}
+          : NOTIF_OPTIONS.map((o) => {
+              const switchId = `notif-${o.key}`;
+              return (
+                <label
+                  key={o.key}
+                  htmlFor={switchId}
+                  className="w-full cursor-pointer selah-card p-4 md:p-5 text-left flex items-start gap-4 transition-all active:scale-[0.995] hover:border-primary/30"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-foreground">{o.title}</p>
+                    <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{o.sub}</p>
+                  </div>
+                  <Switch
+                    id={switchId}
+                    checked={prefs[o.key]}
+                    onCheckedChange={() => onToggle(o.key)}
+                    className="mt-1 shrink-0"
+                  />
+                </label>
+              );
+            })}
       </div>
       <p className="text-xs text-muted-foreground/80 leading-relaxed pt-1">
         We will never notify you of comments unless you have approved them first.
