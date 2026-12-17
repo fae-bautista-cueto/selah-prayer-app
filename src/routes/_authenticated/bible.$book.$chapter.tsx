@@ -1,7 +1,9 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Copy, Highlighter, X } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { ChevronLeft, ChevronRight, Copy, Highlighter, NotebookPen, X } from "lucide-react";
+import { createJournalEntry } from "@/lib/journal.functions";
 import { toast } from "sonner";
 import { findBook, bookAtOrder } from "@/lib/bible-books";
 import {
@@ -45,6 +47,16 @@ function ChapterPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
+  const saveJournalEntry = useServerFn(createJournalEntry);
+  const saveVerse = useMutation({
+    mutationFn: ({ reference, verseText }: { reference: string; verseText: string }) =>
+      saveJournalEntry({ data: { kind: "saved_verse", title: reference, reference, verseText } }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["journal"] });
+      toast.success("Saved to your journal.");
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
 
   useEffect(() => { setSelected(null); }, [book.slug, chapter]);
 
@@ -156,6 +168,8 @@ function ChapterPage() {
               <div key={v.id}>
                 <button
                   type="button"
+                  aria-label={reference}
+                  aria-expanded={isOpen}
                   onClick={() => setSelected(isOpen ? null : v.id)}
                   style={color ? { background: highlightCss(color) } : undefined}
                   className={cn(
@@ -197,6 +211,14 @@ function ChapterPage() {
                       </button>
                     )}
                     <span className="mx-0.5 hidden h-4 w-px bg-border sm:block" />
+                    <button
+                      type="button"
+                      disabled={saveVerse.isPending}
+                      onClick={() => saveVerse.mutate({ reference, verseText: v.text })}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-50"
+                    >
+                      <NotebookPen className="h-3.5 w-3.5" /> {saveVerse.isPending ? "Saving…" : "Save to journal"}
+                    </button>
                     <button
                       type="button"
                       onClick={() => {

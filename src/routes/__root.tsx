@@ -155,35 +155,8 @@ function RootComponent() {
       if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
     });
 
-    let unsubFb: (() => void) | undefined;
-    let mounted = true;
-    let lastFbUid: string | null | undefined;
-    import("@/integrations/firebase/client")
-      .then(async ({ getFirebaseAuth }) => {
-        if (!mounted) return;
-        const fbAuth = getFirebaseAuth();
-        if (!fbAuth) return;
-        const { onAuthStateChanged } = await import("firebase/auth");
-        if (!mounted) return;
-        unsubFb = onAuthStateChanged(fbAuth, (fbUser) => {
-          const nextUid = fbUser?.uid ?? null;
-          if (lastFbUid === undefined) {
-            lastFbUid = nextUid;
-            return;
-          }
-          if (nextUid !== lastFbUid) {
-            lastFbUid = nextUid;
-            router.invalidate();
-            if (nextUid) queryClient.invalidateQueries();
-          }
-        });
-      })
-      .catch(() => {});
-
     return () => {
-      mounted = false;
       sub.subscription.unsubscribe();
-      unsubFb?.();
     };
   }, [router, queryClient]);
 

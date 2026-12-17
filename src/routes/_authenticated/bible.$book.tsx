@@ -6,5 +6,10 @@ export const Route = createFileRoute("/_authenticated/bible/$book")({
     if (!findBook(params.book)) throw notFound();
     return {};
   },
-  component: () => <Outlet />,
+  component: BibleBookLayout,
 });
+
+function BibleBookLayout() {
+  // Keep the chapter picker in the index route so matched chapters always mount.
+  return <Outlet />;
+}
