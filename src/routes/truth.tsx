@@ -104,8 +104,8 @@ const PAGE_SIZE = 8;
 
 const LOADING_STAGES = [
   "Understanding what you shared and identifying biblical themes…",
-  "Retrieving and validating verbatim Scripture from the Bible API…",
-  "Organizing verified passages and relevance notes…",
+  "Gathering Scripture passages…",
+  "Organizing relevant passages and study notes…",
 ];
 
 function TruthPage() {
@@ -150,6 +150,8 @@ function TruthPage() {
   const requestCounterRef = useRef(0);
   const resultsTopRef = useRef<HTMLDivElement | null>(null);
   const initialQueryRunRef = useRef(false);
+  const initialRouteSearchRef = useRef(routeSearch);
+  const executeSearchRef = useRef<typeof executeSearch | null>(null);
 
   useEffect(() => {
     setRemaining(trialRemaining());
@@ -283,7 +285,9 @@ function TruthPage() {
     [canStartSearch, dismissTour, navigate, user],
   );
 
-  // Dynamically load available translations from GET /v1/translations on mount
+  executeSearchRef.current = executeSearch;
+
+  // Dynamically load available Bible versions once on mount (never re-trigger on search/user updates).
   const loadTranslations = useCallback(async () => {
     setTranslationsLoading(true);
     setTranslationsError(null);
@@ -294,7 +298,7 @@ function TruthPage() {
         return;
       }
       setTranslations(res.translations);
-      const urlPref = routeSearch.translation;
+      const urlPref = initialRouteSearchRef.current.translation;
       const savedPref = readPreferredTranslation();
       const matched =
         (urlPref
@@ -306,26 +310,25 @@ function TruthPage() {
       const resolvedTranslation = matched ? matched.id : res.defaultTranslation;
       setSelectedTranslation(resolvedTranslation);
 
-      if (routeSearch.q && !initialQueryRunRef.current) {
+      const initialQuery = initialRouteSearchRef.current.q;
+      if (initialQuery && !initialQueryRunRef.current) {
         initialQueryRunRef.current = true;
-        setQueryInput(routeSearch.q);
+        setQueryInput(initialQuery);
         const matchingChip = EMOTION_CHIPS.find(
-          (c) => c.toLowerCase() === routeSearch.q?.toLowerCase(),
+          (c) => c.toLowerCase() === initialQuery.toLowerCase(),
         );
         if (matchingChip) setEmotion(matchingChip);
-        void executeSearch(routeSearch.q, resolvedTranslation, 1, { syncUrl: false });
+        void executeSearchRef.current?.(initialQuery, resolvedTranslation, 1, { syncUrl: false });
       }
     } catch {
-      setTranslationsError(
-        "Could not connect to the Bible API to load available translations.",
-      );
+      setTranslationsError("Could not load available Bible versions right now.");
     } finally {
       setTranslationsLoading(false);
     }
-  }, [executeSearch, routeSearch.q, routeSearch.translation]);
+  }, []);
 
   useEffect(() => {
-    loadTranslations();
+    void loadTranslations();
   }, [loadTranslations]);
 
   // Cycle loading stages while Gemini + Bible API run
@@ -473,11 +476,6 @@ function TruthPage() {
     }
   }
 
-  const currentTranslationMeta = useMemo(
-    () => translations.find((t) => t.id === selectedTranslation),
-    [translations, selectedTranslation],
-  );
-
   const visibleItems = useMemo(() => {
     if (!response || !response.ok) return [];
     return response.items;
@@ -512,23 +510,18 @@ function TruthPage() {
           <div className="flex w-full items-center gap-2 sm:w-auto min-w-0">
             <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial">
               <label
-                htmlFor="truth-translation-select"
-                className="sr-only sm:not-sr-only sm:text-xs sm:text-muted-foreground"
+                htmlFor="truth-version-select"
+                className="sr-only sm:not-sr-only sm:whitespace-nowrap sm:text-xs sm:text-muted-foreground"
               >
-                Translation
+                Bible version
               </label>
-              {translationsLoading ? (
-                <span className="inline-flex min-h-11 flex-1 items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 py-2 text-xs text-muted-foreground sm:flex-initial">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Loading translations…
-                </span>
-              ) : translations.length > 0 ? (
+              {translations.length > 0 ? (
                 <select
-                  id="truth-translation-select"
+                  id="truth-version-select"
                   value={selectedTranslation}
                   onChange={(e) => handleTranslationChange(e.target.value)}
                   disabled={loading}
-                  aria-label="Bible translation"
+                  aria-label="Bible version"
                   className="min-h-11 min-w-0 flex-1 truncate rounded-full border border-border/80 bg-card/90 px-3.5 py-2 text-base font-medium text-foreground shadow-2xs backdrop-blur-sm transition hover:border-primary/40 focus:border-primary focus:outline-none disabled:opacity-60 sm:flex-initial sm:max-w-[16rem] sm:text-xs"
                 >
                   {translations.map((t) => (
@@ -537,6 +530,11 @@ function TruthPage() {
                     </option>
                   ))}
                 </select>
+              ) : translationsLoading ? (
+                <span className="inline-flex min-h-11 flex-1 items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 py-2 text-xs text-muted-foreground sm:flex-initial">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Loading versions…
+                </span>
               ) : (
                 <button
                   type="button"
@@ -544,7 +542,7 @@ function TruthPage() {
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/5 px-3.5 py-2 text-xs font-medium text-destructive"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
-                  Retry translations
+                  Retry versions
                 </button>
               )}
             </div>
@@ -593,12 +591,8 @@ function TruthPage() {
             What are you going through?
           </h1>
           <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground text-pretty sm:text-base">
-            Share a struggle, tap an emotion, or ask a personal question in your own words. Every
-            verse is retrieved verbatim from the Bible API
-            {currentTranslationMeta
-              ? ` in the ${currentTranslationMeta.name} (${currentTranslationMeta.id.toUpperCase()})`
-              : ""}
-            .
+            Share what&apos;s on your heart, tap a feeling, or ask a question in your own words —
+            and meet Scripture that speaks right to where you are.
           </p>
 
           {!user && (
@@ -618,8 +612,8 @@ function TruthPage() {
                 )}
               </p>
               <p className="text-[11px] text-muted-foreground/80">
-                One new search counts as one use. Switching translations, reading full chapters, and
-                bookmarking are always free.
+                One new search counts as one use. Switching Bible versions, reading full chapters,
+                and bookmarking are always free.
               </p>
             </div>
           )}

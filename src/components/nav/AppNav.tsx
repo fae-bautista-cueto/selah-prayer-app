@@ -45,7 +45,7 @@ const items = [
   { to: "/truth", icon: Sparkles, label: "Truth", shortLabel: "Truth" },
   { to: "/bible", icon: BookMarked, label: "Bible", shortLabel: "Bible" },
   { to: "/prayer-map", icon: Globe2, label: "Prayer Map", shortLabel: "Map" },
-  { to: "/prayer-search", icon: Search, label: "Prayer Search", shortLabel: "Prayers" },
+  { to: "/prayer-search", icon: Search, label: "Prayer Board", shortLabel: "Prayers" },
   { to: "/profile", icon: User, label: "Profile", shortLabel: "Profile" },
 ] as const;
 

@@ -167,22 +167,22 @@ export function ChapterReaderDrawer({
               {result?.ok ? result.book.name : target?.bookName} {chapterNum}
             </DialogTitle>
             <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
-              Tap any verse to copy with its reference. Verbatim Scripture from the Tuxr Bible API.
+              Tap any verse to copy it with its reference.
             </DialogDescription>
           </div>
         </DialogHeader>
 
-        {/* Controls strip: translation switcher + chapter prev/next */}
+        {/* Controls strip: Bible version switcher + chapter prev/next */}
         <div className="flex flex-col gap-2.5 border-b border-border/60 bg-secondary/35 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <label
-              htmlFor="chapter-reader-translation"
-              className="shrink-0 text-xs font-medium text-muted-foreground"
+              htmlFor="chapter-reader-version"
+              className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground"
             >
-              Translation
+              Bible version
             </label>
             <select
-              id="chapter-reader-translation"
+              id="chapter-reader-version"
               value={readerTranslation}
               onChange={(e) => {
                 const next = e.target.value;
@@ -309,8 +309,8 @@ export function ChapterReaderDrawer({
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-secondary/25 px-4 py-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] text-xs text-muted-foreground sm:px-6 sm:py-3.5">
           <span className="min-w-0 truncate">
             {result?.ok
-              ? `${result.translation.name} (${result.translation.id.toUpperCase()}) · Tuxr Bible API`
-              : "Tuxr Bible API"}
+              ? `${result.translation.name} (${result.translation.id.toUpperCase()})`
+              : "Scripture"}
           </span>
           {user && localBook && (
             <Link

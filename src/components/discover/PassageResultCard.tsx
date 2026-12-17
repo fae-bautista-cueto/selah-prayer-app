@@ -165,7 +165,7 @@ export function PassageResultCard({
           </span>
           <span>
             {item.noteKind === "direct"
-              ? "Verified from Bible API"
+              ? "Direct Scripture match"
               : "Study aid · not definitive interpretation"}
           </span>
         </div>
@@ -280,7 +280,6 @@ export function PassageResultCard({
             <span className="font-medium text-foreground">
               Related Scripture in {item.translationId.toUpperCase()}
             </span>
-            <span>Verified via Tuxr Bible API</span>
           </div>
 
           {relatedLoading && (

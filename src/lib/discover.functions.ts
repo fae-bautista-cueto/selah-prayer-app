@@ -532,7 +532,7 @@ function buildFallbackTopicAnalysis(query: string) {
 
   return {
     mainTopic: title.length > 72 ? `${title.slice(0, 69)}…` : title,
-    topicSummary: `Verified passages retrieved directly from the Bible API matching “${cleaned}”.`,
+    topicSummary: `Scripture passages speaking to “${cleaned}”.`,
     relatedThemes: keywords.map((k) => k.charAt(0).toUpperCase() + k.slice(1)),
     searchKeywords: keywords,
     suggestedReferences: directRefMatch ? [cleaned] : [],

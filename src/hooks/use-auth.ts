@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session, User as SupabaseUser } from "@supabase/supabase-js";
 import { onAuthStateChanged, signOut as firebaseSignOut, type User as FirebaseUser } from "firebase/auth";
 import { supabase } from "@/integrations/supabase/client";
@@ -88,11 +88,11 @@ export function useAuth() {
     };
   }, []);
 
-  const user: AppUser | null = supabaseUser
-    ? mapSupabaseUser(supabaseUser)
-    : firebaseUser
-      ? mapFirebaseUser(firebaseUser)
-      : null;
+  const user = useMemo<AppUser | null>(() => {
+    if (supabaseUser) return mapSupabaseUser(supabaseUser);
+    if (firebaseUser) return mapFirebaseUser(firebaseUser);
+    return null;
+  }, [supabaseUser, firebaseUser]);
 
   const authProvider: AuthProviderKind = user?.provider ?? null;
   const loading = !(supabaseReady && firebaseReady);
