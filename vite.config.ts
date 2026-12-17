@@ -14,12 +14,27 @@ export default defineConfig({
   },
   vite: {
     optimizeDeps: {
-      entries: ["src/routes/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}"],
+      holdUntilCrawlEnd: true,
+      entries: [
+        "src/routes/**/*.{ts,tsx}",
+        "src/components/**/*.{ts,tsx}",
+        "src/hooks/**/*.{ts,tsx}",
+        "src/integrations/firebase/client.ts",
+        "src/integrations/supabase/client.ts",
+      ],
       include: [
+        "react",
+        "react-dom",
+        "react-dom/client",
+        "react/jsx-runtime",
+        "react/jsx-dev-runtime",
         "lucide-react",
         "@supabase/supabase-js",
         "@lovable.dev/cloud-auth-js",
         "@tanstack/react-query",
+        "firebase/app",
+        "firebase/auth",
+        "firebase/firestore",
         "sonner",
         "date-fns",
         "clsx",
@@ -27,8 +42,12 @@ export default defineConfig({
         "class-variance-authority",
         "@radix-ui/react-avatar",
         "@radix-ui/react-dialog",
+        "@radix-ui/react-label",
+        "@radix-ui/react-separator",
         "@radix-ui/react-slot",
         "@radix-ui/react-switch",
+        "@radix-ui/react-toggle",
+        "@radix-ui/react-tooltip",
         "d3-geo",
         "topojson-client",
         "@vis.gl/react-google-maps",
@@ -44,11 +63,42 @@ export default defineConfig({
       enforce: "post",
       configEnvironment(_name, config) {
         const build = config.build as
-          | { rolldownOptions?: Record<string, unknown>; rollupOptions?: Record<string, unknown> }
+          | {
+              rolldownOptions?: Record<string, unknown>;
+              rollupOptions?: {
+                onwarn?: (
+                  warning: { code?: string; message?: string },
+                  warn: (warning: { code?: string; message?: string }) => void,
+                ) => void;
+                [key: string]: unknown;
+              };
+            }
           | undefined;
-        if (build?.rolldownOptions) {
-          build.rollupOptions = { ...build.rolldownOptions, ...build.rollupOptions };
+        if (!build) return;
+
+        if (build.rolldownOptions) {
+          const { platform: _platform, ...compatibleRolldownOptions } = build.rolldownOptions;
+          build.rollupOptions = { ...compatibleRolldownOptions, ...build.rollupOptions };
         }
+
+        const existingOnWarn = build.rollupOptions?.onwarn;
+        build.rollupOptions = {
+          ...build.rollupOptions,
+          onwarn(warning, defaultHandler) {
+            if (
+              warning.code === "MODULE_LEVEL_DIRECTIVE" &&
+              typeof warning.message === "string" &&
+              warning.message.includes('"use client"')
+            ) {
+              return;
+            }
+            if (existingOnWarn) {
+              existingOnWarn(warning, defaultHandler);
+              return;
+            }
+            defaultHandler(warning);
+          },
+        };
       },
     },
   ],
