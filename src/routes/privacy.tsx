@@ -1,5 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { Shield } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { MobileBackBar } from "@/components/nav/MobileBackBar";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
@@ -15,13 +17,18 @@ function PrivacyPage() {
   const { user } = useAuth();
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-10 pb-12 space-y-5 sm:space-y-6 animate-fade-in">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Privacy & Terms</h1>
-        <p className="text-muted-foreground">
-          <Link to={user ? "/profile" : "/truth"} className="text-primary hover:underline">
-            {user ? "Back to profile" : "Back to Selah"}
-          </Link>
+      <MobileBackBar
+        label={user ? "Back to profile" : "Back to Selah"}
+        fallbackTo={user ? "/profile" : "/truth"}
+      />
+
+      <header className="space-y-2.5">
+        <p className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.16em] text-primary">
+          <Shield className="h-3.5 w-3.5" aria-hidden="true" /> Trust &amp; Safety
         </p>
+        <h1 className="text-2xl font-semibold tracking-tight text-balance sm:text-[28px] md:text-[32px] md:leading-[1.18]">
+          Privacy &amp; Terms
+        </h1>
       </header>
 
       <section className="selah-card p-5 space-y-3">

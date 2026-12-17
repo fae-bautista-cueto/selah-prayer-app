@@ -1,5 +1,5 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { ReactNode } from "react";
 
 type Props = {
@@ -28,11 +28,29 @@ export function OnboardingLayout({
   children,
 }: Props) {
   const navigate = useNavigate();
+  const router = useRouter();
   const pct = Math.round((step / total) * 100);
 
+  function handleBack() {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.history.back();
+      return;
+    }
+    void navigate({ to: "/onboarding/welcome" });
+  }
+
   return (
-    <div className="min-h-[100dvh] flex flex-col px-5 py-6 md:px-8 md:py-10 max-w-2xl mx-auto w-full animate-fade-in">
-      <div className="flex items-center gap-3">
+    <div className="min-h-[100dvh] flex flex-col px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] md:px-8 md:py-10 max-w-2xl mx-auto w-full animate-fade-in">
+      <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={handleBack}
+          aria-label="Go back"
+          className="inline-flex min-h-11 -ml-2 shrink-0 items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-medium text-muted-foreground transition hover:bg-secondary/70 hover:text-foreground active:scale-95"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Back</span>
+        </button>
         <div className="flex-1 h-1 rounded-full bg-muted overflow-hidden">
           <div
             className="h-full bg-gradient-cta transition-all duration-500"
@@ -42,7 +60,7 @@ export function OnboardingLayout({
         {!hideSkip && (
           <Link
             to={skipTo}
-            className="text-xs text-muted-foreground hover:text-foreground rounded-full px-3 py-1.5 hover:bg-background/60 transition"
+            className="inline-flex min-h-11 shrink-0 items-center text-xs font-medium text-muted-foreground hover:text-foreground rounded-full px-3 py-1.5 hover:bg-background/60 transition"
           >
             Skip
           </Link>
@@ -51,11 +69,11 @@ export function OnboardingLayout({
 
       <div className="flex-1 flex flex-col justify-center py-8 space-y-6">
         <div className="space-y-2">
-          <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
+          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary tabular-nums">
             Step {step} of {total}
           </p>
-          <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-balance">{title}</h1>
-          {subtitle && <p className="text-muted-foreground text-pretty">{subtitle}</p>}
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px] md:text-[32px] md:leading-[1.18] text-balance">{title}</h1>
+          {subtitle && <p className="text-sm text-muted-foreground text-pretty leading-relaxed">{subtitle}</p>}
         </div>
 
         <div className="space-y-4">{children}</div>
@@ -66,13 +84,12 @@ export function OnboardingLayout({
           <button
             onClick={onContinue}
             disabled={continueDisabled}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-cta px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
+            className="w-full min-h-12 inline-flex items-center justify-center gap-2 rounded-full bg-gradient-cta px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
           >
             {continueLabel} <ArrowRight className="h-4 w-4" />
           </button>
         </div>
       )}
-      <button onClick={() => navigate({ to: "/" })} className="sr-only">Back to start</button>
     </div>
   );
 }

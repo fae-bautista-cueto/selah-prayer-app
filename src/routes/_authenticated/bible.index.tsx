@@ -1,15 +1,29 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { BookOpen, Search } from "lucide-react";
+import { BookOpen, Search, X } from "lucide-react";
 import { BIBLE_BOOKS } from "@/lib/bible-books";
+import { useBibleTranslations } from "@/hooks/use-bible-translations";
+import { useAppLanguage } from "@/hooks/use-app-language";
+import {
+  BibleVersionPickerButton,
+  BibleVersionSheet,
+} from "@/components/bible/BibleVersionSheet";
 
 export const Route = createFileRoute("/_authenticated/bible/")({
   head: () => ({
     meta: [
       { title: "Read the Bible — Selah" },
-      { name: "description", content: "Read the World English Bible inside Selah — every book and chapter, with your own highlights saved to your account." },
+      {
+        name: "description",
+        content:
+          "Read Scripture across verified Bible translations inside Selah — every book and chapter, with your own highlights saved to your account.",
+      },
       { property: "og:title", content: "Read the Bible — Selah" },
-      { property: "og:description", content: "Browse all 66 books and read chapter by chapter, with highlights that follow you." },
+      {
+        property: "og:description",
+        content:
+          "Browse all 66 books across multiple Bible translations and read chapter by chapter, with highlights that follow you.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -19,10 +33,21 @@ export const Route = createFileRoute("/_authenticated/bible/")({
 
 function BibleIndexPage() {
   const [q, setQ] = useState("");
+  const [versionSheetOpen, setVersionSheetOpen] = useState(false);
+  const { t } = useAppLanguage();
+  const {
+    translations,
+    selectedId,
+    activeTranslation,
+    selectTranslation,
+    isLoading: versionsLoading,
+  } = useBibleTranslations();
 
   const groups = useMemo(() => {
     const term = q.trim().toLowerCase();
-    const books = term ? BIBLE_BOOKS.filter((b) => b.name.toLowerCase().includes(term)) : BIBLE_BOOKS;
+    const books = term
+      ? BIBLE_BOOKS.filter((b) => b.name.toLowerCase().includes(term))
+      : BIBLE_BOOKS;
     return {
       OT: books.filter((b) => b.testament === "OT"),
       NT: books.filter((b) => b.testament === "NT"),
@@ -30,66 +55,110 @@ function BibleIndexPage() {
   }, [q]);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 pb-12 sm:px-6 md:px-8 md:py-14 space-y-6 sm:space-y-8 animate-fade-in">
-      <header>
-        <span className="inline-flex items-center gap-2 rounded-full bg-gradient-prayer px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
-          <BookOpen className="h-3 w-3" /> Bible
-        </span>
-        <h1 className="mt-4 text-3xl font-semibold md:text-[42px]">Read the whole story.</h1>
-        <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground md:text-base">
-          The World English Bible, stored with Selah. Tap any verse as you read to highlight or copy it.
+    <div className="mx-auto max-w-4xl px-4 py-6 pb-12 sm:px-6 md:px-8 md:py-10 space-y-6 animate-fade-in">
+      <header className="space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1.5">
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-primary">
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" /> {t.bible.eyebrow}
+            </p>
+            <h1 className="text-2xl font-semibold tracking-tight text-balance sm:text-[28px] md:text-[32px] md:leading-[1.18]">
+              {t.bible.heading}
+            </h1>
+          </div>
+
+          <BibleVersionPickerButton
+            translations={translations}
+            selectedId={selectedId}
+            loading={versionsLoading && translations.length === 0}
+            onClick={() => setVersionSheetOpen(true)}
+            className="w-full sm:w-auto sm:max-w-[17rem]"
+          />
+        </div>
+
+        <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
+          {t.bible.readingIn}{" "}
+          <span className="font-medium text-foreground">
+            {activeTranslation?.name ?? "World English Bible"}
+          </span>
+          . {t.bible.tapVersionHint}
         </p>
       </header>
 
       <div className="space-y-2">
-        <div className="selah-card flex min-h-12 items-center gap-2.5 px-3.5 py-2">
-          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <div className="selah-card flex min-h-11 items-center gap-2.5 px-3.5 py-2">
+          <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <input
+            type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Find a book…"
-            className="w-full min-w-0 bg-transparent text-base sm:text-sm focus:outline-none"
+            placeholder={t.bible.findBookPlaceholder}
+            aria-label={t.bible.findBookPlaceholder}
+            className="w-full min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground/75 focus:outline-none"
           />
+          {q && (
+            <button
+              type="button"
+              onClick={() => setQ("")}
+              aria-label="Clear search"
+              className="-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
         <p className="text-xs text-muted-foreground px-1">
-          Searching by topic, emotion, or question instead of a book?{" "}
+          {t.bible.searchTopicPrefix}{" "}
           <Link
             to="/truth"
             search={q.trim() ? { q: q.trim() } : {}}
             className="text-primary hover:underline underline-offset-4"
           >
-            Search in Truth →
+            {t.bible.searchInTruth}
           </Link>
         </p>
       </div>
 
-      {(["OT", "NT"] as const).map((t) => (
-        groups[t].length > 0 && (
-          <section key={t} className="space-y-3">
-            <h2 className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
-              {t === "OT" ? "Old Testament" : "New Testament"}
-            </h2>
-            <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              {groups[t].map((b) => (
-                <li key={b.slug}>
-                  <Link
-                    to="/bible/$book"
-                    params={{ book: b.slug }}
-                    className="selah-card flex min-h-11 items-center justify-between gap-2 px-3.5 py-3 transition-all hover:border-primary/40 active:scale-[0.99]"
-                  >
-                    <span className="truncate text-sm font-medium">{b.name}</span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">{b.chapters}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )
-      ))}
+      {(["OT", "NT"] as const).map(
+        (testament) =>
+          groups[testament].length > 0 && (
+            <section key={testament} className="space-y-3">
+              <h2 className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                {testament === "OT" ? t.bible.oldTestament : t.bible.newTestament}
+              </h2>
+              <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {groups[testament].map((b) => (
+                  <li key={b.slug}>
+                    <Link
+                      to="/bible/$book"
+                      params={{ book: b.slug }}
+                      className="selah-card flex min-h-11 items-center justify-between gap-2 px-3.5 py-3 transition-all hover:border-primary/40 active:scale-[0.99]"
+                    >
+                      <span className="truncate text-sm font-medium">{b.name}</span>
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                        {b.chapters}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ),
+      )}
 
       {groups.OT.length === 0 && groups.NT.length === 0 && (
-        <p className="selah-card p-6 text-center text-sm text-muted-foreground">No book matches that name.</p>
+        <p className="selah-card p-6 text-center text-sm text-muted-foreground">
+          {t.bible.noBookMatch}
+        </p>
       )}
+
+      <BibleVersionSheet
+        open={versionSheetOpen}
+        translations={translations}
+        selectedId={selectedId}
+        onSelect={selectTranslation}
+        onClose={() => setVersionSheetOpen(false)}
+      />
     </div>
   );
 }

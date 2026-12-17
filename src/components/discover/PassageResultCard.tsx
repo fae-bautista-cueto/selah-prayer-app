@@ -52,12 +52,16 @@ export function PassageResultCard({
       ? `${item.chapter}:${item.startVerse}`
       : `${item.chapter}:${item.startVerse}-${item.endVerse}`;
 
+  const cleanVersionTag = item.translationId.includes("_")
+    ? item.translationName
+    : item.translationId.toUpperCase();
+
   async function handleCopy() {
-    const formatted = `"${item.text}" — ${item.reference} (${item.translationId.toUpperCase()})`;
+    const formatted = `"${item.text}" — ${item.reference} (${cleanVersionTag})`;
     try {
       await navigator.clipboard.writeText(formatted);
       setCopied(true);
-      toast.success(`Copied ${item.reference} (${item.translationId.toUpperCase()})`);
+      toast.success(`Copied ${item.reference} (${cleanVersionTag})`);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       toast.error("Could not copy passage to clipboard.");
@@ -129,7 +133,9 @@ export function PassageResultCard({
             ·
           </span>
           <span className="text-xs font-medium tracking-wide text-muted-foreground">
-            {item.translationName} ({item.translationId.toUpperCase()})
+            {item.translationId.includes("_")
+              ? item.translationName
+              : `${item.translationName} (${item.translationId.toUpperCase()})`}
           </span>
         </div>
 
@@ -143,7 +149,7 @@ export function PassageResultCard({
       </div>
 
       {/* Verbatim Scripture passage */}
-      <blockquote className="mt-4 text-[1.0625rem] leading-[1.82] text-foreground sm:text-[1.125rem]">
+      <blockquote className="font-scripture mt-4 text-[1.0625rem] leading-[1.82] text-foreground sm:text-[1.125rem]">
         <HighlightScripture text={item.text} phrases={item.highlightPhrases} />
       </blockquote>
 
@@ -278,7 +284,7 @@ export function PassageResultCard({
         <div className="mt-4 rounded-2xl border border-border/70 bg-background/70 p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
             <span className="font-medium text-foreground">
-              Related Scripture in {item.translationId.toUpperCase()}
+              Related Scripture in {cleanVersionTag}
             </span>
           </div>
 
@@ -320,7 +326,7 @@ export function PassageResultCard({
                       }
                       className="text-xs font-semibold text-foreground hover:text-primary"
                     >
-                      {rel.reference} · {rel.translationId.toUpperCase()}
+                      {rel.reference} · {rel.translationId.includes("_") ? rel.translationName : rel.translationId.toUpperCase()}
                     </button>
                     <div className="flex items-center gap-1.5">
                       <button
@@ -354,7 +360,7 @@ export function PassageResultCard({
                       </button>
                     </div>
                   </div>
-                  <p className="mt-1 text-sm leading-relaxed text-foreground/90">{rel.text}</p>
+                  <p className="font-scripture mt-1 text-sm leading-relaxed text-foreground/90">{rel.text}</p>
                 </li>
               ))}
             </ul>

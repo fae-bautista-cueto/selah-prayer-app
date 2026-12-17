@@ -1,15 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
+  Bell,
+  CalendarCheck,
   Check,
+  CheckCircle2,
   HandHeart,
+  Handshake,
+  Inbox,
   MessageCircle,
+  Pencil,
   Pin,
   Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
+  Trash2,
   X,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -17,64 +25,138 @@ import { toast } from "sonner";
 import {
   createPrayerRequest,
   listPrayerRequests,
+  markPrayerAnswered,
   offerPrayer,
+  removePrayerRequest,
+  requestConnect,
   respondToRequest,
+  updatePrayerRequest,
   type PrayerRequestRow,
 } from "@/lib/prayer.functions";
 import {
+  commitFirebasePrayer,
   createFirebasePrayer,
+  listFirebasePrayerCommitments,
   listFirebasePrayers,
+  markFirebasePrayerAnswered,
   offerFirebasePrayer,
+  removeFirebasePrayer,
+  removeFirebasePrayerCommitment,
+  sendFirebaseConnectRequest,
+  sendFirebaseEncouragement,
+  updateFirebasePrayer,
 } from "@/integrations/firebase/client";
+import {
+  loadConnectSentIds,
+  loadLocalCommitments,
+  loadPrayingIds,
+  markConnectSentId,
+  markPrayingId,
+  removeLocalCommitment,
+  saveLocalCommitment,
+  type LocalCommitment,
+} from "@/lib/prayer-commitments";
+import { countryAtLatLng } from "@/components/prayer/PrayerWorldMap";
 import { guessCountry } from "@/lib/regions";
 import { categoryColor } from "@/lib/mapStyle";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
+import { useAppLanguage } from "@/hooks/use-app-language";
+import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
 import { PrayersReceived } from "@/components/prayer/PrayersReceived";
+import {
+  CommitPrayerSheet,
+  ConnectRequestSheet,
+  EditPrayerSheet,
+  EncourageSheet,
+  PRAYER_CATEGORIES,
+} from "@/components/prayer/PrayerActionSheets";
 
 export const Route = createFileRoute("/_authenticated/prayer-search")({
   head: () => ({ meta: [{ title: "Prayer Board — Selah" }] }),
   component: PrayerSearchPage,
 });
 
-const CATEGORIES = ["Anxiety", "Family", "Faith", "Healing", "Provision", "Direction"] as const;
-const STATUS_FILTERS = [
+const VIEW_TABS = [
   { id: "all", label: "All" },
   { id: "open", label: "Open" },
   { id: "answered", label: "Answered" },
+  { id: "committed", label: "Saved" },
+  { id: "mine", label: "Mine" },
 ] as const;
 
-type StatusFilter = (typeof STATUS_FILTERS)[number]["id"];
-type BoardPrayerRow = PrayerRequestRow & { prayCount?: number };
+type ViewTab = (typeof VIEW_TABS)[number]["id"];
+type BoardPrayerRow = PrayerRequestRow & {
+  prayCount?: number;
+  openToConnect?: boolean;
+  ownerId?: string | null;
+};
 
 const PAGE_SIZE = 24;
 
+function resolveCountryLabel(lat: number, lng: number): string {
+  return countryAtLatLng(lat, lng) ?? guessCountry(lat, lng);
+}
+
 function PrayerSearchPage() {
   const { user } = useAuth();
+  const { t } = useAppLanguage();
   const qc = useQueryClient();
   const list = useServerFn(listPrayerRequests);
   const createPrayer = useServerFn(createPrayerRequest);
+  const updatePrayer = useServerFn(updatePrayerRequest);
+  const markAns = useServerFn(markPrayerAnswered);
+  const removePrayer = useServerFn(removePrayerRequest);
   const pray = useServerFn(offerPrayer);
   const respond = useServerFn(respondToRequest);
+  const connect = useServerFn(requestConnect);
 
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [viewTab, setViewTab] = useState<ViewTab>("all");
   const [cat, setCat] = useState<string | null>(null);
+  const [topicsOpen, setTopicsOpen] = useState(false);
   const [page, setPage] = useState(1);
 
-  const [prayedIds, setPrayedIds] = useState<Record<string, boolean>>({});
-  const [prayingId, setPrayingId] = useState<string | null>(null);
+  const [prayingIds, setPrayingIds] = useState<Record<string, boolean>>({});
+  const [connectSentIds, setConnectSentIds] = useState<Record<string, boolean>>({});
+  const [localCommitments, setLocalCommitments] = useState<Record<string, LocalCommitment>>({});
+  const [prayingBusyId, setPrayingBusyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  const [encourageFor, setEncourageFor] = useState<string | null>(null);
-  const [note, setNote] = useState("");
+  const [encourageTarget, setEncourageTarget] = useState<BoardPrayerRow | null>(null);
+  const [commitTarget, setCommitTarget] = useState<BoardPrayerRow | null>(null);
+  const [connectTarget, setConnectTarget] = useState<BoardPrayerRow | null>(null);
+  const [editTarget, setEditTarget] = useState<BoardPrayerRow | null>(null);
+  const [responsesTarget, setResponsesTarget] = useState<BoardPrayerRow | null>(null);
 
   const [composerOpen, setComposerOpen] = useState(false);
   const [newMessage, setNewMessage] = useState("");
   const [newCategory, setNewCategory] = useState<string>("");
   const [newAnonymous, setNewAnonymous] = useState(false);
+  const [newOpenToConnect, setNewOpenToConnect] = useState(false);
 
   const isFirebase = user?.provider === "firebase";
+
+  useLockBodyScroll(composerOpen || Boolean(responsesTarget));
+
+  useEffect(() => {
+    setPrayingIds(loadPrayingIds());
+    setConnectSentIds(loadConnectSentIds());
+    setLocalCommitments(loadLocalCommitments());
+  }, []);
+
+  useEffect(() => {
+    if (!composerOpen && !responsesTarget) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        if (composerOpen) setComposerOpen(false);
+        else if (responsesTarget) setResponsesTarget(null);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [composerOpen, responsesTarget]);
 
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ["prayer-requests", user?.provider],
@@ -97,35 +179,73 @@ function PrayerSearchPage() {
     staleTime: 30_000,
   });
 
+  const { data: fbCommitments } = useQuery({
+    queryKey: ["prayer-commitments", user?.id, user?.provider],
+    enabled: Boolean(user && isFirebase),
+    queryFn: async () => (user ? listFirebasePrayerCommitments(user.id) : []),
+    staleTime: 30_000,
+  });
+
+  const commitmentMap = useMemo(() => {
+    const map: Record<string, { days: 1 | 3 | 7; dailyReminder: boolean }> = {};
+    for (const [id, c] of Object.entries(localCommitments)) {
+      map[id] = { days: c.days, dailyReminder: c.dailyReminder };
+    }
+    for (const c of fbCommitments ?? []) {
+      map[c.prayerId] = { days: c.days, dailyReminder: c.dailyReminder };
+    }
+    return map;
+  }, [localCommitments, fbCommitments]);
+
   const items = useMemo(() => data?.items ?? [], [data?.items]);
   const loadError = data?.error ?? null;
+
+  const countryById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const r of items) {
+      if (r.lat != null && r.lng != null) {
+        map.set(r.id, resolveCountryLabel(r.lat, r.lng));
+      }
+    }
+    return map;
+  }, [items]);
+
+  const myPrayerCount = useMemo(
+    () => items.filter((r) => user?.id && r.user_id === user.id).length,
+    [items, user?.id],
+  );
+  const myListCount = useMemo(
+    () => items.filter((r) => Boolean(commitmentMap[r.id])).length,
+    [items, commitmentMap],
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items.filter((r) => {
-      if (statusFilter !== "all" && r.status !== statusFilter) return false;
+      if (viewTab === "open" && r.status !== "open") return false;
+      if (viewTab === "answered" && r.status !== "answered") return false;
+      if (viewTab === "mine" && r.user_id !== user?.id) return false;
+      if (viewTab === "committed" && !commitmentMap[r.id]) return false;
       if (cat && (r.category ?? "").toLowerCase() !== cat.toLowerCase()) return false;
       if (q) {
-        const where =
-          r.lat != null && r.lng != null ? guessCountry(r.lat, r.lng).toLowerCase() : "";
+        const where = (countryById.get(r.id) ?? "").toLowerCase();
         const categoryText = (r.category ?? "").toLowerCase();
-        const messageText =
-          r.anonymous && where ? `a quiet prayer from ${where}` : r.message.toLowerCase();
+        const messageText = r.message.toLowerCase();
         if (!messageText.includes(q) && !where.includes(q) && !categoryText.includes(q)) {
           return false;
         }
       }
       return true;
     });
-  }, [items, statusFilter, cat, query]);
+  }, [items, viewTab, cat, query, user?.id, commitmentMap, countryById]);
 
   const visible = filtered.slice(0, page * PAGE_SIZE);
   const hasMore = filtered.length > visible.length;
-  const hasActiveFilters = Boolean(query.trim() || cat || statusFilter !== "all");
+  const hasActiveFilters = Boolean(query.trim() || cat || viewTab !== "all");
 
   const prayMut = useMutation({
     mutationFn: async (id: string) => {
-      setPrayingId(id);
+      setPrayingBusyId(id);
       if (isFirebase) {
         await offerFirebasePrayer(id);
       } else {
@@ -134,26 +254,115 @@ function PrayerSearchPage() {
       return id;
     },
     onSuccess: (id) => {
-      setPrayedIds((prev) => ({ ...prev, [id]: true }));
-      toast.success("You lifted this prayer up.");
+      setPrayingIds(markPrayingId(id));
+      toast.success("You're praying for this request.");
       qc.invalidateQueries({ queryKey: ["prayer-requests"] });
       qc.invalidateQueries({ queryKey: ["my-stats"] });
     },
-    onError: () => toast.error("Couldn't record prayer."),
-    onSettled: () => setPrayingId(null),
+    onError: () => toast.error("Couldn't record your prayer."),
+    onSettled: () => setPrayingBusyId(null),
   });
 
   const encourageMut = useMutation({
-    mutationFn: async ({ id, body }: { id: string; body: string }) => {
-      if (isFirebase) return;
-      await respond({ data: { requestId: id, body } });
+    mutationFn: async ({ target, body }: { target: BoardPrayerRow; body: string }) => {
+      if (isFirebase && user) {
+        const ownerId = target.ownerId ?? target.user_id;
+        if (!ownerId) throw new Error("This prayer cannot receive notes right now.");
+        await sendFirebaseEncouragement({
+          prayerId: target.id,
+          prayerOwnerId: ownerId,
+          senderId: user.id,
+          senderName: user.displayName || user.email?.split("@")[0] || "",
+          body,
+        });
+        return;
+      }
+      await respond({ data: { requestId: target.id, body } });
     },
     onSuccess: () => {
-      toast.success("Encouragement sent. Waiting for approval.");
-      setEncourageFor(null);
-      setNote("");
+      toast.success("Encouragement sent — the poster will see it for approval.");
+      setEncourageTarget(null);
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => toast.error(e.message || "Couldn't send encouragement."),
+  });
+
+  const commitMut = useMutation({
+    mutationFn: async ({
+      target,
+      days,
+      dailyReminder,
+    }: {
+      target: BoardPrayerRow;
+      days: 1 | 3 | 7;
+      dailyReminder: boolean;
+    }) => {
+      if (isFirebase && user) {
+        await commitFirebasePrayer(user.id, {
+          prayerId: target.id,
+          days,
+          dailyReminder,
+          prayerMessage: target.message,
+          prayerCategory: target.category,
+        });
+        if (!prayingIds[target.id]) {
+          await offerFirebasePrayer(target.id).catch(() => {});
+        }
+      } else {
+        await pray({ data: { requestId: target.id } }).catch(() => {});
+      }
+      return { id: target.id, days, dailyReminder };
+    },
+    onSuccess: ({ id, days, dailyReminder }) => {
+      setLocalCommitments(saveLocalCommitment(id, days, dailyReminder));
+      setPrayingIds(markPrayingId(id));
+      toast.success(`Saved to your prayer list for ${days} ${days === 1 ? "day" : "days"}.`);
+      setCommitTarget(null);
+      qc.invalidateQueries({ queryKey: ["prayer-commitments"] });
+      qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+      qc.invalidateQueries({ queryKey: ["my-stats"] });
+    },
+    onError: (e: Error) => toast.error(e.message || "Couldn't save commitment."),
+  });
+
+  const removeCommitMut = useMutation({
+    mutationFn: async (prayerId: string) => {
+      if (isFirebase && user) {
+        await removeFirebasePrayerCommitment(user.id, prayerId);
+      }
+      return prayerId;
+    },
+    onSuccess: (prayerId) => {
+      setLocalCommitments(removeLocalCommitment(prayerId));
+      toast.success("Removed from your prayer list.");
+      setCommitTarget(null);
+      qc.invalidateQueries({ queryKey: ["prayer-commitments"] });
+      qc.invalidateQueries({ queryKey: ["my-stats"] });
+    },
+    onError: (e: Error) => toast.error(e.message || "Couldn't update prayer list."),
+  });
+
+  const connectMut = useMutation({
+    mutationFn: async (target: BoardPrayerRow) => {
+      if (isFirebase && user) {
+        const ownerId = target.ownerId ?? target.user_id;
+        if (!ownerId) throw new Error("This request is anonymous.");
+        await sendFirebaseConnectRequest({
+          prayerId: target.id,
+          prayerOwnerId: ownerId,
+          requesterId: user.id,
+          requesterName: user.displayName || user.email?.split("@")[0] || "",
+        });
+        return target.id;
+      }
+      await connect({ data: { requestId: target.id } });
+      return target.id;
+    },
+    onSuccess: (prayerId) => {
+      setConnectSentIds(markConnectSentId(prayerId));
+      toast.success("Connection request sent. Nothing opens unless they opt in too.");
+      setConnectTarget(null);
+    },
+    onError: (e: Error) => toast.error(e.message || "Couldn't send connection request."),
   });
 
   const pinPrayerMut = useMutation({
@@ -164,6 +373,7 @@ function PrayerSearchPage() {
         await createFirebasePrayer(user.id, {
           message: trimmed,
           anonymous: newAnonymous,
+          openToConnect: newAnonymous ? false : newOpenToConnect,
           category: newCategory || undefined,
         });
       } else {
@@ -181,6 +391,7 @@ function PrayerSearchPage() {
       setNewMessage("");
       setNewCategory("");
       setNewAnonymous(false);
+      setNewOpenToConnect(false);
       setComposerOpen(false);
       qc.invalidateQueries({ queryKey: ["prayer-requests"] });
       qc.invalidateQueries({ queryKey: ["my-stats"] });
@@ -188,35 +399,101 @@ function PrayerSearchPage() {
     onError: (e: Error) => toast.error(e.message || "Couldn't pin your prayer."),
   });
 
+  const markAnsweredMut = useMutation({
+    mutationFn: async (prayerId: string) => {
+      if (isFirebase) {
+        await markFirebasePrayerAnswered(prayerId);
+      } else {
+        await markAns({ data: { id: prayerId } });
+      }
+    },
+    onSuccess: () => {
+      toast.success("Marked as answered — rejoicing with you.");
+      qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+      qc.invalidateQueries({ queryKey: ["my-stats"] });
+    },
+    onError: (e: Error) => toast.error(e.message || "Couldn't mark prayer as answered."),
+  });
+
+  const editPrayerMut = useMutation({
+    mutationFn: async ({
+      target,
+      patch,
+    }: {
+      target: BoardPrayerRow;
+      patch: { message: string; category: string; openToConnect: boolean };
+    }) => {
+      if (isFirebase) {
+        await updateFirebasePrayer(target.id, {
+          message: patch.message,
+          category: patch.category,
+          openToConnect: target.anonymous ? false : patch.openToConnect,
+        });
+      } else {
+        await updatePrayer({
+          data: {
+            id: target.id,
+            message: patch.message,
+            category: patch.category || undefined,
+          },
+        });
+      }
+    },
+    onSuccess: () => {
+      toast.success("Prayer updated.");
+      setEditTarget(null);
+      qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+    },
+    onError: (e: Error) => toast.error(e.message || "Couldn't update prayer."),
+  });
+
+  const deletePrayerMut = useMutation({
+    mutationFn: async (prayerId: string) => {
+      if (isFirebase) {
+        await removeFirebasePrayer(prayerId);
+      } else {
+        await removePrayer({ data: { id: prayerId } });
+      }
+    },
+    onSuccess: () => {
+      toast.success("Prayer removed from the board.");
+      setConfirmDeleteId(null);
+      qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+      qc.invalidateQueries({ queryKey: ["my-stats"] });
+    },
+    onError: (e: Error) => toast.error(e.message || "Couldn't remove prayer."),
+  });
+
   function clearFilters() {
     setQuery("");
     setCat(null);
-    setStatusFilter("all");
+    setViewTab("all");
     setPage(1);
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 pb-14 sm:px-6 md:px-8 md:py-12 space-y-6 animate-fade-in">
-      {/* Editorial Header + Pin CTA */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mx-auto max-w-6xl px-4 py-5 pb-12 sm:px-6 md:px-8 md:py-10 space-y-4">
+      {/* Compact Header — unified with Profile scale */}
+      <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.18em] text-primary">
-            <Pin className="h-3.5 w-3.5" /> Prayer Board
+          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">
+            {t.prayerBoard.eyebrow}
           </p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-balance md:text-[40px] md:leading-[1.12]">
-            Find prayers to lift up.
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-[28px] md:text-[32px] md:leading-[1.18]">
+            {t.prayerBoard.heading}
           </h1>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground md:text-base">
-            Check the community board, pause to pray for someone, or pin a request of your own.
+          <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+            {isLoading ? "…" : `${filtered.length} · ${t.prayerBoard.subtitle}`}
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setComposerOpen(true)}
-          className="inline-flex min-h-11 w-full sm:w-auto shrink-0 items-center justify-center gap-2 rounded-full bg-gradient-prayer px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-soft transition-all hover:opacity-95 active:scale-[0.98] whitespace-nowrap"
+          className="mt-1 inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-gradient-prayer px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft transition-opacity hover:opacity-95 active:scale-[0.98] whitespace-nowrap"
         >
-          <Plus className="h-4 w-4" /> Pin a prayer
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{t.prayerBoard.sharePrayer}</span>
         </button>
       </header>
 
@@ -229,15 +506,69 @@ function PrayerSearchPage() {
             disabled={isFetching}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-gradient-cta px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50"
           >
-            <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} /> Retry
+            <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />{" "}
+            {t.bible.tryAgain}
           </button>
         </div>
       )}
 
-      {/* Zero-Friction Board Filter Strip */}
+      {/* Zero-Horizontal-Scroll Navigation & Filter Controls */}
       <section aria-label="Filter prayers" className="space-y-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative flex-1 sm:max-w-sm">
+        {/* Flush 5-tab bar — fits cleanly on 360px+ screens with zero horizontal scrolling */}
+        <div
+          role="tablist"
+          aria-label="Board view"
+          className="grid grid-cols-5 border-b border-border/80"
+        >
+          {VIEW_TABS.map((opt) => {
+            const active = viewTab === opt.id;
+            const badgeCount =
+              opt.id === "committed" ? myListCount : opt.id === "mine" ? myPrayerCount : null;
+            const tabLabel =
+              opt.id === "all"
+                ? t.prayerBoard.tabs.all
+                : opt.id === "open"
+                  ? t.prayerBoard.tabs.open
+                  : opt.id === "answered"
+                    ? t.prayerBoard.tabs.answered
+                    : opt.id === "mine"
+                      ? t.prayerBoard.tabs.mine
+                      : t.prayerBoard.tabs.prayed;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setViewTab(opt.id);
+                  setPage(1);
+                }}
+                className={cn(
+                  "relative flex min-h-10 items-center justify-center gap-1 px-1 text-xs font-medium transition-colors whitespace-nowrap",
+                  active
+                    ? "text-foreground font-semibold"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <span>{tabLabel}</span>
+                {badgeCount !== null && badgeCount > 0 && (
+                  <span className="text-[11px] tabular-nums text-primary">{badgeCount}</span>
+                )}
+                {active && (
+                  <span
+                    className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-primary"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Full-width search bar on mobile so placeholder & typed text never clip */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative w-full sm:flex-1 min-w-0">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
@@ -249,9 +580,12 @@ function PrayerSearchPage() {
                 setQuery(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search prayers or places…"
-              aria-label="Search prayers or places"
-              className="min-h-11 w-full rounded-full border border-border bg-card pl-10 pr-10 text-base sm:text-sm text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:ring-2 focus:ring-ring"
+              placeholder={t.prayerBoard.searchPlaceholder}
+              aria-label={t.prayerBoard.searchPlaceholder}
+              className={cn(
+                "min-h-11 w-full rounded-full border border-border bg-card pl-10 text-sm text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:ring-2 focus:ring-ring",
+                query ? "pr-10" : "pr-4",
+              )}
             />
             {query && (
               <button
@@ -268,189 +602,181 @@ function PrayerSearchPage() {
             )}
           </div>
 
-          <div
-            role="group"
-            aria-label="Prayer status"
-            className="inline-flex self-start sm:self-auto rounded-full border border-border bg-card p-1"
-          >
-            {STATUS_FILTERS.map((opt) => {
-              const active = statusFilter === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter(opt.id);
-                    setPage(1);
-                  }}
-                  aria-pressed={active}
-                  className={cn(
-                    "min-h-9 rounded-full px-3.5 text-xs font-medium whitespace-nowrap transition-colors",
-                    active
-                      ? "bg-foreground text-background"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+          <div className="flex items-center justify-between gap-2 sm:shrink-0">
+            <button
+              type="button"
+              onClick={() => setTopicsOpen((v) => !v)}
+              aria-expanded={topicsOpen}
+              style={
+                cat
+                  ? {
+                      borderColor: categoryColor(cat),
+                      color: categoryColor(cat),
+                    }
+                  : undefined
+              }
+              className={cn(
+                "inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors whitespace-nowrap",
+                cat
+                  ? "bg-card font-semibold"
+                  : topicsOpen
+                    ? "border-primary/40 bg-primary/10 text-primary"
+                    : "border-border bg-card text-foreground hover:bg-accent",
+              )}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{cat ? `${t.prayerBoard.topic}: ${cat}` : t.prayerBoard.topic}</span>
+            </button>
 
-        {/* Single-row thumb-scrollable category rail on mobile, clean wrap on desktop */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible">
-          <button
-            type="button"
-            onClick={() => {
-              setCat(null);
-              setPage(1);
-            }}
-            aria-pressed={cat === null}
-            className={cn(
-              "inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-4 py-2 text-xs font-medium transition-all active:scale-[0.97]",
-              cat === null
-                ? "border-transparent bg-foreground text-background"
-                : "border-border bg-card text-foreground hover:border-primary/40",
-            )}
-          >
-            All topics
-          </button>
-          {CATEGORIES.map((c) => {
-            const active = cat === c;
-            const color = categoryColor(c);
-            return (
-              <button
-                key={c}
-                type="button"
-                onClick={() => {
-                  setCat(active ? null : c);
-                  setPage(1);
-                }}
-                aria-pressed={active}
-                style={
-                  active ? { backgroundColor: color, borderColor: color, color: "#fff" } : undefined
-                }
-                className={cn(
-                  "inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-4 py-2 text-xs font-medium transition-all active:scale-[0.97]",
-                  !active && "border-border bg-card text-foreground hover:border-primary/40",
-                )}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  {!active && (
-                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
-                  )}
-                  {c}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs text-muted-foreground">
-          <p className="tabular-nums">
-            {isLoading
-              ? "Checking the board…"
-              : `${filtered.length} ${filtered.length === 1 ? "prayer" : "prayers"} on the board`}
-          </p>
-          <div className="flex items-center gap-3">
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="font-medium text-primary hover:underline"
-              >
-                Clear filters
-              </button>
-            )}
             <button
               type="button"
               onClick={() => refetch()}
               disabled={isFetching}
-              className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground disabled:opacity-50"
+              aria-label="Refresh prayers"
+              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
             >
               <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
-              Refresh
+              <span className="sm:sr-only">Refresh</span>
             </button>
           </div>
         </div>
-      </section>
 
-      {/* Tactile Community Bulletin Board */}
-      {isLoading ? (
-        <div className="rounded-3xl border border-border/70 bg-secondary/35 p-6 sm:p-10">
-          <LoadingScreen variant="inline" caption="Gathering prayers from the board…" />
-        </div>
-      ) : visible.length === 0 ? (
-        <div className="rounded-3xl border border-border/70 bg-secondary/35 px-6 py-12 text-center">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-card border border-border text-primary shadow-soft">
-            <Pin className="h-5 w-5" />
-          </div>
-          <h2 className="mt-4 text-base font-semibold text-foreground">
-            {hasActiveFilters ? "No pinned prayers match right now" : "The board is quiet for now"}
-          </h2>
-          <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">
-            {hasActiveFilters
-              ? "Try clearing your search or switching topics to see more requests."
-              : "Be the first to pin a prayer request for the community to lift up."}
-          </p>
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-            {hasActiveFilters ? (
+        {/* Clean wrapped Topic tray (opens on demand — zero horizontal scroll friction) */}
+        {(topicsOpen || cat) && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setCat(null);
+                setPage(1);
+              }}
+              aria-pressed={cat === null}
+              className={cn(
+                "inline-flex min-h-9 items-center rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
+                cat === null
+                  ? "border-transparent bg-foreground text-background"
+                  : "border-border bg-card text-foreground hover:border-primary/40",
+              )}
+            >
+              All topics
+            </button>
+            {PRAYER_CATEGORIES.map((c) => {
+              const active = cat === c;
+              const color = categoryColor(c);
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => {
+                    setCat(active ? null : c);
+                    setPage(1);
+                  }}
+                  aria-pressed={active}
+                  style={
+                    active
+                      ? { backgroundColor: color, borderColor: color, color: "#fff" }
+                      : undefined
+                  }
+                  className={cn(
+                    "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
+                    !active && "border-border bg-card text-foreground hover:border-primary/40",
+                  )}
+                >
+                  {!active && (
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
+                  )}
+                  {c}
+                </button>
+              );
+            })}
+            {hasActiveFilters && (
               <button
                 type="button"
                 onClick={clearFilters}
-                className="inline-flex min-h-11 items-center justify-center rounded-full border border-border bg-card px-5 py-2 text-sm font-medium text-foreground hover:bg-accent"
+                className="ml-auto px-2 py-1 text-xs font-medium text-primary hover:underline"
               >
-                Show all prayers
+                Reset
               </button>
-            ) : (
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Clean, Direct Prayer Stream (no nested card-in-card wrapper, no scroll-jank animations) */}
+      {isLoading ? (
+        <div className="py-10">
+          <LoadingScreen variant="inline" caption="Gathering prayers from the board…" />
+        </div>
+      ) : visible.length === 0 ? (
+        <div className="selah-card px-6 py-12 text-center">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-border bg-background text-primary">
+            <Pin className="h-5 w-5" />
+          </div>
+          <h2 className="mt-4 text-base font-semibold text-foreground">
+            {viewTab === "committed"
+              ? "Your saved prayer list is empty"
+              : viewTab === "mine"
+                ? "You haven't pinned a prayer yet"
+                : hasActiveFilters
+                  ? "No prayers match your filters"
+                  : "The board is quiet for now"}
+          </h2>
+          <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">
+            {viewTab === "committed"
+              ? "Tap Commit on any prayer to keep it here for 1, 3, or 7 days."
+              : viewTab === "mine"
+                ? "Pin a request to invite others to pray alongside you and send quiet encouragement."
+                : hasActiveFilters
+                  ? "Try clearing your search or switching topics to see more requests."
+                  : "Be the first to pin a prayer request for the community to lift up."}
+          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            {viewTab === "mine" || !hasActiveFilters ? (
               <button
                 type="button"
                 onClick={() => setComposerOpen(true)}
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-gradient-prayer px-5 py-2 text-sm font-medium text-primary-foreground shadow-soft"
               >
-                <Plus className="h-4 w-4" /> Pin the first prayer
+                <Plus className="h-4 w-4" /> Pin a prayer
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex min-h-11 items-center justify-center rounded-full border border-border bg-background px-5 py-2 text-sm font-medium text-foreground hover:bg-accent"
+              >
+                Show all prayers
               </button>
             )}
           </div>
         </div>
       ) : (
-        <section
-          aria-label="Community prayer notes"
-          className="rounded-3xl border border-border/70 bg-secondary/35 p-3.5 sm:p-5 md:p-6 space-y-5"
-        >
-          <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 sm:gap-5">
+        <section aria-label="Community prayer notes" className="space-y-4">
+          <ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3 md:gap-4">
             {visible.map((r) => {
-              const isOwn = user?.id === r.user_id;
-              const where =
-                r.lat != null && r.lng != null ? guessCountry(r.lat, r.lng) : null;
-              const hasPrayed = Boolean(prayedIds[r.id]);
-              const isPrayingThis = prayingId === r.id && prayMut.isPending;
+              const isOwn = Boolean(user?.id && r.user_id === user.id);
+              const where = countryById.get(r.id) ?? null;
+              const isPraying = Boolean(prayingIds[r.id]);
+              const isPrayingThis = prayingBusyId === r.id && prayMut.isPending;
+              const commitment = commitmentMap[r.id];
+              const isConnectSent = Boolean(connectSentIds[r.id]);
+              const showOpenToConnect = isFirebase
+                ? Boolean(r.openToConnect && !r.anonymous)
+                : Boolean(!r.anonymous);
               const baseCount = typeof r.prayCount === "number" ? r.prayCount : 0;
-              const displayCount = baseCount + (hasPrayed && !isFirebase ? 1 : 0);
-              const pinTint = r.category ? categoryColor(r.category) : "hsl(var(--primary))";
-              const noteBody =
-                r.anonymous && where ? `A quiet prayer from ${where}.` : r.message;
+              const displayCount = baseCount + (isPraying && !isFirebase ? 1 : 0);
 
               return (
                 <li
                   key={r.id}
-                  className="group flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-5 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md animate-fade-up"
+                  className="flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-soft transition-colors md:hover:border-primary/35"
                 >
                   <div>
-                    {/* Subtle pinned-note thumbtack marker */}
-                    <div className="mb-3.5 flex justify-center" aria-hidden="true">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full ring-2 ring-background shadow-xs"
-                        style={{ backgroundColor: pinTint }}
-                      />
-                    </div>
-
-                    {/* Zero-pill inline metadata */}
+                    {/* Crisp 1-line unboxed metadata */}
                     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
                       {r.category && (
                         <span
-                          className="font-semibold tracking-wide"
+                          className="font-semibold"
                           style={{ color: categoryColor(r.category) }}
                         >
                           {r.category}
@@ -463,77 +789,178 @@ function PrayerSearchPage() {
                           <span aria-hidden="true">·</span>
                         </>
                       )}
-                      <span>{formatDistanceToNow(new Date(r.created_at), { addSuffix: true })}</span>
+                      <span>
+                        {formatDistanceToNow(new Date(r.created_at), { addSuffix: true })}
+                      </span>
                       {r.status === "answered" && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="font-medium text-success">Answered</span>
+                          <span className="font-semibold text-success">Answered</span>
                         </>
                       )}
                     </div>
 
-                    {/* Prayer Note Text */}
-                    <p className="mt-3 text-[15px] leading-relaxed text-foreground whitespace-pre-line break-words">
-                      {noteBody}
+                    {/* Prayer Note Text — matched to Profile's crisp 14px body scale */}
+                    <p className="mt-2 text-sm leading-relaxed text-foreground whitespace-pre-line break-words">
+                      {r.message}
                     </p>
+
+                    {showOpenToConnect && !isOwn && (
+                      <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                        <Handshake className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Open to connecting</span>
+                      </p>
+                    )}
+
+                    {commitment && !isOwn && (
+                      <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-primary">
+                        <Bell className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          Saved for {commitment.days}d
+                          {commitment.dailyReminder ? " · daily reminder" : ""}
+                        </span>
+                      </p>
+                    )}
                   </div>
 
-                  {/* Card Footer */}
-                  <div className="mt-5 border-t border-border/60 pt-3.5 space-y-3">
+                  {/* Compact, consistent Card Footer */}
+                  <div className="mt-4 border-t border-border/60 pt-3">
                     {isOwn ? (
-                      <>
-                        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                          <span className="font-medium text-foreground/80">Pinned by you</span>
+                      <div className="space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                          <span className="font-medium text-foreground">
+                            Your prayer{r.anonymous ? " · Anonymous" : ""}
+                          </span>
                           {displayCount > 0 && (
-                            <span className="inline-flex items-center gap-1 tabular-nums text-primary">
-                              <HandHeart className="h-3.5 w-3.5" />
-                              {displayCount} {displayCount === 1 ? "prayer" : "prayers"}
+                            <span className="inline-flex items-center gap-1 font-medium tabular-nums text-primary">
+                              <HandHeart className="h-3.5 w-3.5" aria-hidden="true" />
+                              {displayCount} praying
                             </span>
                           )}
                         </div>
-                        <PrayersReceived requestId={r.id} />
-                      </>
-                    ) : (
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
+
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => prayMut.mutate(r.id)}
-                            disabled={isPrayingThis}
-                            className={cn(
-                              "inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium transition-all active:scale-[0.97] disabled:opacity-50",
-                              hasPrayed
-                                ? "border border-primary/25 bg-primary/10 text-primary"
-                                : "bg-gradient-prayer text-primary-foreground shadow-soft hover:opacity-95",
-                            )}
+                            onClick={() => setResponsesTarget(r)}
+                            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/15 whitespace-nowrap"
                           >
-                            {hasPrayed ? (
-                              <Check className="h-3.5 w-3.5" />
-                            ) : (
-                              <HandHeart className="h-3.5 w-3.5" />
-                            )}
-                            <span>{hasPrayed ? "Prayed" : "Pray"}</span>
-                            {displayCount > 0 && (
-                              <span className="tabular-nums opacity-85">· {displayCount}</span>
-                            )}
+                            <Inbox className="h-3.5 w-3.5" aria-hidden="true" /> Responses
                           </button>
 
-                          {!isFirebase && (
+                          {r.status !== "answered" && (
                             <button
                               type="button"
-                              onClick={() => {
-                                setEncourageFor(r.id);
-                                setNote("");
-                              }}
-                              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background/60 px-3.5 py-2 text-xs font-medium text-foreground hover:bg-accent active:scale-[0.97]"
+                              onClick={() => markAnsweredMut.mutate(r.id)}
+                              disabled={markAnsweredMut.isPending}
+                              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-success/30 bg-success/12 px-3.5 py-1.5 text-xs font-medium text-success hover:bg-success/20 disabled:opacity-50 whitespace-nowrap"
                             >
-                              <MessageCircle className="h-3.5 w-3.5" /> Encourage
+                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Answered
+                            </button>
+                          )}
+
+                          {r.status !== "answered" && (
+                            <button
+                              type="button"
+                              onClick={() => setEditTarget(r)}
+                              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background/70 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent whitespace-nowrap"
+                            >
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
+                            </button>
+                          )}
+
+                          {confirmDeleteId === r.id ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => deletePrayerMut.mutate(r.id)}
+                                disabled={deletePrayerMut.isPending}
+                                className="inline-flex min-h-10 items-center rounded-full bg-destructive px-3 py-1.5 text-xs font-medium text-destructive-foreground disabled:opacity-50 whitespace-nowrap"
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="inline-flex min-h-10 items-center rounded-full border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(r.id)}
+                              aria-label="Remove prayer"
+                              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-background/70 text-destructive hover:bg-destructive/5"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                           )}
                         </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => prayMut.mutate(r.id)}
+                          disabled={isPrayingThis}
+                          className={cn(
+                            "inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors active:scale-[0.97] disabled:opacity-50 whitespace-nowrap",
+                            isPraying
+                              ? "bg-gradient-prayer text-primary-foreground shadow-2xs"
+                              : "border border-primary/30 bg-primary/10 text-primary hover:bg-primary/15",
+                          )}
+                        >
+                          <HandHeart className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{isPraying ? "Praying" : "Pray"}</span>
+                          {displayCount > 0 && (
+                            <span className="tabular-nums opacity-90">· {displayCount}</span>
+                          )}
+                        </button>
 
-                        {r.anonymous && (
-                          <span className="text-[11px] text-muted-foreground">Anonymous</span>
+                        <button
+                          type="button"
+                          onClick={() => setEncourageTarget(r)}
+                          className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background/70 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent active:scale-[0.97] whitespace-nowrap"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Encourage</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setCommitTarget(r)}
+                          className={cn(
+                            "inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors active:scale-[0.97] whitespace-nowrap",
+                            commitment
+                              ? "border-success/35 bg-success/10 text-success"
+                              : "border-border bg-background/70 text-foreground hover:bg-accent",
+                          )}
+                        >
+                          {commitment ? (
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <CalendarCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          <span>{commitment ? `${commitment.days}d` : "Commit"}</span>
+                        </button>
+
+                        {showOpenToConnect && (
+                          <button
+                            type="button"
+                            disabled={isConnectSent}
+                            onClick={() => setConnectTarget(r)}
+                            className={cn(
+                              "inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap",
+                              isConnectSent
+                                ? "border-border bg-secondary/70 text-muted-foreground"
+                                : "border-amber-500/35 bg-amber-500/10 text-amber-800 hover:bg-amber-500/18 dark:text-amber-300",
+                            )}
+                          >
+                            <Handshake className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{isConnectSent ? "Sent" : "Connect"}</span>
+                          </button>
                         )}
                       </div>
                     )}
@@ -544,7 +971,7 @@ function PrayerSearchPage() {
           </ul>
 
           {hasMore && (
-            <div className="flex justify-center pt-1">
+            <div className="flex justify-center pt-2">
               <button
                 type="button"
                 onClick={() => setPage((p) => p + 1)}
@@ -557,22 +984,65 @@ function PrayerSearchPage() {
         </section>
       )}
 
+      {/* Owner Responses Bottom Sheet — keeps board cards uniform & silky to scroll */}
+      {responsesTarget && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-foreground/35 backdrop-blur-xs"
+          onClick={() => setResponsesTarget(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="responses-sheet-title"
+            className="max-h-[88dvh] overflow-y-auto overscroll-contain w-full md:max-w-lg rounded-t-3xl md:rounded-3xl border border-border/90 bg-background p-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:p-6 md:m-3 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto h-1 w-10 rounded-full bg-border md:hidden" aria-hidden="true" />
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-medium uppercase tracking-[0.14em] text-primary">
+                  Your prayer
+                </p>
+                <h2 id="responses-sheet-title" className="mt-0.5 text-sm sm:text-base font-semibold text-foreground">
+                  Prayers &amp; responses
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setResponsesTarget(null)}
+                aria-label="Close responses"
+                className="-mr-1.5 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="rounded-2xl border border-border/70 bg-card p-3.5 text-sm leading-relaxed text-foreground whitespace-pre-line break-words">
+              {responsesTarget.message}
+            </p>
+
+            <PrayersReceived requestId={responsesTarget.id} />
+          </div>
+        </div>
+      )}
+
       {/* Pin a Prayer Composer Modal */}
       {composerOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-foreground/20 backdrop-blur-sm animate-fade-in"
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-foreground/35 backdrop-blur-xs"
           onClick={() => setComposerOpen(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="pin-prayer-title"
-            className="max-h-[88dvh] overflow-y-auto w-full md:max-w-lg selah-card rounded-t-3xl md:rounded-3xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:p-6 md:m-3 space-y-4 animate-fade-up"
+            className="max-h-[88dvh] overflow-y-auto overscroll-contain w-full md:max-w-lg rounded-t-3xl md:rounded-3xl border border-border/90 bg-background p-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:p-6 md:m-3 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="mx-auto h-1 w-10 rounded-full bg-border md:hidden" aria-hidden="true" />
+            <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 id="pin-prayer-title" className="text-base font-semibold text-foreground">
+                <h2 id="pin-prayer-title" className="text-sm sm:text-base font-semibold text-foreground">
                   Pin a prayer to the board
                 </h2>
                 <p className="mt-0.5 text-xs text-muted-foreground">
@@ -583,7 +1053,7 @@ function PrayerSearchPage() {
                 type="button"
                 onClick={() => setComposerOpen(false)}
                 aria-label="Close"
-                className="-mr-1.5 flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+                className="-mr-1.5 -mt-1 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -591,15 +1061,14 @@ function PrayerSearchPage() {
 
             <div className="space-y-1.5">
               <textarea
-                autoFocus
                 rows={4}
                 maxLength={1000}
                 value={newMessage}
                 onChange={(e) => setNewMessage(e.target.value)}
                 placeholder="Write a prayer request…"
-                className="w-full rounded-2xl border border-border bg-background/60 p-3.5 text-base sm:text-sm text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+                className="w-full rounded-2xl border border-border bg-card p-3.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:ring-2 focus:ring-ring resize-none"
               />
-              <p className="text-right text-[11px] tabular-nums text-muted-foreground">
+              <p className="text-right text-xs tabular-nums text-muted-foreground">
                 {newMessage.length}/1000
               </p>
             </div>
@@ -607,7 +1076,7 @@ function PrayerSearchPage() {
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground">Topic (optional)</p>
               <div className="flex flex-wrap gap-2">
-                {CATEGORIES.map((c) => {
+                {PRAYER_CATEGORIES.map((c) => {
                   const active = newCategory === c;
                   const color = categoryColor(c);
                   return (
@@ -622,7 +1091,7 @@ function PrayerSearchPage() {
                           : undefined
                       }
                       className={cn(
-                        "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all",
+                        "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
                         !active &&
                           "border-border bg-card text-foreground hover:border-primary/40",
                       )}
@@ -640,20 +1109,43 @@ function PrayerSearchPage() {
               </div>
             </div>
 
-            <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border/80 bg-background/50 px-3.5 py-2.5 text-sm">
-              <div>
-                <span className="font-medium text-foreground">Post anonymously</span>
-                <p className="text-xs text-muted-foreground">
-                  Keep your name private on the board.
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                checked={newAnonymous}
-                onChange={(e) => setNewAnonymous(e.target.checked)}
-                className="h-5 w-5 rounded border-border accent-primary"
-              />
-            </label>
+            <div className="space-y-2">
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card px-3.5 py-2.5 text-sm">
+                <div>
+                  <span className="font-medium text-foreground">Post anonymously</span>
+                  <p className="text-xs text-muted-foreground">
+                    Keep your name private on the board.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={newAnonymous}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setNewAnonymous(checked);
+                    if (checked) setNewOpenToConnect(false);
+                  }}
+                  className="h-5 w-5 rounded border-border accent-primary"
+                />
+              </label>
+
+              {isFirebase && !newAnonymous && (
+                <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card px-3.5 py-2.5 text-sm">
+                  <div>
+                    <span className="font-medium text-foreground">Open to connecting</span>
+                    <p className="text-xs text-muted-foreground">
+                      Allow others to send a mutual opt-in connection request.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={newOpenToConnect}
+                    onChange={(e) => setNewOpenToConnect(e.target.checked)}
+                    className="h-5 w-5 rounded border-border accent-primary"
+                  />
+                </label>
+              )}
+            </div>
 
             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
               <button
@@ -676,64 +1168,53 @@ function PrayerSearchPage() {
         </div>
       )}
 
-      {/* Encourage Modal (Supabase path) */}
-      {encourageFor && (
-        <div
-          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-foreground/20 backdrop-blur-sm animate-fade-in"
-          onClick={() => setEncourageFor(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="encourage-title"
-            className="max-h-[88dvh] overflow-y-auto w-full md:max-w-md selah-card rounded-t-3xl md:rounded-3xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:m-3 space-y-4 animate-fade-up"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h2 id="encourage-title" className="text-sm font-semibold">
-                Send encouragement
-              </h2>
-              <button
-                type="button"
-                onClick={() => setEncourageFor(null)}
-                aria-label="Close"
-                className="-mr-1.5 flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Your message goes to the person who shared this prayer once approved.
-            </p>
-            <textarea
-              autoFocus
-              rows={4}
-              maxLength={500}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="A short word of support…"
-              className="w-full rounded-2xl border border-border bg-background/60 p-3 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEncourageFor(null)}
-                className="min-h-11 rounded-full border border-border bg-card px-5 py-2 text-sm hover:bg-accent"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => encourageMut.mutate({ id: encourageFor, body: note.trim() })}
-                disabled={!note.trim() || encourageMut.isPending}
-                className="min-h-11 rounded-full bg-gradient-cta px-5 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50"
-              >
-                {encourageMut.isPending ? "Sending…" : "Send"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Two-way Interaction Sheets */}
+      <EncourageSheet
+        open={Boolean(encourageTarget)}
+        busy={encourageMut.isPending}
+        onClose={() => setEncourageTarget(null)}
+        onSend={(body) => {
+          if (encourageTarget) encourageMut.mutate({ target: encourageTarget, body });
+        }}
+      />
+
+      <CommitPrayerSheet
+        open={Boolean(commitTarget)}
+        busy={commitMut.isPending || removeCommitMut.isPending}
+        initialDays={commitTarget ? commitmentMap[commitTarget.id]?.days : 3}
+        initialReminder={commitTarget ? commitmentMap[commitTarget.id]?.dailyReminder : true}
+        isAlreadyCommitted={Boolean(commitTarget && commitmentMap[commitTarget.id])}
+        onClose={() => setCommitTarget(null)}
+        onCommit={(days, dailyReminder) => {
+          if (commitTarget) commitMut.mutate({ target: commitTarget, days, dailyReminder });
+        }}
+        onRemove={() => {
+          if (commitTarget) removeCommitMut.mutate(commitTarget.id);
+        }}
+      />
+
+      <ConnectRequestSheet
+        open={Boolean(connectTarget)}
+        busy={connectMut.isPending}
+        onClose={() => setConnectTarget(null)}
+        onConfirm={() => {
+          if (connectTarget) connectMut.mutate(connectTarget);
+        }}
+      />
+
+      <EditPrayerSheet
+        open={Boolean(editTarget)}
+        busy={editPrayerMut.isPending}
+        initialMessage={editTarget?.message ?? ""}
+        initialCategory={editTarget?.category ?? ""}
+        initialOpenToConnect={Boolean(editTarget?.openToConnect)}
+        isAnonymous={Boolean(editTarget?.anonymous)}
+        canEditOpenToConnect={isFirebase}
+        onClose={() => setEditTarget(null)}
+        onSave={(patch) => {
+          if (editTarget) editPrayerMut.mutate({ target: editTarget, patch });
+        }}
+      />
     </div>
   );
 }

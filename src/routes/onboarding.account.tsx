@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { GUEST_KEY } from "@/components/onboarding/OnboardingLayout";
 import { toast } from "sonner";
 import { HOME_ROUTE, SIGN_IN_ROUTE, authErrorMessage, markSignedInState } from "@/lib/auth-flow";
+import { MobileBackBar } from "@/components/nav/MobileBackBar";
 
 export const Route = createFileRoute("/onboarding/account")({
   component: Page,
@@ -81,15 +82,16 @@ function Page() {
 
   if (checkEmail) {
     return (
-      <div className="min-h-[100dvh] flex flex-col justify-center px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] md:px-8 max-w-md mx-auto w-full animate-fade-in">
-        <div className="space-y-3 text-center">
-          <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Selah</p>
-          <h1 className="text-3xl font-semibold tracking-tight">Check your email.</h1>
+      <div className="min-h-[100dvh] flex flex-col px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] md:px-8 max-w-md mx-auto w-full animate-fade-in">
+        <MobileBackBar label="Back to Truth" fallbackTo="/truth" preferHistory={false} />
+        <div className="flex-1 flex flex-col justify-center space-y-3 text-center">
+          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px] md:text-[32px] md:leading-[1.18]">Check your email.</h1>
           <p className="text-sm text-muted-foreground">
             We sent a confirmation link to <span className="text-foreground">{email}</span>. Open it to finish
             creating your account, then you'll land right back here.
           </p>
-          <Link to={SIGN_IN_ROUTE} className="inline-flex min-h-10 items-center pt-2 text-sm underline underline-offset-4">
+          <Link to={SIGN_IN_ROUTE} className="inline-flex min-h-11 items-center justify-center pt-2 text-sm underline underline-offset-4">
             Already confirmed? Sign in
           </Link>
         </div>
@@ -98,11 +100,12 @@ function Page() {
   }
 
   return (
-    <div className="min-h-[100dvh] flex flex-col px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] md:px-8 md:py-12 max-w-md mx-auto w-full animate-fade-in">
-      <div className="flex-1 flex flex-col justify-center space-y-6">
+    <div className="min-h-[100dvh] flex flex-col px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] md:px-8 md:py-10 max-w-md mx-auto w-full animate-fade-in">
+      <MobileBackBar label="Back to Truth" fallbackTo="/truth" preferHistory={false} />
+      <div className="flex-1 flex flex-col justify-center space-y-6 py-4">
         <div className="space-y-2">
-          <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Selah</p>
-          <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-balance">
+          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px] md:text-[32px] md:leading-[1.18] text-balance">
             Create your free account.
           </h1>
           <p className="text-muted-foreground text-sm">
@@ -134,22 +137,22 @@ function Page() {
         <form onSubmit={handleSignup} className="space-y-3">
           <input
             type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={60}
-            placeholder="Your name (so we can greet you)"
-            className="w-full min-h-12 rounded-full border border-border bg-card px-4 py-3 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            placeholder="Your name"
+            className="w-full min-h-11 rounded-full border border-border bg-card px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <input
             type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="w-full min-h-12 rounded-full border border-border bg-card px-4 py-3 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            className="w-full min-h-11 rounded-full border border-border bg-card px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <input
             type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password (min. 6 characters)"
-            className="w-full min-h-12 rounded-full border border-border bg-card px-4 py-3 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            placeholder="Password (6+ chars)"
+            className="w-full min-h-11 rounded-full border border-border bg-card px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <button
             type="submit" disabled={busy}
-            className="w-full min-h-12 rounded-full bg-gradient-cta px-4 py-3 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50"
+            className="w-full min-h-11 rounded-full bg-gradient-cta px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50"
           >
             {busy ? "…" : "Create account"}
           </button>

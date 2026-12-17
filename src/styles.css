@@ -36,8 +36,9 @@
   --color-journal: var(--journal);
   --color-journal-accent: var(--journal);
   --color-success: var(--success);
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
-  --font-display: "Inter Tight", "Inter", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-serif: "Lora", Georgia, Cambria, serif;
 
   --animate-fade-in: fade-in 0.6s ease-out;
   --animate-fade-up: fade-up 0.7s ease-out;
@@ -125,17 +126,13 @@
 @layer base {
   * { border-color: var(--color-border); }
   html {
-    scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
   }
-  html, body {
+  body {
     background-color: var(--color-background);
     color: var(--color-foreground);
     max-width: 100%;
     overflow-x: clip;
-    overscroll-behavior-y: contain;
-  }
-  body {
     font-family: var(--font-sans);
     font-feature-settings: "ss01", "cv11";
     -webkit-font-smoothing: antialiased;
@@ -164,13 +161,18 @@
   .bg-gradient-journal { background-image: var(--gradient-journal); }
   .bg-gradient-hero { background-image: var(--gradient-hero); }
 
-  .glass,
-  .selah-card {
-    background: oklch(1 0 0 / 0.7);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+  .glass {
+    background: oklch(1 0 0 / 0.78);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border: 1px solid oklch(1 0 0 / 0.5);
     border-radius: calc(var(--radius) + 8px);
+    box-shadow: var(--shadow-soft);
+  }
+  .selah-card {
+    background: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: calc(var(--radius) + 6px);
     box-shadow: var(--shadow-soft);
   }
   .selah-glow {
@@ -178,6 +180,10 @@
   }
   .shadow-soft {
     box-shadow: var(--shadow-soft);
+  }
+  .font-scripture {
+    font-family: var(--font-serif);
+    font-feature-settings: "kern", "liga";
   }
   .text-balance { text-wrap: balance; }
   .text-pretty { text-wrap: pretty; }
@@ -197,6 +203,14 @@
   }
   .animate-pulse-soft { animation: pulse-soft 2.4s ease-in-out infinite; }
   .animate-selah-pulse { animation: pulse-soft 3s ease-out infinite; }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {

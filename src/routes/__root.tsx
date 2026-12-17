@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onAuthStateChanged } from "firebase/auth";
 import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseAuth } from "@/integrations/firebase/client";
 import {
   Outlet,
   Link,
@@ -11,7 +13,7 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { Toaster } from "@/components/ui/sonner";
-import { BottomNav, DesktopSidebar } from "@/components/nav/AppNav";
+import { BottomNav, DesktopSidebar, MobileTopBar } from "@/components/nav/AppNav";
 import { PWAInstallButton } from "@/components/pwa/PWAInstallButton";
 import { OfflineIndicator } from "@/components/pwa/OfflineIndicator";
 
@@ -19,14 +21,28 @@ import appCss from "../styles.css?url";
 import { LoadingScreen } from "@/components/LoadingScreen";
 
 function NotFoundComponent() {
+  const router = useRouter();
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
+    <div className="flex min-h-screen items-center justify-center px-5">
       <div className="max-w-md text-center">
-        <h1 className="text-6xl font-light text-foreground">404</h1>
-        <p className="mt-4 text-sm text-muted-foreground">This page is quiet — nothing here.</p>
-        <Link to="/" className="inline-flex mt-6 px-4 py-2 rounded-full bg-primary text-primary-foreground text-sm">
-          Go home
-        </Link>
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
+        <h1 className="mt-2 text-5xl font-semibold tracking-tight text-foreground tabular-nums">404</h1>
+        <p className="mt-3 text-sm text-muted-foreground">This page is quiet — nothing here.</p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => router.history.back()}
+            className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-5 py-2.5 text-sm font-medium text-foreground hover:bg-accent"
+          >
+            Go back
+          </button>
+          <Link
+            to="/truth"
+            className="inline-flex min-h-11 items-center rounded-full bg-gradient-cta px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-soft"
+          >
+            Go to Truth
+          </Link>
+        </div>
       </div>
     </div>
   );
@@ -112,6 +128,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:type", content: "website" },
     ],
     links: [
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap",
+      },
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/manifest.json" },
       { rel: "icon", type: "image/svg+xml", href: "/icon.svg" },
@@ -155,8 +177,27 @@ function RootComponent() {
       if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
     });
 
+    let unsubFirebase: (() => void) | undefined;
+    let prevFirebaseUid: string | null | undefined;
+    const fbAuth = getFirebaseAuth();
+    if (fbAuth) {
+      unsubFirebase = onAuthStateChanged(fbAuth, (fbUser) => {
+        const nextUid = fbUser?.uid ?? null;
+        if (prevFirebaseUid === undefined) {
+          prevFirebaseUid = nextUid;
+          return;
+        }
+        if (prevFirebaseUid !== nextUid) {
+          prevFirebaseUid = nextUid;
+          router.invalidate();
+          if (nextUid) queryClient.invalidateQueries();
+        }
+      });
+    }
+
     return () => {
       sub.subscription.unsubscribe();
+      unsubFirebase?.();
     };
   }, [router, queryClient]);
 
@@ -180,17 +221,20 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <div className="min-h-screen flex w-full max-w-full overflow-x-clip">
+      <div className="min-h-screen flex w-full">
         {!hideChrome && <DesktopSidebar />}
-        <main
-          className={
-            hideChrome
-              ? "flex-1 min-w-0 overflow-x-clip"
-              : "flex-1 min-w-0 overflow-x-clip pt-[env(safe-area-inset-top)] pb-[calc(6rem+env(safe-area-inset-bottom))] md:pt-0 md:pb-0"
-          }
-        >
-          <Outlet />
-        </main>
+        <div className="flex flex-1 min-w-0 flex-col">
+          {!hideChrome && <MobileTopBar />}
+          <main
+            className={
+              hideChrome
+                ? "flex-1 min-w-0"
+                : "flex-1 min-w-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-0"
+            }
+          >
+            <Outlet />
+          </main>
+        </div>
         {!hideChrome && <PWAInstallButton variant="mobile-banner" />}
         {!hideChrome && <BottomNav />}
       </div>

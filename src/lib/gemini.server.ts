@@ -156,8 +156,18 @@ async function callGeminiJson<T>(params: {
  * Produces structured search keywords (for GET /v1/search) and candidate references
  * (which MUST be validated via GET /v1/verses/:reference before display).
  */
-export async function analyzeTopicQuery(userQuery: string): Promise<TopicAnalysis> {
-  const systemInstruction = `You are a thoughtful biblical research assistant helping a Bible discovery engine interpret a reader's natural-language topic, emotion, life situation, or personal question.
+export async function analyzeTopicQuery(
+  userQuery: string,
+  uiLanguage: "en" | "fi" | "tl" = "en",
+): Promise<TopicAnalysis> {
+  const outputLangNote =
+    uiLanguage === "fi"
+      ? `\n\nLANGUAGE REQUIREMENT: Write mainTopic, topicSummary, relatedThemes, and relatedExplorations in natural, warm Finnish (Suomi). Keep searchKeywords and suggestedReferences strictly in standard English so the Bible database lookup succeeds.`
+      : uiLanguage === "tl"
+        ? `\n\nLANGUAGE REQUIREMENT: Write mainTopic, topicSummary, relatedThemes, and relatedExplorations in natural, warm Tagalog (Filipino). Keep searchKeywords and suggestedReferences strictly in standard English so the Bible database lookup succeeds.`
+        : "";
+
+  const systemInstruction = `You are a thoughtful biblical research assistant helping a Bible discovery engine interpret a reader's natural-language topic, emotion, life situation, or personal question (in any language, including English, Finnish, or Tagalog).
 
 Your role in Step 1 is ONLY to analyze the query so the system can search an authoritative Bible database:
 1. Identify the concise main topic in natural, empathetic language (3–7 words).
@@ -166,7 +176,7 @@ Your role in Step 1 is ONLY to analyze the query so the system can search an aut
 4. Provide 3–5 focused searchKeywords (1–2 word biblical terms that actually occur in English Bible translations like WEB, KJV, and BSB — e.g. "grief", "mourning", "comfort", "brokenhearted", "weep", "anxious", "fear not", "forgive", "forsaken", "hope"). If the query is nonsensical or has no genuine connection to human experience or Scripture, return empty arrays for searchKeywords and suggestedReferences.
 5. Suggest 6–10 well-known, canonical Protestant Bible references that genuinely address this topic (format examples: "Psalms 34:18", "Matthew 5:4", "2 Corinthians 1:3-4", "Romans 8:38-39", "Isaiah 41:10"). Use standard English book names (Psalms, Isaiah, Matthew, Romans, etc.). Never invent books, chapters, or verses.
 6. Provide 4–8 highlightTerms (single words or short phrases relevant to the topic that may appear in retrieved verses).
-7. Provide 3–4 relatedExplorations (natural follow-up topics or questions the reader might explore next).`;
+7. Provide 3–4 relatedExplorations (natural follow-up topics or questions the reader might explore next).${outputLangNote}`;
 
   const responseSchema = {
     type: Type.OBJECT,
@@ -251,8 +261,16 @@ export async function rankAndExplainPassages(params: {
   userQuery: string;
   analysis: TopicAnalysis;
   candidates: CandidatePassageForRanking[];
+  uiLanguage?: "en" | "fi" | "tl";
 }): Promise<RankedPassageAnnotation[]> {
   if (params.candidates.length === 0) return [];
+
+  const outputLangNote =
+    params.uiLanguage === "fi"
+      ? `\n- Write subtopic, explanation, and topicTags in natural, warm Finnish (Suomi). Still copy highlightPhrases verbatim from each candidate's exact text.`
+      : params.uiLanguage === "tl"
+        ? `\n- Write subtopic, explanation, and topicTags in natural, warm Tagalog (Filipino). Still copy highlightPhrases verbatim from each candidate's exact text.`
+        : "";
 
   const systemInstruction = `You are a careful, humble biblical research assistant ranking verified Bible passages for a reader's search.
 
@@ -265,7 +283,7 @@ CRITICAL RULES:
 - Group passages into 2 to 4 clear, reusable subtopic headings (2–5 words each, e.g. "God's Presence in Sorrow", "Honest Lament", "Hope and Comfort") so related passages appear together cleanly.
 - Write each explanation in 1–2 calm, respectful sentences explaining why this passage connects to the reader's question. Frame it as a reflection aid, not as the single definitive meaning of Scripture. Avoid exclamation marks and preachiness.
 - Provide 2–3 short title-case topicTags per passage.
-- Provide 1–3 highlightPhrases copied verbatim (exact word or short 2–3 word phrase) from that specific candidate's text that relate to the search.`;
+- Provide 1–3 highlightPhrases copied verbatim (exact word or short 2–3 word phrase) from that specific candidate's text that relate to the search.${outputLangNote}`;
 
   const passageListText = params.candidates
     .map((c) => `[${c.id}] ${c.reference}: ${c.text}`)

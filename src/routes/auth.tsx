@@ -5,6 +5,7 @@ import { signInWithGoogle } from "@/lib/google-auth";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "sonner";
 import { HOME_ROUTE, authErrorMessage, markSignedInState } from "@/lib/auth-flow";
+import { MobileBackBar } from "@/components/nav/MobileBackBar";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -92,36 +93,45 @@ function AuthPage() {
 
   if (checkEmail) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center px-5 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))] animate-fade-in">
-        <div className="w-full max-w-sm space-y-5 text-center">
-          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Selah</p>
-          <h1 className="text-xl font-light">Check your email</h1>
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            {checkEmail === "confirm"
-              ? <>We sent a confirmation link to <span className="text-foreground">{email}</span>. Open it to finish creating your account — you'll be signed in and taken straight into Selah.</>
-              : <>We sent a sign-in link to <span className="text-foreground">{email}</span>. Open it on this device to continue.</>}
-          </p>
-          <button
-            type="button"
-            onClick={() => setCheckEmail(null)}
-            className="inline-flex min-h-10 items-center px-3 text-xs text-muted-foreground hover:text-foreground"
-          >
-            Use a different email
-          </button>
+      <div className="min-h-[100dvh] flex flex-col px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] animate-fade-in">
+        <div className="mx-auto w-full max-w-sm">
+          <MobileBackBar label="Back to Truth" fallbackTo="/truth" preferHistory={false} />
+        </div>
+        <div className="flex flex-1 items-center justify-center py-8">
+          <div className="w-full max-w-sm space-y-5 text-center">
+            <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
+            <h1 className="text-2xl font-semibold tracking-tight">Check your email</h1>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {checkEmail === "confirm"
+                ? <>We sent a confirmation link to <span className="text-foreground">{email}</span>. Open it to finish creating your account — you'll be signed in and taken straight into Selah.</>
+                : <>We sent a sign-in link to <span className="text-foreground">{email}</span>. Open it on this device to continue.</>}
+            </p>
+            <button
+              type="button"
+              onClick={() => setCheckEmail(null)}
+              className="inline-flex min-h-11 items-center px-3 text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              Use a different email
+            </button>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-[100dvh] flex items-center justify-center px-5 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))] animate-fade-in">
-      <div className="w-full max-w-sm space-y-7">
-        <div className="text-center space-y-1">
-          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Selah</p>
-          <h1 className="text-2xl font-light">
-            {mode === "signup" ? "Create your free account" : "Welcome back"}
-          </h1>
-        </div>
+    <div className="min-h-[100dvh] flex flex-col px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] animate-fade-in">
+      <div className="mx-auto w-full max-w-sm">
+        <MobileBackBar label="Back to Truth" fallbackTo="/truth" preferHistory={false} />
+      </div>
+      <div className="flex flex-1 items-center justify-center py-6">
+        <div className="w-full max-w-sm space-y-7">
+          <div className="text-center space-y-1.5">
+            <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-balance">
+              {mode === "signup" ? "Create your free account" : "Welcome back"}
+            </h1>
+          </div>
 
         <button
           type="button"
@@ -149,10 +159,10 @@ function AuthPage() {
             <input
               type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full min-h-12 px-4 py-3 rounded-full border border-border bg-card text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full min-h-11 px-4 py-2.5 rounded-full border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             />
             <button type="submit" disabled={busy}
-              className="w-full min-h-12 px-4 py-3 rounded-full bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50">
+              className="w-full min-h-11 px-4 py-2.5 rounded-full bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50">
               {busy ? "Sending…" : "Send magic link"}
             </button>
           </form>
@@ -162,13 +172,13 @@ function AuthPage() {
               type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
               autoComplete="email"
-              className="w-full min-h-12 px-4 py-3 rounded-full border border-border bg-card text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full min-h-11 px-4 py-2.5 rounded-full border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             />
             <input
               type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)}
-              placeholder={mode === "signup" ? "Create a password (min. 6 characters)" : "Password"}
+              placeholder={mode === "signup" ? "Create password (6+ chars)" : "Password"}
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
-              className="w-full min-h-12 px-4 py-3 rounded-full border border-border bg-card text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full min-h-11 px-4 py-2.5 rounded-full border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             />
             <button type="submit" disabled={busy}
               className="w-full min-h-12 px-4 py-3 rounded-full bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50">
@@ -206,6 +216,7 @@ function AuthPage() {
             </Link>
           </p>
         </div>
+      </div>
       </div>
     </div>
   );

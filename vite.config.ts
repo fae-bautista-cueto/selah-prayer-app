@@ -13,15 +13,12 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
+    build: {
+      sourcemap: false,
+      reportCompressedSize: false,
+    },
     optimizeDeps: {
-      holdUntilCrawlEnd: true,
-      entries: [
-        "src/routes/**/*.{ts,tsx}",
-        "src/components/**/*.{ts,tsx}",
-        "src/hooks/**/*.{ts,tsx}",
-        "src/integrations/firebase/client.ts",
-        "src/integrations/supabase/client.ts",
-      ],
+      entries: ["src/routes/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}"],
       include: [
         "react",
         "react-dom",
@@ -64,8 +61,11 @@ export default defineConfig({
       configEnvironment(_name, config) {
         const build = config.build as
           | {
+              sourcemap?: boolean | "inline" | "hidden";
+              reportCompressedSize?: boolean;
               rolldownOptions?: Record<string, unknown>;
               rollupOptions?: {
+                maxParallelFileOps?: number;
                 onwarn?: (
                   warning: { code?: string; message?: string },
                   warn: (warning: { code?: string; message?: string }) => void,
@@ -76,6 +76,9 @@ export default defineConfig({
           | undefined;
         if (!build) return;
 
+        build.sourcemap = false;
+        build.reportCompressedSize = false;
+
         if (build.rolldownOptions) {
           const { platform: _platform, ...compatibleRolldownOptions } = build.rolldownOptions;
           build.rollupOptions = { ...compatibleRolldownOptions, ...build.rollupOptions };
@@ -83,6 +86,7 @@ export default defineConfig({
 
         const existingOnWarn = build.rollupOptions?.onwarn;
         build.rollupOptions = {
+          maxParallelFileOps: 4,
           ...build.rollupOptions,
           onwarn(warning, defaultHandler) {
             if (

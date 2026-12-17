@@ -1,6 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
 import { findBook } from "@/lib/bible-books";
+import { MobileBackBar } from "@/components/nav/MobileBackBar";
+import { useAppLanguage } from "@/hooks/use-app-language";
 
 export const Route = createFileRoute("/_authenticated/bible/$book/")({
   loader: ({ params }) => {
@@ -26,20 +27,18 @@ export const Route = createFileRoute("/_authenticated/bible/$book/")({
 
 function BookPage() {
   const { book } = Route.useLoaderData();
+  const { t } = useAppLanguage();
   const chapters = Array.from({ length: book.chapters }, (_, i) => i + 1);
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 pb-12 sm:px-6 md:px-8 md:py-14 space-y-6 sm:space-y-8 animate-fade-in">
-      <header className="space-y-2.5 sm:space-y-3">
-        <Link
-          to="/bible"
-          className="inline-flex min-h-10 -ml-1.5 items-center gap-1 rounded-lg px-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-        >
-          <ChevronLeft className="h-3.5 w-3.5" /> All books
-        </Link>
-        <h1 className="text-3xl font-semibold md:text-[42px]">{book.name}</h1>
-        <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
-          {book.testament === "OT" ? "Old Testament" : "New Testament"} · Book {book.order} · {book.chapters} {book.chapters === 1 ? "chapter" : "chapters"}
+      <header className="space-y-2">
+        <MobileBackBar label={t.nav.bible} fallbackTo="/bible" preferHistory={false} />
+        <h1 className="text-2xl font-semibold tracking-tight text-balance sm:text-[28px] md:text-[32px] md:leading-[1.18]">
+          {book.name}
+        </h1>
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground tabular-nums">
+          {book.testament === "OT" ? t.bible.oldTestament : t.bible.newTestament} · {book.chapters} {t.bible.chaptersCount}
         </p>
       </header>
 
@@ -49,7 +48,7 @@ function BookPage() {
             <Link
               to="/bible/$book/$chapter"
               params={{ book: book.slug, chapter: String(c) }}
-              className="selah-card flex h-11 items-center justify-center text-sm font-medium transition-all hover:border-primary/40 active:scale-[0.97]"
+              className="selah-card flex h-11 items-center justify-center text-sm font-medium tabular-nums transition-all hover:border-primary/40 active:scale-[0.97]"
             >
               {c}
             </Link>

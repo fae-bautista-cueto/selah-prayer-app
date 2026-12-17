@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   Bookmark,
   BookOpen,
@@ -22,6 +23,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useAppLanguage } from "@/hooks/use-app-language";
 import { generateGuidance } from "@/lib/guidance.functions";
 import {
   discoverBibleTopics,
@@ -47,6 +49,10 @@ import {
   ChapterReaderDrawer,
   type ChapterReaderTarget,
 } from "@/components/discover/ChapterReaderDrawer";
+import {
+  BibleVersionPickerButton,
+  BibleVersionSheet,
+} from "@/components/bible/BibleVersionSheet";
 import { SoftSignupModal } from "@/components/SoftSignupModal";
 import {
   Dialog,
@@ -76,7 +82,7 @@ export const Route = createFileRoute("/truth")({
       {
         name: "description",
         content:
-          "Search your struggle, emotion, or question and find verbatim Scripture across Bible translations.",
+          "Search your struggle, emotion, or question and find verbatim Scripture across Bible versions.",
       },
     ],
   }),
@@ -110,6 +116,7 @@ const LOADING_STAGES = [
 
 function TruthPage() {
   const { user } = useAuth();
+  const { lang, t } = useAppLanguage();
   const navigate = Route.useNavigate();
   const routeSearch = Route.useSearch();
   const generate = useServerFn(generateGuidance);
@@ -121,6 +128,7 @@ function TruthPage() {
   const [selectedTranslation, setSelectedTranslation] = useState<string>(
     routeSearch.translation || "web",
   );
+  const [versionSheetOpen, setVersionSheetOpen] = useState(false);
 
   // Search & emotion state
   const [queryInput, setQueryInput] = useState(routeSearch.q ?? "");
@@ -248,6 +256,7 @@ function TruthPage() {
           data: {
             query: cleaned,
             translation: translationId,
+            uiLanguage: lang,
             subtopic: subtopicValue === "ALL" ? undefined : subtopicValue,
             page: targetPage,
             pageSize: PAGE_SIZE,
@@ -282,7 +291,7 @@ function TruthPage() {
         }
       }
     },
-    [canStartSearch, dismissTour, navigate, user],
+    [canStartSearch, dismissTour, lang, navigate, user],
   );
 
   executeSearchRef.current = executeSearch;
@@ -330,6 +339,19 @@ function TruthPage() {
   useEffect(() => {
     void loadTranslations();
   }, [loadTranslations]);
+
+  // Keep Truth's selected Bible version synchronized when user switches App Language or Bible Reader version
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onSync = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (typeof detail === "string" && detail) {
+        setSelectedTranslation(detail.toLowerCase());
+      }
+    };
+    window.addEventListener("selah:translation-changed", onSync);
+    return () => window.removeEventListener("selah:translation-changed", onSync);
+  }, []);
 
   // Cycle loading stages while Gemini + Bible API run
   useEffect(() => {
@@ -503,46 +525,36 @@ function TruthPage() {
       <div className="mx-auto max-w-4xl px-4 pb-10 pt-5 sm:px-6 sm:pt-8 md:pb-20 md:pt-12 lg:px-8 animate-fade-in">
         {/* Top utility bar: Truth Layer identity + Translation selector + Bookmarks */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <span className="inline-flex w-fit items-center gap-2 rounded-full bg-gradient-truth px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
-            <Sparkles className="h-3 w-3" /> The Truth Layer
-          </span>
+          <p className="inline-flex w-fit items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-truth">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> {t.truth.eyebrow}
+          </p>
 
           <div className="flex w-full items-center gap-2 sm:w-auto min-w-0">
             <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial">
-              <label
-                htmlFor="truth-version-select"
-                className="sr-only sm:not-sr-only sm:whitespace-nowrap sm:text-xs sm:text-muted-foreground"
-              >
-                Bible version
-              </label>
+              <span className="sr-only sm:not-sr-only sm:whitespace-nowrap sm:text-xs sm:text-muted-foreground">
+                {t.truth.bibleVersion}
+              </span>
               {translations.length > 0 ? (
-                <select
-                  id="truth-version-select"
-                  value={selectedTranslation}
-                  onChange={(e) => handleTranslationChange(e.target.value)}
+                <BibleVersionPickerButton
+                  translations={translations}
+                  selectedId={selectedTranslation}
                   disabled={loading}
-                  aria-label="Bible version"
-                  className="min-h-11 min-w-0 flex-1 truncate rounded-full border border-border/80 bg-card/90 px-3.5 py-2 text-base font-medium text-foreground shadow-2xs backdrop-blur-sm transition hover:border-primary/40 focus:border-primary focus:outline-none disabled:opacity-60 sm:flex-initial sm:max-w-[16rem] sm:text-xs"
-                >
-                  {translations.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.id.toUpperCase()} — {t.name}
-                    </option>
-                  ))}
-                </select>
+                  onClick={() => setVersionSheetOpen(true)}
+                  className="flex-1 sm:flex-initial sm:max-w-[17rem]"
+                />
               ) : translationsLoading ? (
-                <span className="inline-flex min-h-11 flex-1 items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 py-2 text-xs text-muted-foreground sm:flex-initial">
+                <span className="inline-flex min-h-10 flex-1 items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 py-2 text-xs text-muted-foreground sm:flex-initial">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Loading versions…
+                  {t.truth.loadingVersions}
                 </span>
               ) : (
                 <button
                   type="button"
                   onClick={loadTranslations}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/5 px-3.5 py-2 text-xs font-medium text-destructive"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/5 px-3.5 py-2 text-xs font-medium text-destructive"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
-                  Retry versions
+                  {t.truth.retryVersions}
                 </button>
               )}
             </div>
@@ -553,7 +565,7 @@ function TruthPage() {
               className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card/90 px-3.5 py-2 text-xs font-medium text-foreground shadow-2xs backdrop-blur-sm transition hover:border-primary/40 hover:bg-secondary/60"
             >
               <Bookmark className="h-3.5 w-3.5 text-primary" />
-              <span>Saved</span>
+              <span>{t.truth.saved}</span>
               {bookmarks.length > 0 && (
                 <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                   ({bookmarks.length})
@@ -581,37 +593,37 @@ function TruthPage() {
         )}
 
         {/* Header & Natural-Language Truth Search Composer */}
-        <header className="mt-7 space-y-3 sm:mt-9">
+        <header className="mt-6 space-y-2 sm:mt-8">
           {greetName && (
-            <p className="text-sm text-muted-foreground">
-              Hello, <span className="font-medium text-foreground">{greetName.split(" ")[0]}</span>.
+            <p className="text-xs text-muted-foreground sm:text-sm">
+              {t.nav.hello}{" "}
+              <span className="font-medium text-foreground">{greetName.split(" ")[0]}</span>.
             </p>
           )}
-          <h1 className="text-3xl font-semibold tracking-tight text-balance md:text-[42px]">
-            What are you going through?
+          <h1 className="text-2xl font-semibold tracking-tight text-balance sm:text-[28px] md:text-[32px] md:leading-[1.18]">
+            {t.truth.heading}
           </h1>
-          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground text-pretty sm:text-base">
-            Share what&apos;s on your heart, tap a feeling, or ask a question in your own words —
-            and meet Scripture that speaks right to where you are.
+          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground text-pretty">
+            {t.truth.subtitle}
           </p>
 
           {!user && (
             <div className="space-y-1 pt-1">
-              <p className="inline-flex items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground tabular-nums">
                 {remaining > 0 ? (
                   <>
-                    <span className="font-medium text-foreground">
+                    <span className="font-semibold text-foreground">
                       {remaining} of {TRIAL_LIMIT}
                     </span>{" "}
                     free searches left
                   </>
                 ) : (
-                  <span className="font-medium text-foreground">
-                    You've used all {TRIAL_LIMIT} free searches
+                  <span className="font-semibold text-foreground">
+                    You&apos;ve used all {TRIAL_LIMIT} free searches
                   </span>
                 )}
               </p>
-              <p className="text-[11px] text-muted-foreground/80">
+              <p className="text-xs text-muted-foreground/80">
                 One new search counts as one use. Switching Bible versions, reading full chapters,
                 and bookmarking are always free.
               </p>
@@ -622,7 +634,7 @@ function TruthPage() {
         <form onSubmit={handleFormSubmit} className="mt-6">
           <div className="selah-card selah-glow rounded-3xl p-2 sm:p-2.5 transition focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15">
             <div className="flex items-start gap-2.5 px-2.5 pt-2 sm:gap-3 sm:px-3">
-              <Search className="mt-1.5 h-5 w-5 shrink-0 text-muted-foreground" />
+              <Search className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
               <textarea
                 value={queryInput}
                 onChange={(e) => setQueryInput(e.target.value)}
@@ -637,11 +649,11 @@ function TruthPage() {
                     }
                   }
                 }}
-                rows={2}
+                rows={3}
                 maxLength={500}
                 aria-label="Share what you are going through or ask a biblical question"
-                placeholder="I'm anxious about the future… or ask “How do I forgive someone who deeply hurt me?”"
-                className="w-full min-w-0 resize-none bg-transparent text-base leading-relaxed text-foreground placeholder:text-muted-foreground/75 focus:outline-none"
+                placeholder={t.truth.placeholder}
+                className="w-full min-w-0 resize-none bg-transparent text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/75 focus:outline-none"
               />
               {(queryInput || activeQuery) && (
                 <button
@@ -656,23 +668,21 @@ function TruthPage() {
             </div>
 
             <div className="mt-2 flex flex-col gap-2.5 border-t border-border/50 px-2.5 pt-2.5 pb-1 sm:flex-row sm:items-center sm:justify-between sm:px-3">
-              <p className="text-xs text-muted-foreground">
-                Full sentences, emotions, and personal questions welcome
-              </p>
+              <p className="text-xs text-muted-foreground">{t.truth.composerHint}</p>
               <button
                 type="submit"
-                aria-label="Find truth"
+                aria-label={t.truth.findTruth}
                 disabled={!canSubmit}
                 className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-full bg-gradient-cta px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-soft transition hover:opacity-95 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 {loading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Searching…
+                    {t.truth.searching}
                   </>
                 ) : (
                   <>
-                    <span>Find Truth</span>
+                    <span>{t.truth.findTruth}</span>
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
@@ -689,7 +699,8 @@ function TruthPage() {
 
         {/* Quick emotion chips */}
         <div className="mt-5 flex flex-wrap gap-2">
-          {EMOTION_CHIPS.map((c) => {
+          {EMOTION_CHIPS.map((c, idx) => {
+            const label = t.truth.emotions[idx] ?? c;
             const active = emotion === c;
             return (
               <button
@@ -698,13 +709,13 @@ function TruthPage() {
                 onClick={() => handleToggleEmotion(c)}
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex min-h-10 items-center rounded-full border px-4 py-2 text-sm font-medium transition-all active:scale-[0.97]",
+                  "inline-flex min-h-9 items-center rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors active:scale-[0.97]",
                   active
                     ? "border-transparent bg-gradient-cta text-primary-foreground shadow-soft"
-                    : "border-border bg-background/60 text-foreground hover:border-primary/40",
+                    : "border-border bg-card text-foreground hover:border-primary/40",
                 )}
               >
-                {c}
+                {label}
               </button>
             );
           })}
@@ -718,9 +729,9 @@ function TruthPage() {
                 id="truth-topics-heading"
                 className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground"
               >
-                Or explore a season of life
+                {t.truth.exploreTitle}
               </h2>
-              <span className="text-xs text-muted-foreground">Tap any prompt to begin</span>
+              <span className="text-xs text-muted-foreground">{t.truth.exploreSub}</span>
             </div>
 
             <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -843,6 +854,21 @@ function TruthPage() {
         {/* Successful Bible API Results View */}
         {!loading && response?.ok && (
           <section className="mt-8 space-y-6">
+            {/* Clear exit back to Truth prompts */}
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={handleResetSearch}
+                className="inline-flex min-h-11 -ml-2 items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm font-medium text-muted-foreground transition hover:bg-secondary/70 hover:text-foreground active:scale-[0.98]"
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Back to Truth</span>
+              </button>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {response.total} {response.total === 1 ? "passage" : "passages"}
+              </span>
+            </div>
+
             {/* Topic Overview Card */}
             <div className="rounded-3xl border border-border/80 bg-card/85 p-4 shadow-soft backdrop-blur-sm sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -850,14 +876,14 @@ function TruthPage() {
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span className="inline-flex items-center gap-1 font-medium uppercase tracking-[0.14em] text-truth">
                       <Sparkles className="h-3 w-3" />
-                      Topic overview
+                      {t.truth.topicOverview}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>
-                      {response.translation.name} ({response.translation.id.toUpperCase()})
+                      {response.translation.name} ({response.translation.shortName})
                     </span>
                   </div>
-                  <h2 className="mt-1.5 font-display text-xl font-medium tracking-tight text-foreground sm:text-2xl">
+                  <h2 className="mt-1.5 font-display text-lg font-semibold tracking-tight text-foreground sm:text-xl">
                     {response.analysis.mainTopic}
                   </h2>
                   <p className="mt-2 text-sm leading-relaxed text-foreground/85">
@@ -870,13 +896,15 @@ function TruthPage() {
                   onClick={handleResetSearch}
                   className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-border/80 bg-background/80 px-4 py-2 text-xs font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
                 >
-                  New search
+                  {t.truth.newSearch}
                 </button>
               </div>
 
               {response.analysis.relatedThemes.length > 0 && (
                 <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
-                  <span className="mr-1 text-xs text-muted-foreground">Related themes:</span>
+                  <span className="mr-1 text-xs text-muted-foreground">
+                    {t.truth.relatedThemes}
+                  </span>
                   {response.analysis.relatedThemes.map((theme) => (
                     <button
                       key={theme}
@@ -927,7 +955,7 @@ function TruthPage() {
                     of <span className="font-medium text-foreground">{response.total}</span>{" "}
                     verified passages in{" "}
                     <span className="font-medium text-foreground">
-                      {response.translation.id.toUpperCase()}
+                      {response.translation.shortName}
                     </span>
                   </p>
 
@@ -1179,6 +1207,15 @@ function TruthPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Searchable Bible Version Sheet */}
+      <BibleVersionSheet
+        open={versionSheetOpen}
+        translations={translations}
+        selectedId={selectedTranslation}
+        onSelect={handleTranslationChange}
+        onClose={() => setVersionSheetOpen(false)}
+      />
 
       {/* Guest Soft Signup Modal */}
       <SoftSignupModal

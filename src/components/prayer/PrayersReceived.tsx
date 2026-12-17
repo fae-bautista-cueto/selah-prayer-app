@@ -1,17 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { formatDistanceToNow } from "date-fns";
-import { Check, HandHeart, Link2, MessageCircle, X } from "lucide-react";
+import { Check, HandHeart, Handshake, MessageCircle, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   listReceivedForRequest,
   decideResponse,
   respondToConnect,
 } from "@/lib/prayer.functions";
-
+import {
+  decideFirebaseConnectRequest,
+  decideFirebaseEncouragement,
+  listFirebaseReceivedForPrayer,
+} from "@/integrations/firebase/client";
 import { useAuth } from "@/hooks/use-auth";
 
-/** What has come back on a prayer you posted: prayers, notes to approve, connect requests. */
+type ReceivedViewData = {
+  prayCount: number;
+  lastPrayedAt: string | null;
+  pending: Array<{ id: string; body: string | null; created_at: string; from: string | null }>;
+  approved: Array<{ id: string; body: string | null; created_at: string; from: string | null }>;
+  connects: Array<{ id: string; created_at: string; from: string | null }>;
+  acceptedConnects: Array<{ id: string; created_at: string; from: string | null }>;
+};
+
+/** Two-way inbox on a prayer you posted: prayers received, encouragements to approve, and mutual connection requests. */
 export function PrayersReceived({ requestId }: { requestId: string }) {
   const { user } = useAuth();
   const isFirebase = user?.provider === "firebase";
@@ -20,11 +33,17 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
   const decide = useServerFn(decideResponse);
   const connect = useServerFn(respondToConnect);
 
-  const key = ["prayers-received", requestId];
-  const { data, isLoading } = useQuery({
+  const key = ["prayers-received", requestId, user?.provider];
+  const { data, isLoading } = useQuery<ReceivedViewData>({
     queryKey: key,
-    enabled: !isFirebase,
-    queryFn: () => list({ data: { requestId } }),
+    enabled: Boolean(user?.id),
+    queryFn: async () => {
+      if (isFirebase && user) {
+        return listFirebaseReceivedForPrayer(requestId, user.id);
+      }
+      const res = await list({ data: { requestId } });
+      return { ...res, acceptedConnects: [] };
+    },
   });
 
   const after = () => {
@@ -33,70 +52,105 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
   };
 
   const noteMut = useMutation({
-    mutationFn: (v: { responseId: string; decision: "approved" | "declined" }) =>
-      decide({ data: { requestId, ...v } }),
-    onSuccess: (_r, v) => { after(); toast.success(v.decision === "approved" ? "Note kept." : "Note declined."); },
-    onError: (e: Error) => toast.error(e.message),
+    mutationFn: async (v: { responseId: string; decision: "approved" | "declined" }) => {
+      if (isFirebase) {
+        await decideFirebaseEncouragement(requestId, v.responseId, v.decision);
+        return;
+      }
+      await decide({ data: { requestId, ...v } });
+    },
+    onSuccess: (_r, v) => {
+      after();
+      toast.success(v.decision === "approved" ? "Encouragement approved." : "Encouragement declined.");
+    },
+    onError: (e: Error) => toast.error(e.message || "Couldn't save your choice."),
   });
 
   const connectMut = useMutation({
-    mutationFn: (v: { connectId: string; decision: "accepted" | "declined" }) =>
-      connect({ data: { requestId, ...v } }),
-    onSuccess: (_r, v) => { after(); toast.success(v.decision === "accepted" ? "Connection accepted." : "Request declined."); },
-    onError: (e: Error) => toast.error(e.message),
+    mutationFn: async (v: { connectId: string; decision: "accepted" | "declined" }) => {
+      if (isFirebase) {
+        await decideFirebaseConnectRequest(requestId, v.connectId, v.decision);
+        return;
+      }
+      await connect({ data: { requestId, ...v } });
+    },
+    onSuccess: (_r, v) => {
+      after();
+      toast.success(v.decision === "accepted" ? "Connection accepted." : "Request declined.");
+    },
+    onError: (e: Error) => toast.error(e.message || "Couldn't save your choice."),
   });
 
-  if (isFirebase) return null;
-
   if (isLoading) {
-    return <p className="text-xs text-muted-foreground">Checking what's come back…</p>;
+    return <p className="text-xs text-muted-foreground">Checking responses…</p>;
   }
   if (!data) return null;
 
-  const nothing =
-    data.prayCount === 0 && data.pending.length === 0 && data.approved.length === 0 && data.connects.length === 0;
+  const hasResponses =
+    data.prayCount > 0 ||
+    data.pending.length > 0 ||
+    data.approved.length > 0 ||
+    data.connects.length > 0 ||
+    data.acceptedConnects.length > 0;
 
   return (
-    <section className="space-y-4 rounded-2xl border border-border bg-background/60 p-4">
-      <h3 className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Prayers received</h3>
+    <section className="space-y-3 rounded-2xl border border-border/80 bg-background/60 p-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+          Prayers received
+        </h3>
+        {data.prayCount > 0 && (
+          <span className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-primary">
+            <HandHeart className="h-3.5 w-3.5" />
+            {data.prayCount} praying
+          </span>
+        )}
+      </div>
 
-      {nothing ? (
-        <p className="text-xs text-muted-foreground">No one has responded yet — your prayer is still on the map.</p>
+      {!hasResponses ? (
+        <p className="text-xs text-muted-foreground leading-relaxed">
+          No responses yet — others can pray, commit, or send a quiet word of encouragement.
+        </p>
       ) : (
-        <>
-          <p className="inline-flex items-center gap-1.5 text-sm">
-            <HandHeart className="h-3.5 w-3.5 text-primary" />
-            {data.prayCount} {data.prayCount === 1 ? "person has prayed" : "people have prayed"}
-            {data.lastPrayedAt && (
-              <span className="text-[11px] text-muted-foreground">
-                · last {formatDistanceToNow(new Date(data.lastPrayedAt), { addSuffix: true })}
-              </span>
-            )}
-          </p>
+        <div className="space-y-3">
+          {data.prayCount > 0 && data.lastPrayedAt && (
+            <p className="text-xs text-muted-foreground">
+              Last prayed {formatDistanceToNow(new Date(data.lastPrayedAt), { addSuffix: true })}
+            </p>
+          )}
 
           {data.pending.length > 0 && (
             <div className="space-y-2">
-              <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Encouragements waiting</p>
+              <p className="text-xs font-medium text-foreground">
+                Waiting for your approval ({data.pending.length})
+              </p>
               {data.pending.map((r) => (
                 <div key={r.id} className="space-y-2 rounded-xl border border-border bg-card p-3">
-                  <p className="text-sm leading-relaxed">{r.body}</p>
-                  <p className="text-[11px] text-muted-foreground">
-                    from {r.from ?? "someone"} · {formatDistanceToNow(new Date(r.created_at), { addSuffix: true })}
+                  <p className="text-sm leading-relaxed text-foreground">{r.body}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {r.from ?? "A fellow believer"} ·{" "}
+                    {formatDistanceToNow(new Date(r.created_at), { addSuffix: true })}
                   </p>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2 pt-0.5">
                     <button
-                      onClick={() => noteMut.mutate({ responseId: r.id, decision: "approved" })}
+                      type="button"
+                      onClick={() =>
+                        noteMut.mutate({ responseId: r.id, decision: "approved" })
+                      }
                       disabled={noteMut.isPending}
-                      className="inline-flex items-center gap-1 rounded-full bg-gradient-cta px-3 py-1.5 text-[11px] font-medium text-primary-foreground shadow-soft disabled:opacity-50"
+                      className="inline-flex min-h-9 items-center gap-1 rounded-full bg-gradient-cta px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50"
                     >
-                      <Check className="h-3 w-3" /> Approve
+                      <Check className="h-3.5 w-3.5" /> Approve
                     </button>
                     <button
-                      onClick={() => noteMut.mutate({ responseId: r.id, decision: "declined" })}
+                      type="button"
+                      onClick={() =>
+                        noteMut.mutate({ responseId: r.id, decision: "declined" })
+                      }
                       disabled={noteMut.isPending}
-                      className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-[11px] hover:bg-accent disabled:opacity-50"
+                      className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
                     >
-                      <X className="h-3 w-3" /> Decline
+                      <X className="h-3.5 w-3.5" /> Decline
                     </button>
                   </div>
                 </div>
@@ -106,14 +160,18 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
 
           {data.approved.length > 0 && (
             <div className="space-y-2">
-              <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Encouragements</p>
+              <p className="text-xs font-medium text-muted-foreground">
+                Approved encouragements ({data.approved.length})
+              </p>
               {data.approved.map((r) => (
-                <div key={r.id} className="rounded-xl border border-border bg-card p-3">
-                  <p className="inline-flex items-start gap-1.5 text-sm leading-relaxed">
-                    <MessageCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                    {r.body}
+                <div key={r.id} className="rounded-xl border border-border/80 bg-card p-3">
+                  <p className="inline-flex items-start gap-2 text-sm leading-relaxed text-foreground">
+                    <MessageCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                    <span>{r.body}</span>
                   </p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">from {r.from ?? "someone"}</p>
+                  <p className="mt-1 pl-5 text-xs text-muted-foreground">
+                    from {r.from ?? "a fellow believer"}
+                  </p>
                 </div>
               ))}
             </div>
@@ -121,37 +179,63 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
 
           {data.connects.length > 0 && (
             <div className="space-y-2">
-              <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Connect requests</p>
-              <p className="text-[11px] text-muted-foreground">
-                Both of you must agree before any messaging opens.
+              <p className="text-xs font-medium text-foreground">
+                Connection requests ({data.connects.length})
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Both sides must opt in before connecting.
               </p>
               {data.connects.map((c) => (
-                <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3">
-                  <p className="inline-flex items-center gap-1.5 text-sm">
-                    <Link2 className="h-3.5 w-3.5 text-muted-foreground" />
-                    {c.from ?? "Someone"} would like to connect
+                <div
+                  key={c.id}
+                  className="space-y-2 rounded-xl border border-border bg-card p-3"
+                >
+                  <p className="inline-flex items-center gap-1.5 text-sm text-foreground">
+                    <Handshake className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span>{c.from ?? "Someone"} would like to connect</span>
                   </p>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button
-                      onClick={() => connectMut.mutate({ connectId: c.id, decision: "accepted" })}
+                      type="button"
+                      onClick={() =>
+                        connectMut.mutate({ connectId: c.id, decision: "accepted" })
+                      }
                       disabled={connectMut.isPending}
-                      className="rounded-full bg-gradient-cta px-3 py-1.5 text-[11px] font-medium text-primary-foreground shadow-soft disabled:opacity-50"
+                      className="inline-flex min-h-9 items-center gap-1 rounded-full bg-gradient-cta px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50"
                     >
-                      Accept
+                      <Check className="h-3.5 w-3.5" /> Accept
                     </button>
                     <button
-                      onClick={() => connectMut.mutate({ connectId: c.id, decision: "declined" })}
+                      type="button"
+                      onClick={() =>
+                        connectMut.mutate({ connectId: c.id, decision: "declined" })
+                      }
                       disabled={connectMut.isPending}
-                      className="rounded-full border border-border bg-card px-3 py-1.5 text-[11px] hover:bg-accent disabled:opacity-50"
+                      className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-50"
                     >
-                      Decline
+                      <X className="h-3.5 w-3.5" /> Decline
                     </button>
                   </div>
                 </div>
               ))}
             </div>
           )}
-        </>
+
+          {data.acceptedConnects.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-success">Connected</p>
+              {data.acceptedConnects.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex items-center gap-2 rounded-xl border border-success/25 bg-success/5 px-3 py-2 text-xs text-foreground"
+                >
+                  <Handshake className="h-3.5 w-3.5 shrink-0 text-success" />
+                  <span>You and {c.from ?? "a fellow believer"} opted in to connect.</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
     </section>
   );

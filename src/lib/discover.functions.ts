@@ -13,8 +13,11 @@ import { z } from "zod";
 
 export type DiscoverTranslation = {
   id: string;
+  shortName: string;
   name: string;
   language: string;
+  languageName: string;
+  nativeLanguageName: string;
   license: string;
   description: string;
   revision: string;
@@ -90,7 +93,7 @@ export type DiscoverChapterResponse =
       ok: true;
       book: { id: string; name: string; testament: string };
       chapter: number;
-      translation: { id: string; name: string; language: string };
+      translation: { id: string; shortName?: string; name: string; language: string };
       verses: Array<{ verse: number; text: string }>;
     }
   | {
@@ -563,12 +566,17 @@ export const getBibleTranslations = createServerFn({ method: "GET" }).handler(
     try {
       const { fetchTranslations } = await import("./tuxr-bible.server");
       const all = await fetchTranslations();
-      // Prioritize English translations (WEB default, then BSB, KJV, and any others returned).
-      const preferredOrder: Record<string, number> = { web: 0, bsb: 1, kjv: 2 };
-      const english = all
-        .filter((t) => t.language.toLowerCase() === "en")
-        .sort((a, b) => (preferredOrder[a.id] ?? 99) - (preferredOrder[b.id] ?? 99));
-      const translations = english.length > 0 ? english : all;
+      const translations: DiscoverTranslation[] = all.map((t) => ({
+        id: t.id,
+        shortName: t.shortName,
+        name: t.name,
+        language: t.language,
+        languageName: t.languageName,
+        nativeLanguageName: t.nativeLanguageName,
+        license: t.license,
+        description: t.description,
+        revision: t.revision,
+      }));
       const defaultTranslation =
         translations.find((t) => t.id === "web")?.id ?? translations[0]?.id ?? "web";
 
@@ -638,6 +646,7 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
     (data: {
       query: string;
       translation?: string;
+      uiLanguage?: "en" | "fi" | "tl";
       subtopic?: string;
       page?: number;
       pageSize?: number;
@@ -645,7 +654,8 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
       z
         .object({
           query: z.string().trim().min(2, "Please enter at least 2 characters.").max(500),
-          translation: z.string().trim().min(2).max(16).default("web"),
+          translation: z.string().trim().min(2).max(32).default("web"),
+          uiLanguage: z.enum(["en", "fi", "tl"]).default("en"),
           subtopic: z.string().trim().max(80).optional(),
           page: z.number().int().min(1).max(20).default(1),
           pageSize: z.number().int().min(4).max(20).default(6),
@@ -654,7 +664,8 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }): Promise<DiscoverSearchResponse> => {
     const query = data.query.trim();
-    const normalizedQuery = query.toLowerCase().replace(/\s+/g, " ");
+    const uiLanguage = data.uiLanguage ?? "en";
+    const normalizedQuery = `${uiLanguage}::${query.toLowerCase().replace(/\s+/g, " ")}`;
     const requestedTranslation = (data.translation || "web").toLowerCase();
     const requestedSubtopic = data.subtopic?.trim() || undefined;
     const page = data.page ?? 1;
@@ -671,7 +682,7 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
       await import("./gemini.server");
 
     try {
-      // Strictly validate the selected translation against live GET /v1/translations.
+      // Strictly validate the selected translation against the live catalog.
       const translation = await assertValidTranslation(requestedTranslation);
       const poolKey = `${normalizedQuery}::${translation.id}`;
 
@@ -764,7 +775,7 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
       let geminiAvailable = true;
       let analysis: Awaited<ReturnType<typeof analyzeTopicQuery>>;
       try {
-        analysis = await analyzeTopicQuery(query);
+        analysis = await analyzeTopicQuery(query, uiLanguage);
       } catch (err) {
         if (err instanceof GeminiApiError) {
           geminiAvailable = false;
@@ -907,6 +918,7 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
           const aiRankings = await rankAndExplainPassages({
             userQuery: query,
             analysis,
+            uiLanguage,
             candidates: indexedCandidates.map(({ id, entry }) => ({
               id,
               reference: entry.passage.reference,
@@ -1069,7 +1081,7 @@ export const getBibleChapter = createServerFn({ method: "GET" })
       .object({
         book: z.string().trim().min(1).max(60),
         chapter: z.number().int().min(1).max(200),
-        translation: z.string().trim().min(2).max(16).default("web"),
+        translation: z.string().trim().min(2).max(32).default("web"),
       })
       .parse(data),
   )
@@ -1100,7 +1112,7 @@ export const getRelatedPassages = createServerFn({ method: "POST" })
       .object({
         excludeReference: z.string().trim().max(100),
         keywords: z.array(z.string().trim().min(2).max(40)).min(1).max(3),
-        translation: z.string().trim().min(2).max(16).default("web"),
+        translation: z.string().trim().min(2).max(32).default("web"),
       })
       .parse(data),
   )

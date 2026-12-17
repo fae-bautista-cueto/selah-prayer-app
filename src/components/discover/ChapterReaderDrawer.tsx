@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   AlertCircle,
+  ArrowLeft,
   BookOpen,
   Check,
   ChevronLeft,
@@ -24,6 +25,10 @@ import {
   type DiscoverTranslation,
 } from "@/lib/discover.functions";
 import { BIBLE_BOOKS } from "@/lib/bible-books";
+import {
+  BibleVersionPickerButton,
+  BibleVersionSheet,
+} from "@/components/bible/BibleVersionSheet";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 
@@ -70,6 +75,7 @@ export function ChapterReaderDrawer({
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<DiscoverChapterResponse | null>(null);
   const [copiedVerse, setCopiedVerse] = useState<number | null>(null);
+  const [versionSheetOpen, setVersionSheetOpen] = useState(false);
   const highlightedRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -136,7 +142,10 @@ export function ChapterReaderDrawer({
 
   async function handleCopyVerse(verseNumber: number, verseText: string) {
     if (!result || !result.ok) return;
-    const formatted = `"${verseText}" — ${result.book.name} ${result.chapter}:${verseNumber} (${result.translation.id.toUpperCase()})`;
+    const versionBadge = (
+      result.translation.shortName || result.translation.id.toUpperCase()
+    ).toUpperCase();
+    const formatted = `"${verseText}" — ${result.book.name} ${result.chapter}:${verseNumber} (${versionBadge})`;
     try {
       await navigator.clipboard.writeText(formatted);
       setCopiedVerse(verseNumber);
@@ -151,7 +160,15 @@ export function ChapterReaderDrawer({
     <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="flex max-h-[90dvh] w-[calc(100vw-1rem)] max-w-2xl flex-col gap-0 overflow-hidden rounded-2xl border border-border/80 bg-background p-0 shadow-2xl sm:w-full sm:rounded-3xl">
         {/* Header */}
-        <DialogHeader className="border-b border-border/70 px-4 py-4 pr-14 text-left sm:px-6 sm:py-5">
+        <DialogHeader className="border-b border-border/70 px-4 py-3.5 pr-14 text-left sm:px-6 sm:py-5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="mb-1 inline-flex min-h-9 w-fit -ml-2 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Back to Truth</span>
+          </button>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
               <BookOpen className="h-3.5 w-3.5 shrink-0 text-primary" />
@@ -163,7 +180,7 @@ export function ChapterReaderDrawer({
                 </>
               )}
             </div>
-            <DialogTitle className="mt-1.5 text-xl font-medium tracking-tight text-foreground sm:text-2xl">
+            <DialogTitle className="mt-1.5 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
               {result?.ok ? result.book.name : target?.bookName} {chapterNum}
             </DialogTitle>
             <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
@@ -175,28 +192,16 @@ export function ChapterReaderDrawer({
         {/* Controls strip: Bible version switcher + chapter prev/next */}
         <div className="flex flex-col gap-2.5 border-b border-border/60 bg-secondary/35 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
-            <label
-              htmlFor="chapter-reader-version"
-              className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground"
-            >
-              Bible version
-            </label>
-            <select
-              id="chapter-reader-version"
-              value={readerTranslation}
-              onChange={(e) => {
-                const next = e.target.value;
-                setReaderTranslation(next);
-                onTranslationChange(next);
-              }}
-              className="min-h-10 min-w-0 flex-1 truncate rounded-xl border border-border bg-background px-3 py-1.5 text-base font-medium text-foreground shadow-2xs transition focus:border-primary focus:outline-none sm:flex-initial sm:text-xs"
-            >
-              {translations.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.id.toUpperCase()} — {t.name}
-                </option>
-              ))}
-            </select>
+            <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">
+              Version
+            </span>
+            <BibleVersionPickerButton
+              translations={translations}
+              selectedId={readerTranslation}
+              disabled={loading}
+              onClick={() => setVersionSheetOpen(true)}
+              className="flex-1 sm:flex-initial sm:max-w-[16rem]"
+            />
           </div>
 
           <div className="flex items-center gap-2">
@@ -288,7 +293,7 @@ export function ChapterReaderDrawer({
                     <span className="w-6 shrink-0 select-none text-right font-mono text-xs tabular-nums text-muted-foreground">
                       {v.verse}
                     </span>
-                    <p className="flex-1 text-base leading-[1.8] text-foreground sm:text-[1.03125rem]">
+                    <p className="font-scripture flex-1 text-base leading-[1.82] text-foreground sm:text-[1.03125rem]">
                       {v.text}
                     </p>
                     <span className="shrink-0 opacity-45 transition sm:opacity-0 sm:group-hover:opacity-100">
@@ -309,7 +314,7 @@ export function ChapterReaderDrawer({
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-secondary/25 px-4 py-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] text-xs text-muted-foreground sm:px-6 sm:py-3.5">
           <span className="min-w-0 truncate">
             {result?.ok
-              ? `${result.translation.name} (${result.translation.id.toUpperCase()})`
+              ? `${result.translation.name} (${result.translation.shortName || result.translation.id.toUpperCase()})`
               : "Scripture"}
           </span>
           {user && localBook && (
@@ -324,6 +329,17 @@ export function ChapterReaderDrawer({
             </Link>
           )}
         </div>
+
+        <BibleVersionSheet
+          open={versionSheetOpen}
+          translations={translations}
+          selectedId={readerTranslation}
+          onSelect={(next) => {
+            setReaderTranslation(next);
+            onTranslationChange(next);
+          }}
+          onClose={() => setVersionSheetOpen(false)}
+        />
       </DialogContent>
     </Dialog>
   );

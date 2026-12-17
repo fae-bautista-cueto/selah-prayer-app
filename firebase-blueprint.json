@@ -60,7 +60,7 @@
     },
     "PrayerRequest": {
       "title": "PrayerRequest",
-      "description": "Community prayer request with coarse (~1km) optional map coordinates.",
+      "description": "Community prayer request with optional coarse (~1km) map coordinates and mutual connect opt-in.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -86,6 +86,10 @@
           "type": "boolean",
           "description": "Whether the prayer is shared anonymously."
         },
+        "openToConnect": {
+          "type": "boolean",
+          "description": "Whether the poster opted into receiving mutual connection requests."
+        },
         "status": {
           "type": "string",
           "enum": ["open", "answered"],
@@ -101,7 +105,7 @@
         },
         "prayCount": {
           "type": "number",
-          "description": "Number of prayer commitments recorded."
+          "description": "Number of people praying for this request."
         },
         "createdAt": {
           "type": "string",
@@ -121,6 +125,168 @@
         "anonymous",
         "status",
         "prayCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrayerEncouragement": {
+      "title": "PrayerEncouragement",
+      "description": "One-way short encouragement note or reaction sent to a prayer poster, held pending until approved by the poster.",
+      "type": "object",
+      "properties": {
+        "prayerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "prayerOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "declined"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "prayerId",
+        "prayerOwnerId",
+        "senderId",
+        "senderName",
+        "body",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrayerConnectRequest": {
+      "title": "PrayerConnectRequest",
+      "description": "Mutual opt-in connection request sent to a non-anonymous prayer poster who turned on Open to connecting.",
+      "type": "object",
+      "properties": {
+        "prayerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "prayerOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "prayerId",
+        "prayerOwnerId",
+        "requesterId",
+        "requesterName",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrayerCommitment": {
+      "title": "PrayerCommitment",
+      "description": "Private prayer list commitment saved by a user for 1, 3, or 7 days with an optional daily reminder flag.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "prayerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "days": {
+          "type": "number",
+          "enum": [1, 3, 7]
+        },
+        "dailyReminder": {
+          "type": "boolean"
+        },
+        "prayerMessage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "prayerCategory": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "prayerId",
+        "days",
+        "dailyReminder",
+        "prayerMessage",
+        "prayerCategory",
         "createdAt",
         "updatedAt"
       ]
@@ -162,9 +328,21 @@
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Owner-only user profile and notification preferences."
     },
+    "/users/{userId}/prayer_commitments/{prayerId}": {
+      "schema": { "$ref": "#/entities/PrayerCommitment" },
+      "description": "Owner-only personal prayer list of committed prayer requests (1d/3d/7d)."
+    },
     "/prayer_requests/{prayerId}": {
       "schema": { "$ref": "#/entities/PrayerRequest" },
       "description": "Community prayer requests shared by authenticated users."
+    },
+    "/prayer_requests/{prayerId}/encouragements/{encouragementId}": {
+      "schema": { "$ref": "#/entities/PrayerEncouragement" },
+      "description": "One-way encouragements and reactions sent to a prayer poster with poster approval."
+    },
+    "/prayer_requests/{prayerId}/connect_requests/{connectId}": {
+      "schema": { "$ref": "#/entities/PrayerConnectRequest" },
+      "description": "Mutual opt-in connection requests for prayers marked open to connecting."
     },
     "/feedback/{feedbackId}": {
       "schema": { "$ref": "#/entities/FeedbackSubmission" },

@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { MobileBackBar } from "@/components/nav/MobileBackBar";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({ meta: [{ title: "Reset password — Selah" }] }),
@@ -59,28 +60,33 @@ function ResetPasswordPage() {
 
   if (mode === "request" && sent) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center px-5 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))] animate-fade-in">
-        <div className="w-full max-w-sm space-y-5 text-center">
-          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Selah</p>
-          <h1 className="text-xl font-light">Check your email</h1>
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            We sent a password reset link to <span className="text-foreground">{email}</span>. Open it on this device to set a new password.
-          </p>
-          <div className="flex flex-col items-center gap-1 pt-2">
-            <button
-              type="button"
-              onClick={() => setSent(false)}
-              className="inline-flex min-h-10 items-center px-3 text-xs text-muted-foreground hover:text-foreground"
-            >
-              Use a different email
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate({ to: "/auth" })}
-              className="inline-flex min-h-10 items-center px-3 text-xs text-primary hover:underline"
-            >
-              Back to sign in
-            </button>
+      <div className="min-h-[100dvh] flex flex-col px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] animate-fade-in">
+        <div className="mx-auto w-full max-w-sm">
+          <MobileBackBar label="Back to sign in" fallbackTo="/auth" preferHistory={false} />
+        </div>
+        <div className="flex flex-1 items-center justify-center py-8">
+          <div className="w-full max-w-sm space-y-5 text-center">
+            <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
+            <h1 className="text-2xl font-semibold tracking-tight">Check your email</h1>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              We sent a password reset link to <span className="text-foreground">{email}</span>. Open it on this device to set a new password.
+            </p>
+            <div className="flex flex-col items-center gap-1 pt-2">
+              <button
+                type="button"
+                onClick={() => setSent(false)}
+                className="inline-flex min-h-11 items-center px-3 text-xs font-medium text-muted-foreground hover:text-foreground"
+              >
+                Use a different email
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate({ to: "/auth" })}
+                className="inline-flex min-h-11 items-center px-3 text-xs font-medium text-primary hover:underline"
+              >
+                Back to sign in
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -88,19 +94,23 @@ function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] flex items-center justify-center px-5 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))] animate-fade-in">
-      <div className="w-full max-w-sm space-y-7">
-        <div className="text-center space-y-1">
-          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Selah</p>
-          <h1 className="text-2xl font-light">
-            {mode === "set" ? "Set a new password" : "Reset your password"}
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            {mode === "set"
-              ? "Choose a new password for your account."
-              : "We'll email you a link to set a new password."}
-          </p>
-        </div>
+    <div className="min-h-[100dvh] flex flex-col px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] animate-fade-in">
+      <div className="mx-auto w-full max-w-sm">
+        <MobileBackBar label="Back to sign in" fallbackTo="/auth" preferHistory={false} />
+      </div>
+      <div className="flex flex-1 items-center justify-center py-6">
+        <div className="w-full max-w-sm space-y-7">
+          <div className="text-center space-y-1.5">
+            <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-balance">
+              {mode === "set" ? "Set a new password" : "Reset your password"}
+            </h1>
+            <p className="text-xs text-muted-foreground">
+              {mode === "set"
+                ? "Choose a new password for your account."
+                : "We'll email you a link to set a new password."}
+            </p>
+          </div>
 
         {mode === "request" ? (
           <form onSubmit={handleRequest} className="space-y-3">
@@ -110,7 +120,7 @@ function ResetPasswordPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full min-h-12 px-4 py-3 rounded-full border border-border bg-card text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full min-h-12 px-4 py-3 rounded-full border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             />
             <button
               type="submit"
@@ -129,7 +139,7 @@ function ResetPasswordPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="New password"
-              className="w-full min-h-12 px-4 py-3 rounded-full border border-border bg-card text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full min-h-12 px-4 py-3 rounded-full border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             />
             <input
               type="password"
@@ -138,7 +148,7 @@ function ResetPasswordPage() {
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               placeholder="Confirm new password"
-              className="w-full min-h-12 px-4 py-3 rounded-full border border-border bg-card text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full min-h-12 px-4 py-3 rounded-full border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             />
             <button
               type="submit"
@@ -150,13 +160,7 @@ function ResetPasswordPage() {
           </form>
         )}
 
-        <button
-          type="button"
-          onClick={() => navigate({ to: "/auth" })}
-          className="mx-auto flex min-h-10 items-center justify-center px-3 text-xs text-muted-foreground hover:text-foreground"
-        >
-          Back to sign in
-        </button>
+        </div>
       </div>
     </div>
   );

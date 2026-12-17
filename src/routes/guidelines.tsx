@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Heart, Shield, Users, MessageCircle, EyeOff, AlertTriangle, Sparkles } from "lucide-react";
+import { MobileBackBar } from "@/components/nav/MobileBackBar";
 
 export const Route = createFileRoute("/guidelines")({
   head: () => ({
@@ -18,18 +19,22 @@ export const Route = createFileRoute("/guidelines")({
 function GuidelinesPage() {
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-10 pb-12 space-y-5 sm:space-y-6 animate-fade-in">
-      <header className="space-y-2">
-        <span className="inline-flex items-center gap-2 rounded-full bg-gradient-prayer px-3 py-1 text-xs font-medium uppercase tracking-wider text-primary-foreground shadow-soft">
-          <Sparkles className="h-3 w-3" /> Community
-        </span>
-        <h1 className="text-3xl font-semibold tracking-tight mt-3">Community Guidelines</h1>
-        <p className="text-sm text-muted-foreground leading-relaxed">
+      <MobileBackBar label="Back" fallbackTo="/prayer-map" />
+
+      <header className="space-y-2.5">
+        <p className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.16em] text-primary">
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Community
+        </p>
+        <h1 className="text-2xl font-semibold tracking-tight text-balance sm:text-[28px] md:text-[32px] md:leading-[1.18]">
+          Community Guidelines
+        </h1>
+        <p className="text-sm text-muted-foreground leading-relaxed sm:text-base">
           Selah is a quiet place for honest faith. These guidelines keep the community safe, kind, and prayer-centred.
         </p>
-        <p className="text-muted-foreground text-sm">
-          <Link to="/privacy" className="text-primary hover:underline">Privacy &amp; Terms</Link>
+        <p className="text-muted-foreground text-sm pt-1">
+          <Link to="/privacy" className="text-primary hover:underline underline-offset-4">Privacy &amp; Terms</Link>
           {" · "}
-          <Link to="/help" className="text-primary hover:underline">Help &amp; FAQ</Link>
+          <Link to="/help" className="text-primary hover:underline underline-offset-4">Help &amp; FAQ</Link>
         </p>
       </header>
 

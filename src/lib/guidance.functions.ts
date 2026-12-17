@@ -136,7 +136,7 @@ export const generateGuidance = createServerFn({ method: "POST" })
         category: z.string().max(64).optional(),
         reference: z.string().trim().max(120).optional(),
         verseText: z.string().trim().max(4000).optional(),
-        translation: z.string().trim().min(2).max(16).optional(),
+        translation: z.string().trim().min(2).max(32).optional(),
       });
       return schema.parse(data);
     },

@@ -11,14 +11,21 @@ export type MapPin = {
   lat: number;
   lng: number;
   category?: string | null;
+  countryName?: string | null;
 };
 
 type Props = {
   pins: MapPin[];
   onSelect: (id: string) => void;
+  onSelectCluster?: (info: { country: string; ids: string[]; lat: number; lng: number }) => void;
+  selectedCountry?: string | null;
+  onSelectCountry?: (country: { name: string; lat: number; lng: number; prayerCount: number } | null) => void;
   apiKey: string;
-  onPlace?: (lat: number, lng: number) => void;
-  placedPin?: { lat: number; lng: number } | null;
+  placeMode?: boolean;
+  onPlace?: (lat: number, lng: number, countryName?: string) => void;
+  onCancelPlaceMode?: () => void;
+  placedPin?: { lat: number; lng: number; label?: string } | null;
+  flyTo?: { lat: number; lng: number; scale?: number; token: number } | null;
 };
 
 const DEFAULT_CENTER = { lat: 20, lng: 0 };
@@ -122,15 +129,38 @@ function GoogleMapTouchControls() {
   );
 }
 
-export function PrayerGoogleMap({ pins, onSelect, apiKey, onPlace, placedPin }: Props) {
+export function PrayerGoogleMap({
+  pins,
+  onSelect,
+  onSelectCluster,
+  selectedCountry,
+  onSelectCountry,
+  apiKey,
+  placeMode = false,
+  onPlace,
+  onCancelPlaceMode,
+  placedPin,
+  flyTo,
+}: Props) {
   const mapId = "selah-prayer-map";
   const center = useMemo(() => DEFAULT_CENTER, []);
 
   // Fallback: interactive zoom/pan world map when no Google key is configured.
   if (!apiKey) {
     return (
-      <div className="w-full rounded-2xl overflow-hidden">
-        <PrayerWorldMap pins={pins} onSelect={onSelect} onPlace={onPlace} placedPin={placedPin} />
+      <div className="w-full">
+        <PrayerWorldMap
+          pins={pins}
+          onSelect={onSelect}
+          onSelectCluster={onSelectCluster}
+          selectedCountry={selectedCountry}
+          onSelectCountry={onSelectCountry}
+          placeMode={placeMode}
+          onPlace={onPlace}
+          onCancelPlaceMode={onCancelPlaceMode}
+          placedPin={placedPin}
+          flyTo={flyTo}
+        />
       </div>
     );
   }
@@ -148,7 +178,7 @@ export function PrayerGoogleMap({ pins, onSelect, apiKey, onPlace, placedPin }: 
           styles={SELAH_MAP_STYLE as never}
           className="w-full h-full"
           onClick={(e) => {
-            if (!onPlace) return;
+            if (!placeMode || !onPlace) return;
             const ll = e.detail.latLng;
             if (ll) onPlace(Math.round(ll.lat * 100) / 100, Math.round(ll.lng * 100) / 100);
           }}
@@ -159,7 +189,7 @@ export function PrayerGoogleMap({ pins, onSelect, apiKey, onPlace, placedPin }: 
               <div
                 className="rounded-full ring-2 ring-white shadow-md animate-selah-pulse"
                 style={{ width: 18, height: 18, background: "var(--success)" }}
-                title="Your prayer pin"
+                title={placedPin.label || "Your prayer pin"}
               />
             </AdvancedMarker>
           )}

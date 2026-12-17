@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { GUEST_KEY } from "@/components/onboarding/OnboardingLayout";
 import { HOME_ROUTE, SIGN_IN_ROUTE, markSignedInState } from "@/lib/auth-flow";
+import { MobileBackBar } from "@/components/nav/MobileBackBar";
 
 export const Route = createFileRoute("/onboarding/tour")({
   head: () => ({ meta: [{ title: "Welcome — Selah" }] }),
@@ -47,7 +48,7 @@ function TourPage() {
       icon: Sparkles,
       tone: "text-truth",
       title: "Truth",
-      desc: "Share a struggle, emotion, or question in your own words. Explore verified Scripture across Bible translations with clear context.",
+      desc: "Share a struggle, emotion, or question in your own words. Explore verified Scripture across Bible versions with clear context.",
     },
     {
       icon: BookMarked,
@@ -64,8 +65,8 @@ function TourPage() {
     {
       icon: Search,
       tone: "text-primary",
-      title: "Prayer Search",
-      desc: "Filter prayers by country and category. Commit to pray or send a quiet word of encouragement.",
+      title: "Prayer Board",
+      desc: "Browse the shared prayer board by theme, commit to pray, or send a quiet word of encouragement.",
     },
   ];
 
@@ -75,12 +76,13 @@ function TourPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] flex flex-col px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-6 sm:px-6 md:px-8 md:py-14 max-w-2xl mx-auto w-full animate-fade-in">
-      <div className="flex-1 flex flex-col justify-center space-y-6 sm:space-y-8">
+    <div className="min-h-[100dvh] flex flex-col px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-6 sm:px-6 md:px-8 md:py-10 max-w-2xl mx-auto w-full animate-fade-in">
+      <MobileBackBar label="Back to Truth" fallbackTo="/truth" />
+      <div className="flex-1 flex flex-col justify-center space-y-6 sm:space-y-8 py-4">
         <div className="space-y-2">
-          <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Welcome{name ? `, ${first}` : ""}</p>
-          <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-balance">
-            Here's what's inside Selah.
+          <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary">Welcome{name ? `, ${first}` : ""}</p>
+          <h1 className="text-3xl md:text-[38px] md:leading-[1.15] font-semibold tracking-tight text-balance">
+            Here&apos;s what&apos;s inside Selah.
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground">Quiet spaces for Scripture, prayer, and reflection — use any of them, anytime.</p>
         </div>
