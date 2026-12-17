@@ -3,6 +3,7 @@ import { Check, Crosshair, EyeOff, Globe2, LocateFixed, MapPin, Search, X } from
 import type { Region } from "@/lib/regions";
 import { cn } from "@/lib/utils";
 import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
+import { useAppLanguage } from "@/hooks/use-app-language";
 
 const POPULAR_CODES = [
   "US",
@@ -45,6 +46,7 @@ export function LocationPickerSheet({
   onPickOnMap,
   onClearLocation,
 }: Props) {
+  const { t } = useAppLanguage();
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -124,13 +126,13 @@ export function LocationPickerSheet({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
-                Prayer Location
+                {t.locationPicker.eyebrow}
               </p>
               <h3 className="mt-0.5 text-sm sm:text-base font-semibold text-foreground">
-                Where are you praying from?
+                {t.locationPicker.title}
               </h3>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Only your general region is shared — never your exact address.
+                {t.locationPicker.subtitle}
               </p>
             </div>
             <button
@@ -155,8 +157,12 @@ export function LocationPickerSheet({
             >
               <Crosshair className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-foreground leading-tight">Drop on map</p>
-                <p className="text-[11px] text-muted-foreground truncate">Tap any country</p>
+                <p className="text-xs font-semibold text-foreground leading-tight">
+                  {t.locationPicker.dropOnMap}
+                </p>
+                <p className="text-[11px] text-muted-foreground truncate">
+                  {t.locationPicker.tapAnyCountry}
+                </p>
               </div>
             </button>
             <button
@@ -168,9 +174,11 @@ export function LocationPickerSheet({
               <LocateFixed className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-foreground leading-tight">
-                  {locating ? "Locating…" : "Use my location"}
+                  {locating ? t.prayerMap.locating : t.prayerMap.useMyLocation}
                 </p>
-                <p className="text-[11px] text-muted-foreground truncate">Approximate region</p>
+                <p className="text-[11px] text-muted-foreground truncate">
+                  {t.locationPicker.approximateRegion}
+                </p>
               </div>
             </button>
           </div>
@@ -186,8 +194,8 @@ export function LocationPickerSheet({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search country or region…"
-              aria-label="Search country or region"
+              placeholder={t.locationPicker.searchPlaceholder}
+              aria-label={t.locationPicker.searchPlaceholder}
               className={cn(
                 "w-full min-h-11 rounded-2xl border border-border bg-card pl-10 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring",
                 query ? "pr-10" : "pr-4",
@@ -214,8 +222,8 @@ export function LocationPickerSheet({
           <div className="flex items-center justify-between px-2 pb-1.5">
             <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
               {trimmed
-                ? `${searchResults.length} ${searchResults.length === 1 ? "match" : "matches"}`
-                : "Quick pick"}
+                ? `${searchResults.length} ${searchResults.length === 1 ? t.locationPicker.matchOne : t.locationPicker.matchMany}`
+                : t.locationPicker.quickPick}
             </span>
             {currentLabel && (
               <button
@@ -226,7 +234,7 @@ export function LocationPickerSheet({
                 }}
                 className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
               >
-                <EyeOff className="h-3 w-3" /> Keep private
+                <EyeOff className="h-3 w-3" /> {t.locationPicker.keepPrivate}
               </button>
             )}
           </div>
@@ -234,9 +242,9 @@ export function LocationPickerSheet({
           {displayedList.length === 0 ? (
             <div className="px-4 py-8 text-center">
               <Globe2 className="mx-auto h-6 w-6 text-muted-foreground/60" aria-hidden="true" />
-              <p className="mt-2 text-sm font-medium text-foreground">No matching region found</p>
+              <p className="mt-2 text-sm font-medium text-foreground">{t.locationPicker.noMatchTitle}</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Try another spelling, or tap “Drop on map” to place your pin directly.
+                {t.locationPicker.noMatchSub}
               </p>
             </div>
           ) : (
@@ -279,7 +287,9 @@ export function LocationPickerSheet({
                       </span>
                       <span className="flex shrink-0 items-center gap-2">
                         {hasActivePrayers && !isSelected && (
-                          <span className="text-[11px] text-prayer font-medium">Active</span>
+                          <span className="text-[11px] text-prayer font-medium">
+                            {t.locationPicker.active}
+                          </span>
                         )}
                         {isSelected && <Check className="h-4 w-4 text-primary" />}
                       </span>
@@ -292,7 +302,7 @@ export function LocationPickerSheet({
 
           {!trimmed && (
             <p className="px-3 pt-3 pb-1 text-center text-[11px] text-muted-foreground">
-              Type any country name above to search all {countries.length} regions.
+              {t.locationPicker.searchAllHint} ({countries.length})
             </p>
           )}
         </div>
@@ -308,7 +318,7 @@ export function LocationPickerSheet({
               }}
               className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
             >
-              <EyeOff className="h-3.5 w-3.5" /> Share without a location
+              <EyeOff className="h-3.5 w-3.5" /> {t.locationPicker.shareWithoutLocation}
             </button>
           </div>
         )}

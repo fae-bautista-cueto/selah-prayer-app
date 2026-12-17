@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, Download, MoreVertical, Share, Smartphone, X } from "lucide-react";
 import { usePWAInstall } from "@/hooks/use-pwa-install";
+import { useAppLanguage } from "@/hooks/use-app-language";
 import { toast } from "sonner";
 
 const DISMISS_KEY = "selah:pwa-banner-dismissed";
@@ -9,6 +10,7 @@ type Variant = "sidebar" | "mobile-banner" | "profile-row";
 
 export function PWAInstallButton({ variant = "sidebar" }: { variant?: Variant }) {
   const { isInstallable, isInstalled, isIOS, isAndroid, install } = usePWAInstall();
+  const { t } = useAppLanguage();
   const [showGuide, setShowGuide] = useState<"ios" | "android" | null>(null);
   const [dismissed, setDismissed] = useState(true);
 
@@ -173,11 +175,7 @@ export function PWAInstallButton({ variant = "sidebar" }: { variant?: Variant })
           >
             <span className="flex items-center gap-3 text-foreground">
               <Download className="h-4 w-4 shrink-0 text-primary" />
-              {isIOS
-                ? "Install Selah on Home Screen"
-                : isAndroid && !isInstallable
-                  ? "Install Selah on Android"
-                  : "Install Selah app"}
+              {t.profile.installApp}
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
           </button>
@@ -196,7 +194,7 @@ export function PWAInstallButton({ variant = "sidebar" }: { variant?: Variant })
         className="mt-4 flex w-full items-center justify-center gap-2 rounded-full border border-border bg-card/90 px-3.5 py-2 text-xs font-medium text-foreground shadow-soft transition hover:border-primary/40 hover:bg-accent active:scale-[0.98]"
       >
         <Download className="h-3.5 w-3.5 text-primary" />
-        {isIOS ? "Install on iOS" : "Install App"}
+        {t.profile.installApp}
       </button>
       {guideModal}
     </>

@@ -63,6 +63,7 @@ import { LoadingScreen } from "@/components/LoadingScreen";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { useAppLanguage } from "@/hooks/use-app-language";
+import { translateCategory } from "@/lib/i18n";
 import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
 import { PrayersReceived } from "@/components/prayer/PrayersReceived";
 import {
@@ -499,7 +500,7 @@ function PrayerSearchPage() {
 
       {loadError && (
         <div className="selah-card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
-          <p className="text-muted-foreground">Couldn't load the prayer board right now.</p>
+          <p className="text-muted-foreground">{t.prayerBoard.loadError}</p>
           <button
             type="button"
             onClick={() => refetch()}
@@ -625,18 +626,18 @@ function PrayerSearchPage() {
               )}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{cat ? `${t.prayerBoard.topic}: ${cat}` : t.prayerBoard.topic}</span>
+              <span>{cat ? `${t.prayerBoard.topic}: ${translateCategory(t, cat)}` : t.prayerBoard.topic}</span>
             </button>
 
             <button
               type="button"
               onClick={() => refetch()}
               disabled={isFetching}
-              aria-label="Refresh prayers"
+              aria-label={t.prayerBoard.refresh}
               className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
             >
               <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
-              <span className="sm:sr-only">Refresh</span>
+              <span className="sm:sr-only">{t.prayerBoard.refresh}</span>
             </button>
           </div>
         </div>
@@ -658,7 +659,7 @@ function PrayerSearchPage() {
                   : "border-border bg-card text-foreground hover:border-primary/40",
               )}
             >
-              All topics
+              {t.prayerBoard.allTopics}
             </button>
             {PRAYER_CATEGORIES.map((c) => {
               const active = cat === c;
@@ -685,7 +686,7 @@ function PrayerSearchPage() {
                   {!active && (
                     <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
                   )}
-                  {c}
+                  {translateCategory(t, c)}
                 </button>
               );
             })}
@@ -695,7 +696,7 @@ function PrayerSearchPage() {
                 onClick={clearFilters}
                 className="ml-auto px-2 py-1 text-xs font-medium text-primary hover:underline"
               >
-                Reset
+                {t.prayerBoard.reset}
               </button>
             )}
           </div>
@@ -705,7 +706,7 @@ function PrayerSearchPage() {
       {/* Clean, Direct Prayer Stream (no nested card-in-card wrapper, no scroll-jank animations) */}
       {isLoading ? (
         <div className="py-10">
-          <LoadingScreen variant="inline" caption="Gathering prayers from the board…" />
+          <LoadingScreen variant="inline" caption={t.prayerBoard.loadingBoard} />
         </div>
       ) : visible.length === 0 ? (
         <div className="selah-card px-6 py-12 text-center">
@@ -714,21 +715,21 @@ function PrayerSearchPage() {
           </div>
           <h2 className="mt-4 text-base font-semibold text-foreground">
             {viewTab === "committed"
-              ? "Your saved prayer list is empty"
+              ? t.prayerBoard.emptyCommittedTitle
               : viewTab === "mine"
-                ? "You haven't pinned a prayer yet"
+                ? t.prayerBoard.emptyMineTitle
                 : hasActiveFilters
-                  ? "No prayers match your filters"
-                  : "The board is quiet for now"}
+                  ? t.prayerBoard.emptyFilteredTitle
+                  : t.prayerBoard.emptyAllTitle}
           </h2>
           <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">
             {viewTab === "committed"
-              ? "Tap Commit on any prayer to keep it here for 1, 3, or 7 days."
+              ? t.prayerBoard.emptyCommittedSub
               : viewTab === "mine"
-                ? "Pin a request to invite others to pray alongside you and send quiet encouragement."
+                ? t.prayerBoard.emptyMineSub
                 : hasActiveFilters
-                  ? "Try clearing your search or switching topics to see more requests."
-                  : "Be the first to pin a prayer request for the community to lift up."}
+                  ? t.prayerBoard.emptyFilteredSub
+                  : t.prayerBoard.emptyAllSub}
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
             {viewTab === "mine" || !hasActiveFilters ? (
@@ -737,7 +738,7 @@ function PrayerSearchPage() {
                 onClick={() => setComposerOpen(true)}
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-gradient-prayer px-5 py-2 text-sm font-medium text-primary-foreground shadow-soft"
               >
-                <Plus className="h-4 w-4" /> Pin a prayer
+                <Plus className="h-4 w-4" /> {t.prayerBoard.pinPrayer}
               </button>
             ) : (
               <button
@@ -745,7 +746,7 @@ function PrayerSearchPage() {
                 onClick={clearFilters}
                 className="inline-flex min-h-11 items-center justify-center rounded-full border border-border bg-background px-5 py-2 text-sm font-medium text-foreground hover:bg-accent"
               >
-                Show all prayers
+                {t.prayerBoard.showAll}
               </button>
             )}
           </div>
@@ -779,7 +780,7 @@ function PrayerSearchPage() {
                           className="font-semibold"
                           style={{ color: categoryColor(r.category) }}
                         >
-                          {r.category}
+                          {translateCategory(t, r.category)}
                         </span>
                       )}
                       {r.category && <span aria-hidden="true">·</span>}
@@ -795,7 +796,7 @@ function PrayerSearchPage() {
                       {r.status === "answered" && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="font-semibold text-success">Answered</span>
+                          <span className="font-semibold text-success">{t.prayerBoard.answeredBadge}</span>
                         </>
                       )}
                     </div>
@@ -808,7 +809,7 @@ function PrayerSearchPage() {
                     {showOpenToConnect && !isOwn && (
                       <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
                         <Handshake className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span>Open to connecting</span>
+                        <span>{t.prayerBoard.openToConnecting}</span>
                       </p>
                     )}
 
@@ -816,8 +817,8 @@ function PrayerSearchPage() {
                       <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-primary">
                         <Bell className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>
-                          Saved for {commitment.days}d
-                          {commitment.dailyReminder ? " · daily reminder" : ""}
+                          {t.prayerBoard.savedForDays} {commitment.days}{t.prayerSheets.daySuffix}
+                          {commitment.dailyReminder ? ` · ${t.prayerBoard.dailyReminderShort}` : ""}
                         </span>
                       </p>
                     )}
@@ -829,12 +830,12 @@ function PrayerSearchPage() {
                       <div className="space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                           <span className="font-medium text-foreground">
-                            Your prayer{r.anonymous ? " · Anonymous" : ""}
+                            {t.prayerBoard.yourPrayer}{r.anonymous ? ` · ${t.prayerBoard.anonymous}` : ""}
                           </span>
                           {displayCount > 0 && (
                             <span className="inline-flex items-center gap-1 font-medium tabular-nums text-primary">
                               <HandHeart className="h-3.5 w-3.5" aria-hidden="true" />
-                              {displayCount} praying
+                              {displayCount} {t.prayerBoard.prayingCount}
                             </span>
                           )}
                         </div>
@@ -845,7 +846,7 @@ function PrayerSearchPage() {
                             onClick={() => setResponsesTarget(r)}
                             className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/15 whitespace-nowrap"
                           >
-                            <Inbox className="h-3.5 w-3.5" aria-hidden="true" /> Responses
+                            <Inbox className="h-3.5 w-3.5" aria-hidden="true" /> {t.prayerBoard.responses}
                           </button>
 
                           {r.status !== "answered" && (
@@ -855,7 +856,7 @@ function PrayerSearchPage() {
                               disabled={markAnsweredMut.isPending}
                               className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-success/30 bg-success/12 px-3.5 py-1.5 text-xs font-medium text-success hover:bg-success/20 disabled:opacity-50 whitespace-nowrap"
                             >
-                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Answered
+                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> {t.prayerBoard.answeredBadge}
                             </button>
                           )}
 
@@ -865,7 +866,7 @@ function PrayerSearchPage() {
                               onClick={() => setEditTarget(r)}
                               className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background/70 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent whitespace-nowrap"
                             >
-                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> {t.prayerBoard.edit}
                             </button>
                           )}
 
@@ -877,21 +878,21 @@ function PrayerSearchPage() {
                                 disabled={deletePrayerMut.isPending}
                                 className="inline-flex min-h-10 items-center rounded-full bg-destructive px-3 py-1.5 text-xs font-medium text-destructive-foreground disabled:opacity-50 whitespace-nowrap"
                               >
-                                Confirm
+                                {t.prayerBoard.confirm}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
                                 className="inline-flex min-h-10 items-center rounded-full border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
                               >
-                                Cancel
+                                {t.profile.cancel}
                               </button>
                             </div>
                           ) : (
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(r.id)}
-                              aria-label="Remove prayer"
+                              aria-label={t.prayerBoard.remove}
                               className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-background/70 text-destructive hover:bg-destructive/5"
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -913,7 +914,7 @@ function PrayerSearchPage() {
                           )}
                         >
                           <HandHeart className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{isPraying ? "Praying" : "Pray"}</span>
+                          <span>{isPraying ? t.prayerBoard.praying : t.prayerBoard.pray}</span>
                           {displayCount > 0 && (
                             <span className="tabular-nums opacity-90">· {displayCount}</span>
                           )}
@@ -925,7 +926,7 @@ function PrayerSearchPage() {
                           className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background/70 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent active:scale-[0.97] whitespace-nowrap"
                         >
                           <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Encourage</span>
+                          <span>{t.prayerBoard.encourage}</span>
                         </button>
 
                         <button
@@ -943,7 +944,11 @@ function PrayerSearchPage() {
                           ) : (
                             <CalendarCheck className="h-3.5 w-3.5" aria-hidden="true" />
                           )}
-                          <span>{commitment ? `${commitment.days}d` : "Commit"}</span>
+                          <span>
+                            {commitment
+                              ? `${commitment.days}${t.prayerSheets.daySuffix}`
+                              : t.prayerBoard.commit}
+                          </span>
                         </button>
 
                         {showOpenToConnect && (
@@ -959,7 +964,7 @@ function PrayerSearchPage() {
                             )}
                           >
                             <Handshake className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{isConnectSent ? "Sent" : "Connect"}</span>
+                            <span>{isConnectSent ? t.prayerBoard.sent : t.prayerBoard.connect}</span>
                           </button>
                         )}
                       </div>
@@ -977,7 +982,7 @@ function PrayerSearchPage() {
                 onClick={() => setPage((p) => p + 1)}
                 className="min-h-11 w-full sm:w-auto rounded-full border border-border bg-card px-6 py-2.5 text-sm font-medium text-foreground shadow-soft hover:bg-accent"
               >
-                Show more prayers
+                {t.prayerBoard.showMore}
               </button>
             </div>
           )}
@@ -1001,10 +1006,10 @@ function PrayerSearchPage() {
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-xs font-medium uppercase tracking-[0.14em] text-primary">
-                  Your prayer
+                  {t.prayerBoard.yourPrayer}
                 </p>
                 <h2 id="responses-sheet-title" className="mt-0.5 text-sm sm:text-base font-semibold text-foreground">
-                  Prayers &amp; responses
+                  {t.prayerBoard.responsesSheetTitle}
                 </h2>
               </div>
               <button
@@ -1043,10 +1048,10 @@ function PrayerSearchPage() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 id="pin-prayer-title" className="text-sm sm:text-base font-semibold text-foreground">
-                  Pin a prayer to the board
+                  {t.prayerBoard.pinModalTitle}
                 </h2>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Share what you'd like others to lift up with you.
+                  {t.prayerBoard.pinModalSub}
                 </p>
               </div>
               <button
@@ -1065,7 +1070,7 @@ function PrayerSearchPage() {
                 maxLength={1000}
                 value={newMessage}
                 onChange={(e) => setNewMessage(e.target.value)}
-                placeholder="Write a prayer request…"
+                placeholder={t.prayerBoard.pinPlaceholder}
                 className="w-full rounded-2xl border border-border bg-card p-3.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:ring-2 focus:ring-ring resize-none"
               />
               <p className="text-right text-xs tabular-nums text-muted-foreground">
@@ -1074,7 +1079,7 @@ function PrayerSearchPage() {
             </div>
 
             <div className="space-y-2">
-              <p className="text-xs font-medium text-muted-foreground">Topic (optional)</p>
+              <p className="text-xs font-medium text-muted-foreground">{t.prayerBoard.topicOptional}</p>
               <div className="flex flex-wrap gap-2">
                 {PRAYER_CATEGORIES.map((c) => {
                   const active = newCategory === c;
@@ -1102,7 +1107,7 @@ function PrayerSearchPage() {
                           style={{ backgroundColor: color }}
                         />
                       )}
-                      {c}
+                      {translateCategory(t, c)}
                     </button>
                   );
                 })}
@@ -1112,9 +1117,9 @@ function PrayerSearchPage() {
             <div className="space-y-2">
               <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card px-3.5 py-2.5 text-sm">
                 <div>
-                  <span className="font-medium text-foreground">Post anonymously</span>
+                  <span className="font-medium text-foreground">{t.prayerBoard.postAnonymously}</span>
                   <p className="text-xs text-muted-foreground">
-                    Keep your name private on the board.
+                    {t.prayerBoard.postAnonymouslySub}
                   </p>
                 </div>
                 <input
@@ -1132,9 +1137,9 @@ function PrayerSearchPage() {
               {isFirebase && !newAnonymous && (
                 <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card px-3.5 py-2.5 text-sm">
                   <div>
-                    <span className="font-medium text-foreground">Open to connecting</span>
+                    <span className="font-medium text-foreground">{t.prayerBoard.openToConnecting}</span>
                     <p className="text-xs text-muted-foreground">
-                      Allow others to send a mutual opt-in connection request.
+                      {t.prayerBoard.openToConnectingSub}
                     </p>
                   </div>
                   <input
@@ -1153,7 +1158,7 @@ function PrayerSearchPage() {
                 onClick={() => setComposerOpen(false)}
                 className="min-h-11 rounded-full border border-border bg-card px-5 py-2 text-sm font-medium hover:bg-accent"
               >
-                Cancel
+                {t.profile.cancel}
               </button>
               <button
                 type="button"
@@ -1161,7 +1166,7 @@ function PrayerSearchPage() {
                 disabled={!newMessage.trim() || pinPrayerMut.isPending}
                 className="min-h-11 rounded-full bg-gradient-prayer px-5 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50"
               >
-                {pinPrayerMut.isPending ? "Pinning…" : "Pin prayer"}
+                {pinPrayerMut.isPending ? t.prayerBoard.pinning : t.prayerBoard.pinPrayer}
               </button>
             </div>
           </div>

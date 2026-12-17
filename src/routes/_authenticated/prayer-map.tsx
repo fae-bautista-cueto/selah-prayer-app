@@ -71,6 +71,7 @@ import { useCountries } from "@/hooks/use-countries";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { categoryColor } from "@/lib/mapStyle";
 import { cn } from "@/lib/utils";
+import { translateCategory } from "@/lib/i18n";
 import { PrayersReceived } from "@/components/prayer/PrayersReceived";
 import {
   CommitPrayerSheet,
@@ -629,14 +630,14 @@ function PrayerMapPage() {
 
       {loadError && (
         <div className="selah-card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
-          <p className="text-muted-foreground">Couldn't load prayer requests right now.</p>
+          <p className="text-muted-foreground">{t.prayerMap.loadError}</p>
           <button
             type="button"
             onClick={() => refetch()}
             disabled={isFetching}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-gradient-cta px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} /> Retry
+            <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} /> {t.bible.tryAgain}
           </button>
         </div>
       )}
@@ -678,7 +679,7 @@ function PrayerMapPage() {
 
         {isLoading && (
           <div className="py-2">
-            <LoadingScreen variant="inline" caption="Gathering prayers…" />
+            <LoadingScreen variant="inline" caption={t.prayerMap.gatheringPrayers} />
           </div>
         )}
 
@@ -687,7 +688,7 @@ function PrayerMapPage() {
           <div className="border-t border-border/60 pt-3">
             <div className="flex items-center gap-2 overflow-x-auto pb-0.5 -mx-1 px-1 no-scrollbar">
               <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground pr-1">
-                Active regions
+                {t.prayerMap.activeRegions}
               </span>
               {activeCountryChips.map((c) => {
                 const isSelected =
@@ -743,7 +744,7 @@ function PrayerMapPage() {
               : "bg-card border-border text-foreground hover:border-primary/40",
           )}
         >
-          All topics
+          {t.prayerBoard.allTopics}
         </button>
         {PRAYER_CATEGORIES.map((c) => {
           const active = filter === c;
@@ -764,7 +765,7 @@ function PrayerMapPage() {
             >
               <span className="inline-flex items-center gap-1.5">
                 {!active && <span className="h-2 w-2 rounded-full" style={{ background: color }} />}
-                {c}
+                {translateCategory(t, c)}
               </span>
             </button>
           );
@@ -777,12 +778,13 @@ function PrayerMapPage() {
           <div className="selah-card flex flex-wrap items-center justify-between gap-3 p-4">
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
-                Focused region
+                {t.prayerMap.focusedRegion}
               </p>
               <h2 className="mt-0.5 text-sm sm:text-base font-semibold text-foreground">
                 {selectedCountry.name}
                 <span className="ml-2 text-xs font-normal text-muted-foreground tabular-nums">
-                  {visibleFeed.length} {visibleFeed.length === 1 ? "prayer" : "prayers"}
+                  {visibleFeed.length}{" "}
+                  {visibleFeed.length === 1 ? t.prayerMap.prayerLabel : t.prayerMap.prayersLabel}
                 </span>
               </h2>
             </div>
@@ -793,7 +795,7 @@ function PrayerMapPage() {
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-gradient-prayer px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Pray from {selectedCountry.name}
+                {t.prayerMap.prayFrom} {selectedCountry.name}
               </button>
               <button
                 type="button"
@@ -803,14 +805,14 @@ function PrayerMapPage() {
                 }}
                 className="inline-flex min-h-10 items-center gap-1 rounded-full border border-border bg-card px-3.5 py-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
               >
-                <X className="h-3.5 w-3.5" aria-hidden="true" /> Show all
+                <X className="h-3.5 w-3.5" aria-hidden="true" /> {t.prayerMap.showAll}
               </button>
             </div>
           </div>
         ) : (
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-              {filter ? `${filter} prayers` : "Prayers around the world"}
+              {filter ? translateCategory(t, filter) : t.prayerMap.prayersAroundWorld}
               <span className="ml-2 font-normal tabular-nums">({visibleFeed.length})</span>
             </h2>
           </div>
@@ -820,15 +822,13 @@ function PrayerMapPage() {
           <div className="selah-card p-6 text-center space-y-3">
             <p className="text-sm font-medium text-foreground">
               {selectedCountry
-                ? `No${filter ? ` ${filter.toLowerCase()}` : ""} prayers from ${selectedCountry.name} yet.`
-                : filter
-                  ? `No ${filter.toLowerCase()} prayers shared yet.`
-                  : "No prayers shared yet."}
+                ? `${selectedCountry.name} — ${t.prayerMap.noPrayersYet}`
+                : t.prayerMap.noPrayersYet}
             </p>
             <p className="text-xs text-muted-foreground max-w-md mx-auto">
               {selectedCountry
-                ? `Be the first to lift up a prayer from ${selectedCountry.name} so others around the world can stand with you.`
-                : "Share what's on your heart — with a general region or completely private."}
+                ? t.prayerMap.noPrayersRegionHint
+                : t.prayerMap.noPrayersGlobalHint}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               <button
@@ -840,7 +840,9 @@ function PrayerMapPage() {
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gradient-prayer px-5 py-2 text-xs font-medium text-primary-foreground shadow-soft"
               >
                 <Plus className="h-3.5 w-3.5" />
-                {selectedCountry ? `Share from ${selectedCountry.name}` : "Share a prayer"}
+                {selectedCountry
+                  ? `${t.prayerMap.shareFrom} ${selectedCountry.name}`
+                  : t.prayerMap.sharePrayer}
               </button>
               {selectedCountry && (
                 <button
@@ -851,7 +853,7 @@ function PrayerMapPage() {
                   }}
                   className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:bg-accent"
                 >
-                  View all regions
+                  {t.prayerMap.viewAllRegions}
                 </button>
               )}
             </div>
@@ -880,7 +882,7 @@ function PrayerMapPage() {
                             className="font-semibold"
                             style={{ color: categoryColor(r.category) }}
                           >
-                            {r.category}
+                            {translateCategory(t, r.category)}
                           </span>
                         )}
                         {r.category && <span aria-hidden="true">·</span>}
@@ -912,7 +914,7 @@ function PrayerMapPage() {
                         {r.status === "answered" && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="font-semibold text-success">Answered</span>
+                            <span className="font-semibold text-success">{t.prayerBoard.answeredBadge}</span>
                           </>
                         )}
                       </div>
@@ -956,7 +958,7 @@ function PrayerMapPage() {
                                     }
                                     className="w-full min-h-10 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
                                   >
-                                    <CheckCircle2 className="h-4 w-4 text-success" /> Mark answered
+                                    <CheckCircle2 className="h-4 w-4 text-success" /> {t.prayerBoard.markAnswered}
                                   </button>
                                   <button
                                     type="button"
@@ -966,7 +968,7 @@ function PrayerMapPage() {
                                     }}
                                     className="w-full min-h-10 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
                                   >
-                                    <Pencil className="h-4 w-4" /> Edit prayer
+                                    <Pencil className="h-4 w-4" /> {t.prayerMap.editPrayer}
                                   </button>
                                 </>
                               )}
@@ -983,7 +985,7 @@ function PrayerMapPage() {
                                 }
                                 className="w-full min-h-10 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2 text-destructive"
                               >
-                                <Trash2 className="h-4 w-4" /> Remove
+                                <Trash2 className="h-4 w-4" /> {t.prayerBoard.remove}
                               </button>
                             </>
                           ) : (
@@ -996,7 +998,7 @@ function PrayerMapPage() {
                                 }}
                                 className="w-full min-h-10 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
                               >
-                                <MessageCircle className="h-4 w-4" /> Send encouragement
+                                <MessageCircle className="h-4 w-4" /> {t.prayerMap.sendEncouragement}
                               </button>
                               <button
                                 type="button"
@@ -1006,7 +1008,7 @@ function PrayerMapPage() {
                                 }}
                                 className="w-full min-h-10 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
                               >
-                                <CalendarCheck className="h-4 w-4" /> Commit to pray
+                                <CalendarCheck className="h-4 w-4" /> {t.prayerMap.commitToPray}
                               </button>
                               {showConnect && (
                                 <button
@@ -1017,7 +1019,7 @@ function PrayerMapPage() {
                                   }}
                                   className="w-full min-h-10 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
                                 >
-                                  <Handshake className="h-4 w-4" /> Request to connect
+                                  <Handshake className="h-4 w-4" /> {t.prayerMap.requestToConnect}
                                 </button>
                               )}
                               {!isFirebase && (
@@ -1034,7 +1036,7 @@ function PrayerMapPage() {
                                   }
                                   className="w-full min-h-10 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2 text-destructive"
                                 >
-                                  <Flag className="h-4 w-4" /> Report
+                                  <Flag className="h-4 w-4" /> {t.prayerMap.report}
                                 </button>
                               )}
                             </>
@@ -1059,7 +1061,7 @@ function PrayerMapPage() {
                         )}
                       >
                         <HandHeart className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{isPraying ? "Praying" : "Pray"}</span>
+                        <span>{isPraying ? t.prayerBoard.praying : t.prayerBoard.pray}</span>
                         {displayCount > 0 && <span className="tabular-nums">· {displayCount}</span>}
                       </button>
 
@@ -1069,7 +1071,7 @@ function PrayerMapPage() {
                         className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-accent active:scale-[0.98]"
                       >
                         <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Encourage</span>
+                        <span>{t.prayerBoard.encourage}</span>
                       </button>
 
                       <button
@@ -1087,7 +1089,11 @@ function PrayerMapPage() {
                         ) : (
                           <CalendarCheck className="h-3.5 w-3.5" aria-hidden="true" />
                         )}
-                        <span>{commitment ? `${commitment.days}d` : "Commit"}</span>
+                        <span>
+                          {commitment
+                            ? `${commitment.days}${t.prayerSheets.daySuffix}`
+                            : t.prayerBoard.commit}
+                        </span>
                       </button>
 
                       {showConnect && (
@@ -1103,7 +1109,11 @@ function PrayerMapPage() {
                           )}
                         >
                           <Handshake className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{isConnectSent ? "Request sent" : "Open to connecting"}</span>
+                          <span>
+                            {isConnectSent
+                              ? t.prayerBoard.requestSent
+                              : t.prayerBoard.openToConnecting}
+                          </span>
                         </button>
                       )}
                     </div>
@@ -1123,7 +1133,7 @@ function PrayerMapPage() {
                           }
                           className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-success/30 bg-success/12 px-3.5 py-1.5 text-xs font-medium text-success hover:bg-success/20"
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Mark answered
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> {t.prayerBoard.markAnswered}
                         </button>
                       )}
                       <button
@@ -1131,7 +1141,7 @@ function PrayerMapPage() {
                         onClick={() => setSelected(r)}
                         className="inline-flex min-h-10 items-center gap-1 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
                       >
-                        <span>Prayers & notes</span>
+                        <span>{t.prayerMap.prayersAndNotes}</span>
                         <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
                       </button>
                     </div>
@@ -1144,8 +1154,7 @@ function PrayerMapPage() {
       </section>
 
       <p id="guidelines" className="text-xs text-muted-foreground text-center pt-2">
-        Selah is a support space — not a platform for doctrine, debate, or recruitment. Be kind. Be
-        honest.
+        {t.prayerMap.guidelinesNote}
       </p>
 
       {/* Share a Prayer Bottom Sheet (replaces giant inline form + 250-country <select>) */}
@@ -1166,11 +1175,13 @@ function PrayerMapPage() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
-                  Prayer Map
+                  {t.prayerMap.eyebrow}
                 </p>
-                <h2 className="mt-0.5 text-sm sm:text-base font-semibold text-foreground">Share a prayer</h2>
+                <h2 className="mt-0.5 text-sm sm:text-base font-semibold text-foreground">
+                  {t.prayerMap.sharePrayer}
+                </h2>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Write what's on your heart so believers around the world can pray with you.
+                  {t.prayerMap.shareSheetSub}
                 </p>
               </div>
               <button
@@ -1186,7 +1197,7 @@ function PrayerMapPage() {
             <textarea
               value={msg}
               onChange={(e) => setMsg(e.target.value)}
-              placeholder="What can we pray for?"
+              placeholder={t.prayerMap.sharePlaceholder}
               rows={3}
               maxLength={1000}
               className="w-full rounded-2xl border border-border bg-card p-3.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-none"
@@ -1194,7 +1205,7 @@ function PrayerMapPage() {
 
             {/* Topic chips — tactile mobile selection instead of a native select */}
             <div className="space-y-2">
-              <p className="text-xs font-medium text-foreground">Topic (optional)</p>
+              <p className="text-xs font-medium text-foreground">{t.prayerBoard.topicOptional}</p>
               <div className="flex flex-wrap gap-1.5">
                 {PRAYER_CATEGORIES.map((c) => {
                   const active = cat === c;
@@ -1218,7 +1229,7 @@ function PrayerMapPage() {
                       {!active && (
                         <span className="h-2 w-2 rounded-full" style={{ background: color }} />
                       )}
-                      {c}
+                      {translateCategory(t, c)}
                     </button>
                   );
                 })}
@@ -1229,9 +1240,9 @@ function PrayerMapPage() {
             <div className="rounded-2xl border border-border bg-card/70 p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-foreground">Location (optional)</p>
+                  <p className="text-xs font-medium text-foreground">{t.prayerMap.locationOptional}</p>
                   <p className="text-[11px] text-muted-foreground">
-                    Only your general region is shown on the map.
+                    {t.prayerMap.locationPrivacy}
                   </p>
                 </div>
                 {pin && (
@@ -1240,7 +1251,7 @@ function PrayerMapPage() {
                     onClick={() => setPin(null)}
                     className="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
-                    Clear
+                    {t.prayerMap.clear}
                   </button>
                 )}
               </div>
@@ -1259,11 +1270,11 @@ function PrayerMapPage() {
                     aria-hidden="true"
                   />
                   <span className="truncate text-sm font-medium text-foreground">
-                    {pin ? pin.label : "Choose a region"}
+                    {pin ? pin.label : t.prayerMap.chooseRegion}
                   </span>
                 </span>
                 <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
-                  {pin ? "Change" : "Search"}
+                  {pin ? t.prayerMap.change : t.prayerMap.search}
                   <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
               </button>
@@ -1275,7 +1286,7 @@ function PrayerMapPage() {
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
                 >
                   <Crosshair className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  Tap on map
+                  {t.prayerMap.tapOnMap}
                 </button>
                 <button
                   type="button"
@@ -1284,7 +1295,7 @@ function PrayerMapPage() {
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
                 >
                   <LocateFixed className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  {locating ? "Locating…" : "Use my location"}
+                  {locating ? t.prayerMap.locating : t.prayerMap.useMyLocation}
                 </button>
                 <button
                   type="button"
@@ -1292,7 +1303,7 @@ function PrayerMapPage() {
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
                 >
                   <Search className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  Search region
+                  {t.prayerMap.searchRegion}
                 </button>
               </div>
             </div>
@@ -1310,7 +1321,7 @@ function PrayerMapPage() {
                   }}
                   className="h-4 w-4 rounded accent-primary"
                 />
-                Share anonymously
+                {t.prayerMap.shareAnonymously}
               </label>
               {isFirebase && !anon && (
                 <label className="inline-flex min-h-10 items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
@@ -1320,7 +1331,7 @@ function PrayerMapPage() {
                     onChange={(e) => setOpenToConnect(e.target.checked)}
                     className="h-4 w-4 rounded accent-primary"
                   />
-                  Open to connecting
+                  {t.prayerBoard.openToConnecting}
                 </label>
               )}
             </div>
@@ -1331,7 +1342,7 @@ function PrayerMapPage() {
                 onClick={() => setShareOpen(false)}
                 className="inline-flex min-h-11 items-center justify-center rounded-full border border-border bg-card px-5 py-2.5 text-sm font-medium text-foreground hover:bg-accent"
               >
-                Cancel
+                {t.profile.cancel}
               </button>
               <button
                 type="button"
@@ -1339,7 +1350,7 @@ function PrayerMapPage() {
                 disabled={!msg.trim() || submitMut.isPending}
                 className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-gradient-prayer px-6 py-2.5 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50"
               >
-                {submitMut.isPending ? "Sharing…" : "Share prayer"}
+                {submitMut.isPending ? t.prayerMap.sharing : t.prayerMap.shareBtn}
               </button>
             </div>
           </div>
@@ -1402,7 +1413,7 @@ function PrayerMapPage() {
                           className="font-semibold"
                           style={{ color: categoryColor(activeSelected.category) }}
                         >
-                          {activeSelected.category}
+                          {translateCategory(t, activeSelected.category)}
                         </span>
                       )}
                       {activeSelected.category && <span aria-hidden="true">·</span>}
@@ -1420,7 +1431,7 @@ function PrayerMapPage() {
                       {activeSelected.status === "answered" && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="font-semibold text-success">Answered</span>
+                          <span className="font-semibold text-success">{t.prayerBoard.answeredBadge}</span>
                         </>
                       )}
                     </div>
@@ -1453,7 +1464,7 @@ function PrayerMapPage() {
                       )}
                     >
                       <HandHeart className="h-3.5 w-3.5" />
-                      <span>{isPraying ? "Praying" : "Pray"}</span>
+                      <span>{isPraying ? t.prayerBoard.praying : t.prayerBoard.pray}</span>
                       {displayCount > 0 && <span className="tabular-nums">· {displayCount}</span>}
                     </button>
 
@@ -1462,7 +1473,7 @@ function PrayerMapPage() {
                       onClick={() => setEncourageTarget(activeSelected)}
                       className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-card border border-border px-4 py-2 text-xs font-medium hover:bg-accent"
                     >
-                      <MessageCircle className="h-3.5 w-3.5" /> Encourage
+                      <MessageCircle className="h-3.5 w-3.5" /> {t.prayerBoard.encourage}
                     </button>
 
                     <button
@@ -1480,7 +1491,11 @@ function PrayerMapPage() {
                       ) : (
                         <CalendarCheck className="h-3.5 w-3.5" />
                       )}
-                      <span>{commitment ? `Committed · ${commitment.days}d` : "Commit"}</span>
+                      <span>
+                        {commitment
+                          ? `${t.prayerBoard.committed} · ${commitment.days}${t.prayerSheets.daySuffix}`
+                          : t.prayerBoard.commit}
+                      </span>
                     </button>
 
                     {showConnect && (
@@ -1496,7 +1511,11 @@ function PrayerMapPage() {
                         )}
                       >
                         <Handshake className="h-3.5 w-3.5" />
-                        <span>{isConnectSent ? "Request sent" : "Open to connecting"}</span>
+                        <span>
+                          {isConnectSent
+                            ? t.prayerBoard.requestSent
+                            : t.prayerBoard.openToConnecting}
+                        </span>
                       </button>
                     )}
 
@@ -1516,7 +1535,7 @@ function PrayerMapPage() {
                         }
                         className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-card border border-border px-4 py-2 text-xs font-medium text-destructive hover:bg-accent"
                       >
-                        <Flag className="h-3.5 w-3.5" /> Report
+                        <Flag className="h-3.5 w-3.5" /> {t.prayerMap.report}
                       </button>
                     )}
                   </div>
@@ -1539,14 +1558,14 @@ function PrayerMapPage() {
                             }
                             className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-success/12 border border-success/30 px-4 py-2 text-xs font-medium text-success hover:bg-success/20"
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Mark answered
+                            <CheckCircle2 className="h-3.5 w-3.5" /> {t.prayerBoard.markAnswered}
                           </button>
                           <button
                             type="button"
                             onClick={() => setEditTarget(activeSelected)}
                             className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-card border border-border px-4 py-2 text-xs font-medium hover:bg-accent"
                           >
-                            <Pencil className="h-3.5 w-3.5" /> Edit
+                            <Pencil className="h-3.5 w-3.5" /> {t.prayerBoard.edit}
                           </button>
                         </>
                       )}
@@ -1564,7 +1583,7 @@ function PrayerMapPage() {
                         }
                         className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-card border border-border px-4 py-2 text-xs font-medium text-destructive hover:bg-accent"
                       >
-                        <Trash2 className="h-3.5 w-3.5" /> Remove
+                        <Trash2 className="h-3.5 w-3.5" /> {t.prayerBoard.remove}
                       </button>
                     </div>
                     <PrayersReceived requestId={activeSelected.id} />

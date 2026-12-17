@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { APP_LANGUAGE_OPTIONS, TRANSLATIONS, type AppLanguage } from "@/lib/i18n";
-import { writePreferredTranslation } from "@/lib/discover-bookmarks";
+import { TRANSLATIONS, type AppLanguage } from "@/lib/i18n";
 
 const APP_LANG_KEY = "selah:app-language:v1";
 const APP_LANG_EVENT = "selah:app-language-changed";
-const BIBLE_TRANSLATION_EVENT = "selah:translation-changed";
 
 function isAppLanguage(val: unknown): val is AppLanguage {
   return val === "en" || val === "fi" || val === "tl";
@@ -20,7 +18,11 @@ export function readAppLanguage(): AppLanguage {
   }
 }
 
-export function writeAppLanguage(lang: AppLanguage, opts?: { pairBible?: boolean }): void {
+/**
+ * Persists the app interface language only (English / Finnish / Tagalog).
+ * Kept completely separate from the user's chosen Bible language & translation.
+ */
+export function writeAppLanguage(lang: AppLanguage): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(APP_LANG_KEY, lang);
@@ -29,16 +31,6 @@ export function writeAppLanguage(lang: AppLanguage, opts?: { pairBible?: boolean
   }
   document.documentElement.lang = lang;
   window.dispatchEvent(new CustomEvent<AppLanguage>(APP_LANG_EVENT, { detail: lang }));
-
-  if (opts?.pairBible !== false) {
-    const meta = APP_LANGUAGE_OPTIONS.find((o) => o.code === lang);
-    if (meta) {
-      writePreferredTranslation(meta.defaultBibleId);
-      window.dispatchEvent(
-        new CustomEvent<string>(BIBLE_TRANSLATION_EVENT, { detail: meta.defaultBibleId }),
-      );
-    }
-  }
 }
 
 export function useAppLanguage() {
@@ -59,9 +51,9 @@ export function useAppLanguage() {
     return () => window.removeEventListener(APP_LANG_EVENT, onSync);
   }, []);
 
-  const setAppLanguage = useCallback((next: AppLanguage, opts?: { pairBible?: boolean }) => {
+  const setAppLanguage = useCallback((next: AppLanguage) => {
     setLang(next);
-    writeAppLanguage(next, opts);
+    writeAppLanguage(next);
   }, []);
 
   return {

@@ -30,6 +30,7 @@ import {
   BibleVersionSheet,
 } from "@/components/bible/BibleVersionSheet";
 import { useAuth } from "@/hooks/use-auth";
+import { useAppLanguage } from "@/hooks/use-app-language";
 import { cn } from "@/lib/utils";
 
 export type ChapterReaderTarget = {
@@ -67,6 +68,7 @@ export function ChapterReaderDrawer({
   onTranslationChange,
 }: ChapterReaderDrawerProps) {
   const { user } = useAuth();
+  const { t } = useAppLanguage();
   const [chapterNum, setChapterNum] = useState<number>(target?.chapter ?? 1);
   const [readerTranslation, setReaderTranslation] = useState<string>(
     target?.translationId ?? translationId,
@@ -167,12 +169,12 @@ export function ChapterReaderDrawer({
             className="mb-1 inline-flex min-h-9 w-fit -ml-2 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Back to Truth</span>
+            <span>{t.truth.backToTruth}</span>
           </button>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
               <BookOpen className="h-3.5 w-3.5 shrink-0 text-primary" />
-              <span>Full Chapter</span>
+              <span>{t.truth.fullChapter}</span>
               {result?.ok && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -184,7 +186,7 @@ export function ChapterReaderDrawer({
               {result?.ok ? result.book.name : target?.bookName} {chapterNum}
             </DialogTitle>
             <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
-              Tap any verse to copy it with its reference.
+              {t.truth.tapVerseToCopy}
             </DialogDescription>
           </div>
         </DialogHeader>
@@ -193,7 +195,7 @@ export function ChapterReaderDrawer({
         <div className="flex flex-col gap-2.5 border-b border-border/60 bg-secondary/35 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">
-              Version
+              {t.truth.versionLabel}
             </span>
             <BibleVersionPickerButton
               translations={translations}
@@ -207,7 +209,7 @@ export function ChapterReaderDrawer({
           <div className="flex items-center gap-2">
             {localBook && (
               <span className="hidden text-xs text-muted-foreground sm:inline">
-                Ch. {chapterNum} / {localBook.chapters}
+                {t.truth.chapterAbbr} {chapterNum} / {localBook.chapters}
               </span>
             )}
             <button
@@ -217,7 +219,7 @@ export function ChapterReaderDrawer({
               className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40 sm:flex-initial"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
-              Prev
+              {t.truth.prev}
             </button>
             <button
               type="button"
@@ -225,7 +227,7 @@ export function ChapterReaderDrawer({
               onClick={() => setChapterNum((c) => c + 1)}
               className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40 sm:flex-initial"
             >
-              Next
+              {t.truth.next}
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -237,7 +239,7 @@ export function ChapterReaderDrawer({
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
               <p className="mt-3 text-sm text-muted-foreground">
-                Loading {target?.bookName} {chapterNum}…
+                {t.truth.loadingChapter} {target?.bookName} {chapterNum}…
               </p>
             </div>
           )}
@@ -251,7 +253,7 @@ export function ChapterReaderDrawer({
                 onClick={() => setRetryToken((n) => n + 1)}
                 className="mt-4 inline-flex min-h-10 items-center rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground transition hover:bg-secondary"
               >
-                Try again
+                {t.truth.tryAgain}
               </button>
             </div>
           )}
@@ -324,7 +326,7 @@ export function ChapterReaderDrawer({
               onClick={onClose}
               className="inline-flex min-h-9 items-center gap-1 font-medium text-primary hover:underline"
             >
-              Open in Bible Reader
+              {t.truth.openInBibleReader}
               <ExternalLink className="h-3 w-3" />
             </Link>
           )}

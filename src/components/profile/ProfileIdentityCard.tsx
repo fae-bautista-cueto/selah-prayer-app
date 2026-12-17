@@ -8,6 +8,7 @@ import { Camera, Loader2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
+import { useAppLanguage } from "@/hooks/use-app-language";
 
 type Profile = { id: string; display_name: string | null; avatar_url: string | null };
 
@@ -38,6 +39,7 @@ export function ProfileIdentityCard({
   const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const qc = useQueryClient();
+  const { t } = useAppLanguage();
 
   useEffect(() => {
     let cancelled = false;
@@ -170,17 +172,17 @@ export function ProfileIdentityCard({
         )}
       </div>
       <div className="flex-1 min-w-0 space-y-1">
-        <label className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">Your name</label>
+        <label className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">{t.profile.yourName}</label>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           onBlur={saveName}
-          placeholder="Add your name"
+          placeholder={t.profile.addYourName}
           maxLength={60}
           className="w-full bg-transparent border-b border-transparent focus:border-border text-base font-medium focus:outline-none transition"
         />
         <p className="text-[11px] text-muted-foreground truncate">{email}</p>
-        {saving && <p className="text-[10px] text-muted-foreground">Saving…</p>}
+        {saving && <p className="text-[10px] text-muted-foreground">{t.profile.saving}</p>}
       </div>
     </div>
   );

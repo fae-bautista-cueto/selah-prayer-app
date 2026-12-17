@@ -3,6 +3,8 @@ import { Bell, BellOff, Handshake, Lock, ShieldCheck, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { categoryColor } from "@/lib/mapStyle";
 import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
+import { useAppLanguage } from "@/hooks/use-app-language";
+import { translateCategory } from "@/lib/i18n";
 
 export const PRAYER_CATEGORIES = [
   "Anxiety",
@@ -11,20 +13,6 @@ export const PRAYER_CATEGORIES = [
   "Healing",
   "Provision",
   "Direction",
-] as const;
-
-const ENCOURAGEMENT_PRESETS = [
-  "Praying for you today. 🙏",
-  "You are not alone in this. 💛",
-  "Holding you up in hope. ✨",
-  "God hears you. 🕊️",
-] as const;
-
-const QUICK_REACTIONS = [
-  { emoji: "🙏", label: "Praying for you 🙏" },
-  { emoji: "💛", label: "Sending warmth and love 💛" },
-  { emoji: "🕊️", label: "Peace be with you 🕊️" },
-  { emoji: "🤝", label: "Standing with you 🤝" },
 ] as const;
 
 function SheetBackdrop({
@@ -77,6 +65,7 @@ export function EncourageSheet({
   onClose: () => void;
   onSend: (body: string) => void;
 }) {
+  const { t } = useAppLanguage();
   const [customNote, setCustomNote] = useState("");
 
   useEffect(() => {
@@ -90,10 +79,10 @@ export function EncourageSheet({
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-            Send encouragement
+            {t.prayerSheets.encourageEyebrow}
           </p>
           <h2 id="encourage-sheet-title" className="mt-0.5 text-sm sm:text-base font-semibold text-foreground">
-            Leave a quiet word of support
+            {t.prayerSheets.encourageTitle}
           </h2>
         </div>
         <button
@@ -107,11 +96,11 @@ export function EncourageSheet({
       </div>
 
       <p className="text-xs leading-relaxed text-muted-foreground">
-        A short note goes to the poster once approved. It stays one-way — no private conversation opens.
+        {t.prayerSheets.encourageDesc}
       </p>
 
       <div className="space-y-2">
-        {ENCOURAGEMENT_PRESETS.map((preset) => (
+        {t.prayerSheets.encouragePresets.map((preset) => (
           <button
             key={preset}
             type="button"
@@ -125,9 +114,9 @@ export function EncourageSheet({
       </div>
 
       <div className="flex items-center gap-2 pt-0.5">
-        <span className="text-xs text-muted-foreground">Or react:</span>
+        <span className="text-xs text-muted-foreground">{t.prayerSheets.orReact}</span>
         <div className="flex items-center gap-1.5">
-          {QUICK_REACTIONS.map((item) => (
+          {t.prayerSheets.quickReactions.map((item) => (
             <button
               key={item.emoji}
               type="button"
@@ -148,7 +137,7 @@ export function EncourageSheet({
           maxLength={500}
           value={customNote}
           onChange={(e) => setCustomNote(e.target.value)}
-          placeholder="Or write your own short note…"
+          placeholder={t.prayerSheets.encouragePlaceholder}
           className="w-full rounded-2xl border border-border bg-card p-3 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:ring-2 focus:ring-ring resize-none"
         />
         <div className="flex justify-end gap-2">
@@ -157,7 +146,7 @@ export function EncourageSheet({
             onClick={onClose}
             className="min-h-11 rounded-full border border-border bg-card px-4 py-2 text-sm font-medium hover:bg-accent"
           >
-            Cancel
+            {t.profile.cancel}
           </button>
           <button
             type="button"
@@ -165,7 +154,7 @@ export function EncourageSheet({
             disabled={!customNote.trim() || busy}
             className="min-h-11 rounded-full bg-gradient-cta px-5 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50"
           >
-            {busy ? "Sending…" : "Send note"}
+            {busy ? t.profile.sending : t.prayerSheets.sendNote}
           </button>
         </div>
       </div>
@@ -193,6 +182,7 @@ export function CommitPrayerSheet({
   onCommit: (days: 1 | 3 | 7, dailyReminder: boolean) => void;
   onRemove?: () => void;
 }) {
+  const { t } = useAppLanguage();
   const [days, setDays] = useState<1 | 3 | 7>(initialDays ?? 3);
   const [dailyReminder, setDailyReminder] = useState<boolean>(initialReminder ?? true);
 
@@ -210,10 +200,10 @@ export function CommitPrayerSheet({
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-            Commit to pray
+            {t.prayerSheets.commitEyebrow}
           </p>
           <h2 id="commit-sheet-title" className="mt-0.5 text-sm sm:text-base font-semibold text-foreground">
-            Add to your prayer list
+            {t.prayerSheets.commitTitle}
           </h2>
         </div>
         <button
@@ -227,7 +217,7 @@ export function CommitPrayerSheet({
       </div>
 
       <p className="text-sm leading-relaxed text-muted-foreground">
-        Saves this request to your own prayer list for the days you choose.
+        {t.prayerSheets.commitDesc}
       </p>
 
       <div className="grid grid-cols-3 gap-2.5" role="group" aria-label="Commitment duration">
@@ -246,7 +236,7 @@ export function CommitPrayerSheet({
                   : "border-border bg-background/70 text-foreground hover:border-primary/40",
               )}
             >
-              {d}d
+              {d}{t.prayerSheets.daySuffix}
             </button>
           );
         })}
@@ -264,10 +254,10 @@ export function CommitPrayerSheet({
           ) : (
             <BellOff className="h-4 w-4 text-muted-foreground" />
           )}
-          {dailyReminder ? "Daily reminder on" : "Daily reminder off"}
+          {dailyReminder ? t.prayerSheets.dailyReminderOn : t.prayerSheets.dailyReminderOff}
         </span>
         <span className="text-xs text-muted-foreground">
-          {dailyReminder ? "Tap to turn off" : "Tap to turn on"}
+          {dailyReminder ? t.prayerSheets.tapToTurnOff : t.prayerSheets.tapToTurnOn}
         </span>
       </button>
 
@@ -279,7 +269,7 @@ export function CommitPrayerSheet({
             onClick={onRemove}
             className="min-h-11 rounded-full border border-border bg-card px-4 py-2 text-sm font-medium text-destructive hover:bg-destructive/5 sm:mr-auto"
           >
-            Remove from list
+            {t.prayerSheets.removeFromList}
           </button>
         )}
         <button
@@ -287,7 +277,7 @@ export function CommitPrayerSheet({
           onClick={onClose}
           className="min-h-11 rounded-full border border-border bg-card px-4 py-2 text-sm font-medium hover:bg-accent"
         >
-          Cancel
+          {t.profile.cancel}
         </button>
         <button
           type="button"
@@ -295,7 +285,11 @@ export function CommitPrayerSheet({
           onClick={() => onCommit(days, dailyReminder)}
           className="min-h-11 rounded-full bg-gradient-prayer px-5 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50"
         >
-          {busy ? "Saving…" : isAlreadyCommitted ? `Update (${days}d)` : `Commit for ${days}d`}
+          {busy
+            ? t.prayerSheets.saving
+            : isAlreadyCommitted
+              ? `${t.prayerSheets.updateBtn} (${days}${t.prayerSheets.daySuffix})`
+              : `${t.prayerSheets.commitBtn} ${days}${t.prayerSheets.daySuffix}`}
         </button>
       </div>
     </SheetBackdrop>
@@ -314,6 +308,7 @@ export function ConnectRequestSheet({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { t } = useAppLanguage();
   if (!open) return null;
 
   return (
@@ -321,10 +316,10 @@ export function ConnectRequestSheet({
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-            Request to connect
+            {t.prayerSheets.connectEyebrow}
           </p>
           <h2 id="connect-sheet-title" className="mt-0.5 text-sm sm:text-base font-semibold text-foreground">
-            Mutual opt-in connection
+            {t.prayerSheets.connectTitle}
           </h2>
         </div>
         <button
@@ -338,18 +333,17 @@ export function ConnectRequestSheet({
       </div>
 
       <p className="text-sm leading-relaxed text-muted-foreground">
-        This person marked their request <span className="font-medium text-foreground">open to connecting</span>.
-        One tap sends a request — not a message. Nothing opens unless they opt in too.
+        {t.prayerSheets.connectDesc}
       </p>
 
       <ul className="space-y-2.5 rounded-2xl border border-border/70 bg-background/60 p-3.5 text-xs leading-relaxed text-muted-foreground">
         <li className="flex items-start gap-2.5">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-          <span>Both sides must opt in — no one can be messaged directly.</span>
+          <span>{t.prayerSheets.connectBullet1}</span>
         </li>
         <li className="flex items-start gap-2.5">
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-          <span>If matched, it moves to private connections, away from the board.</span>
+          <span>{t.prayerSheets.connectBullet2}</span>
         </li>
       </ul>
 
@@ -361,10 +355,10 @@ export function ConnectRequestSheet({
           className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-amber-600 px-5 py-2.5 text-sm font-medium text-white shadow-soft transition-colors hover:bg-amber-700 disabled:opacity-50"
         >
           <Handshake className="h-4 w-4" />
-          {busy ? "Sending request…" : "Send connection request"}
+          {busy ? t.prayerSheets.sendingRequest : t.prayerSheets.sendConnectRequest}
         </button>
         <p className="text-center text-xs text-muted-foreground">
-          You stay anonymous on the board either way.
+          {t.prayerSheets.stayAnonymous}
         </p>
       </div>
     </SheetBackdrop>
@@ -393,6 +387,7 @@ export function EditPrayerSheet({
   onClose: () => void;
   onSave: (patch: { message: string; category: string; openToConnect: boolean }) => void;
 }) {
+  const { t } = useAppLanguage();
   const [message, setMessage] = useState(initialMessage);
   const [category, setCategory] = useState(initialCategory);
   const [openToConnect, setOpenToConnect] = useState(initialOpenToConnect);
@@ -412,10 +407,10 @@ export function EditPrayerSheet({
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-            Your prayer
+            {t.prayerBoard.yourPrayer}
           </p>
           <h2 id="edit-prayer-title" className="mt-0.5 text-sm sm:text-base font-semibold text-foreground">
-            Edit prayer request
+            {t.prayerSheets.editTitle}
           </h2>
         </div>
         <button
@@ -442,7 +437,7 @@ export function EditPrayerSheet({
       </div>
 
       <div className="space-y-2">
-        <p className="text-xs font-medium text-muted-foreground">Topic</p>
+        <p className="text-xs font-medium text-muted-foreground">{t.prayerBoard.topic}</p>
         <div className="flex flex-wrap gap-2">
           {PRAYER_CATEGORIES.map((c) => {
             const active = category === c;
@@ -464,7 +459,7 @@ export function EditPrayerSheet({
                 {!active && (
                   <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
                 )}
-                {c}
+                {translateCategory(t, c)}
               </button>
             );
           })}
@@ -474,9 +469,9 @@ export function EditPrayerSheet({
       {canEditOpenToConnect && !isAnonymous && (
         <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border/80 bg-background/50 px-3.5 py-2.5 text-sm">
           <div>
-            <span className="font-medium text-foreground">Open to connecting</span>
+            <span className="font-medium text-foreground">{t.prayerBoard.openToConnecting}</span>
             <p className="text-xs text-muted-foreground">
-              Allow others to send a mutual opt-in connection request.
+              {t.prayerBoard.openToConnectingSub}
             </p>
           </div>
           <input
@@ -494,7 +489,7 @@ export function EditPrayerSheet({
           onClick={onClose}
           className="min-h-11 rounded-full border border-border bg-card px-5 py-2 text-sm font-medium hover:bg-accent"
         >
-          Cancel
+          {t.profile.cancel}
         </button>
         <button
           type="button"
@@ -508,7 +503,7 @@ export function EditPrayerSheet({
           }
           className="min-h-11 rounded-full bg-gradient-prayer px-5 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50"
         >
-          {busy ? "Saving…" : "Save changes"}
+          {busy ? t.prayerSheets.saving : t.prayerSheets.saveChanges}
         </button>
       </div>
     </SheetBackdrop>

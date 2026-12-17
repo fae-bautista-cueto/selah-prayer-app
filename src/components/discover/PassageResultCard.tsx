@@ -19,6 +19,7 @@ import {
 } from "@/lib/discover.functions";
 import { HighlightScripture } from "@/components/discover/HighlightScripture";
 import type { ChapterReaderTarget } from "@/components/discover/ChapterReaderDrawer";
+import { useAppLanguage } from "@/hooks/use-app-language";
 import { cn } from "@/lib/utils";
 
 type PassageResultCardProps = {
@@ -40,6 +41,7 @@ export function PassageResultCard({
   onGoDeeper,
   isDiving = false,
 }: PassageResultCardProps) {
+  const { t } = useAppLanguage();
   const [copied, setCopied] = useState(false);
 
   const [relatedOpen, setRelatedOpen] = useState(false);
@@ -141,7 +143,7 @@ export function PassageResultCard({
 
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           {item.addressesMainTopic && (
-            <span className="font-medium text-primary">Core passage</span>
+            <span className="font-medium text-primary">{t.truth.corePassage}</span>
           )}
           {item.addressesMainTopic && item.subtopic && <span aria-hidden="true">·</span>}
           {item.subtopic && <span>{item.subtopic}</span>}
@@ -160,19 +162,17 @@ export function PassageResultCard({
             {item.noteKind === "direct" ? (
               <>
                 <BookOpen className="h-3 w-3 text-primary" />
-                Passage note
+                {t.truth.passageNote}
               </>
             ) : (
               <>
                 <Sparkles className="h-3 w-3 text-primary" />
-                AI relevance note
+                {t.truth.aiRelevanceNote}
               </>
             )}
           </span>
           <span>
-            {item.noteKind === "direct"
-              ? "Direct Scripture match"
-              : "Study aid · not definitive interpretation"}
+            {item.noteKind === "direct" ? t.truth.directMatch : t.truth.studyAid}
           </span>
         </div>
         <p className="mt-1.5 text-sm leading-relaxed text-foreground/85">{item.explanation}</p>
@@ -208,11 +208,11 @@ export function PassageResultCard({
               {isDiving ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Opening…
+                  {t.truth.opening}
                 </>
               ) : (
                 <>
-                  Go deeper
+                  {t.truth.goDeeper}
                   <ArrowRight className="h-3 w-3" />
                 </>
               )}
@@ -233,7 +233,7 @@ export function PassageResultCard({
             className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-2 text-xs font-medium text-primary transition hover:bg-primary/15"
           >
             <BookOpen className="h-3.5 w-3.5" />
-            Read chapter
+            {t.truth.readChapter}
           </button>
 
           <button
@@ -246,7 +246,7 @@ export function PassageResultCard({
             ) : (
               <Copy className="h-3.5 w-3.5 text-muted-foreground" />
             )}
-            {copied ? "Copied" : "Copy"}
+            {copied ? t.truth.copied : t.truth.copy}
           </button>
 
           <button
@@ -260,7 +260,7 @@ export function PassageResultCard({
             )}
           >
             <Bookmark className={cn("h-3.5 w-3.5", isBookmarked && "fill-current")} />
-            {isBookmarked ? "Bookmarked" : "Bookmark"}
+            {isBookmarked ? t.truth.bookmarked : t.truth.bookmark}
           </button>
         </div>
 
@@ -270,7 +270,7 @@ export function PassageResultCard({
           className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
         >
           <Compass className="h-3.5 w-3.5" />
-          Explore related
+          {t.truth.exploreRelated}
           {relatedOpen ? (
             <ChevronUp className="h-3.5 w-3.5" />
           ) : (
@@ -284,14 +284,14 @@ export function PassageResultCard({
         <div className="mt-4 rounded-2xl border border-border/70 bg-background/70 p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
             <span className="font-medium text-foreground">
-              Related Scripture in {cleanVersionTag}
+              {t.truth.relatedScriptureIn} {cleanVersionTag}
             </span>
           </div>
 
           {relatedLoading && (
             <div className="flex items-center gap-2 py-5 text-xs text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-              Searching related passages…
+              {t.truth.searchingRelated}
             </div>
           )}
 
@@ -301,7 +301,7 @@ export function PassageResultCard({
 
           {!relatedLoading && relatedData?.ok && relatedData.items.length === 0 && (
             <p className="py-3 text-xs text-muted-foreground">
-              No additional matching verses found for these themes in {item.translationName}.
+              {t.truth.noRelatedFound}
             </p>
           )}
 
@@ -341,7 +341,7 @@ export function PassageResultCard({
                         ) : (
                           <Copy className="h-3.5 w-3.5" />
                         )}
-                        Copy
+                        {t.truth.copy}
                       </button>
                       <button
                         type="button"
@@ -356,7 +356,7 @@ export function PassageResultCard({
                         }
                         className="inline-flex min-h-9 items-center rounded-full px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/10"
                       >
-                        Chapter
+                        {t.truth.chapterShort}
                       </button>
                     </div>
                   </div>

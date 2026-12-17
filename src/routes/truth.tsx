@@ -91,21 +91,6 @@ export const Route = createFileRoute("/truth")({
 
 const EMOTION_CHIPS = ["Anxiety", "Fear", "Grief", "Anger", "Lust", "Confusion"] as const;
 
-const EXAMPLE_TOPICS = [
-  "Grief",
-  "Losing someone you love",
-  "Feeling abandoned",
-  "Fear of the future",
-  "Anxiety and overthinking",
-  "Forgiving someone who hurt you",
-  "Feeling spiritually disconnected",
-  "Loneliness",
-  "Finding purpose",
-  "Hope during difficult times",
-  "Learning to trust God",
-  "Feeling unworthy of love",
-] as const;
-
 const PAGE_SIZE = 8;
 
 const LOADING_STAGES = [
@@ -613,19 +598,18 @@ function TruthPage() {
                 {remaining > 0 ? (
                   <>
                     <span className="font-semibold text-foreground">
-                      {remaining} of {TRIAL_LIMIT}
+                      {remaining} / {TRIAL_LIMIT}
                     </span>{" "}
-                    free searches left
+                    {t.truth.freeSearchesLeft}
                   </>
                 ) : (
                   <span className="font-semibold text-foreground">
-                    You&apos;ve used all {TRIAL_LIMIT} free searches
+                    {t.truth.usedAllFreeSearches}
                   </span>
                 )}
               </p>
               <p className="text-xs text-muted-foreground/80">
-                One new search counts as one use. Switching Bible versions, reading full chapters,
-                and bookmarking are always free.
+                {t.truth.freeSearchesNote}
               </p>
             </div>
           )}
@@ -693,7 +677,7 @@ function TruthPage() {
 
         {showTour && !user && !activeQuery && (
           <p className="mt-3 text-center text-xs text-muted-foreground animate-fade-in">
-            Type what's on your heart, or tap a feeling below. You have {remaining} free searches.
+            {t.truth.tourHint}
           </p>
         )}
 
@@ -735,7 +719,7 @@ function TruthPage() {
             </div>
 
             <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {EXAMPLE_TOPICS.map((topic) => (
+              {t.truth.exampleTopics.map((topic) => (
                 <button
                   key={topic}
                   type="button"
@@ -761,13 +745,13 @@ function TruthPage() {
                 <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-primary" />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-foreground">
-                    Searching Scripture for “{activeQuery}”
+                    {t.truth.loadingSearching} “{activeQuery}”
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {LOADING_STAGES[loadingStageIndex]}
+                    {t.truth.loadingStages[loadingStageIndex] ?? LOADING_STAGES[loadingStageIndex]}
                   </p>
                   <div className="mt-3 flex items-center gap-2">
-                    {LOADING_STAGES.map((_, idx) => (
+                    {t.truth.loadingStages.map((_, idx) => (
                       <span
                         key={idx}
                         className={cn(
@@ -835,14 +819,14 @@ function TruthPage() {
                       className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-medium text-primary-foreground transition hover:opacity-95"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
-                      Try again
+                      {t.truth.tryAgain}
                     </button>
                     <button
                       type="button"
                       onClick={handleResetSearch}
                       className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground transition hover:bg-secondary"
                     >
-                      Start over
+                      {t.truth.startOver}
                     </button>
                   </div>
                 </div>
@@ -862,10 +846,10 @@ function TruthPage() {
                 className="inline-flex min-h-11 -ml-2 items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm font-medium text-muted-foreground transition hover:bg-secondary/70 hover:text-foreground active:scale-[0.98]"
               >
                 <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Back to Truth</span>
+                <span>{t.truth.backToTruth}</span>
               </button>
               <span className="text-xs text-muted-foreground tabular-nums">
-                {response.total} {response.total === 1 ? "passage" : "passages"}
+                {response.total} {response.total === 1 ? t.truth.passageOne : t.truth.passageMany}
               </span>
             </div>
 
@@ -924,14 +908,14 @@ function TruthPage() {
               <div className="rounded-3xl border border-border/80 bg-card/85 p-8 text-center shadow-soft">
                 <BookOpen className="mx-auto h-7 w-7 text-muted-foreground/70" />
                 <h3 className="mt-3 font-display text-lg font-medium text-foreground">
-                  No verified passages matched this query
+                  {t.truth.noPassagesTitle}
                 </h3>
                 <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
                   {response.emptyReason ??
-                    `No verified passages in ${response.translation.name} closely matched "${response.query}".`}
+                    `“${response.query}” · ${response.translation.name}`}
                 </p>
                 <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-                  {EXAMPLE_TOPICS.slice(0, 4).map((topic) => (
+                  {t.truth.exampleTopics.slice(0, 4).map((topic) => (
                     <button
                       key={topic}
                       type="button"
@@ -948,12 +932,12 @@ function TruthPage() {
                 {/* Results toolbar */}
                 <div className="flex flex-wrap items-center justify-between gap-3 px-1">
                   <p className="text-xs text-muted-foreground">
-                    Showing{" "}
+                    {t.truth.showing}{" "}
                     <span className="font-medium text-foreground">
                       {rangeStart}–{rangeEnd}
                     </span>{" "}
-                    of <span className="font-medium text-foreground">{response.total}</span>{" "}
-                    verified passages in{" "}
+                    {t.truth.of} <span className="font-medium text-foreground">{response.total}</span>{" "}
+                    {t.truth.verifiedPassagesIn}{" "}
                     <span className="font-medium text-foreground">
                       {response.translation.shortName}
                     </span>
@@ -971,7 +955,7 @@ function TruthPage() {
                       )}
                     >
                       <Layers className="h-3.5 w-3.5" />
-                      {groupedView ? "Grouped by subtopic" : "Group by subtopic"}
+                      {groupedView ? t.truth.groupedBySubtopic : t.truth.groupBySubtopic}
                     </button>
                   )}
                 </div>
@@ -989,7 +973,7 @@ function TruthPage() {
                           : "border border-border/75 bg-card/75 text-muted-foreground hover:text-foreground",
                       )}
                     >
-                      All subtopics ({response.verifiedPassagesTotal})
+                      {t.truth.allSubtopics} ({response.verifiedPassagesTotal})
                     </button>
                     {response.subtopics.map((sub) => (
                       <button
@@ -1068,11 +1052,11 @@ function TruthPage() {
                       className="inline-flex min-h-10 items-center gap-1 rounded-full border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
-                      Prev
+                      {t.truth.prev}
                     </button>
 
                     <span className="text-xs text-muted-foreground">
-                      Page <span className="font-medium text-foreground">{response.page}</span> of{" "}
+                      {t.truth.page} <span className="font-medium text-foreground">{response.page}</span> {t.truth.of}{" "}
                       <span className="font-medium text-foreground">{totalPages}</span>
                     </span>
 
@@ -1082,7 +1066,7 @@ function TruthPage() {
                       onClick={() => handlePageChange(response.page + 1)}
                       className="inline-flex min-h-10 items-center gap-1 rounded-full border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      Next
+                      {t.truth.next}
                       <ChevronRight className="h-3.5 w-3.5" />
                     </button>
                   </nav>
@@ -1092,7 +1076,7 @@ function TruthPage() {
                 {response.analysis.relatedExplorations.length > 0 && (
                   <div className="rounded-3xl border border-border/75 bg-card/70 p-4 sm:p-6">
                     <h3 className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-                      Continue studying
+                      {t.truth.continueStudying}
                     </h3>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {response.analysis.relatedExplorations.map((prompt) => (
@@ -1129,10 +1113,10 @@ function TruthPage() {
         <DialogContent className="flex max-h-[88dvh] w-[calc(100vw-1rem)] max-w-xl flex-col gap-0 overflow-hidden rounded-2xl border border-border/80 bg-background p-0 shadow-2xl sm:w-full sm:rounded-3xl">
           <DialogHeader className="border-b border-border/70 px-4 py-4 pr-14 text-left sm:px-6 sm:py-5">
             <DialogTitle className="font-display text-xl font-medium">
-              Bookmarked Scripture
+              {t.truth.savedVerses}
             </DialogTitle>
             <DialogDescription className="mt-1 text-xs text-muted-foreground">
-              Passages you saved from Truth on this device.
+              {t.truth.savedVersesSub}
             </DialogDescription>
           </DialogHeader>
 
@@ -1140,9 +1124,9 @@ function TruthPage() {
             {bookmarks.length === 0 ? (
               <div className="py-12 text-center">
                 <Bookmark className="mx-auto h-7 w-7 text-muted-foreground/60" />
-                <p className="mt-3 text-sm font-medium text-foreground">No saved passages yet</p>
+                <p className="mt-3 text-sm font-medium text-foreground">{t.truth.noSavedTitle}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Use the Bookmark button on any verse to keep passages close at hand.
+                  {t.truth.noSavedYet}
                 </p>
               </div>
             ) : (
@@ -1183,7 +1167,7 @@ function TruthPage() {
                         className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-2 text-xs font-medium text-primary hover:bg-primary/15"
                       >
                         <BookOpen className="h-3.5 w-3.5" />
-                        Read chapter
+                        {t.truth.readChapter}
                       </button>
                       <button
                         type="button"
@@ -1197,7 +1181,7 @@ function TruthPage() {
                         ) : (
                           <Copy className="h-3.5 w-3.5 text-muted-foreground" />
                         )}
-                        {copiedBookmarkId === bm.id ? "Copied" : "Copy"}
+                        {copiedBookmarkId === bm.id ? t.truth.copied : t.truth.copy}
                       </button>
                     </div>
                   </li>

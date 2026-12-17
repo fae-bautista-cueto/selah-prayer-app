@@ -197,7 +197,7 @@ function ProfilePage() {
                   type="button"
                   onClick={() => {
                     setAppLanguage(opt.code);
-                    toast.success(`${opt.nativeLabel} · ${opt.defaultBibleLabel}`);
+                    toast.success(opt.nativeLabel);
                   }}
                   className={cn(
                     "flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-left transition active:scale-[0.99]",
@@ -209,7 +209,7 @@ function ProfilePage() {
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-foreground">{opt.nativeLabel}</p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {opt.defaultBibleLabel}
+                      {opt.englishLabel}
                     </p>
                   </div>
                   {active && (
@@ -301,7 +301,7 @@ function ProfilePage() {
           <SupportRow
             icon={<Info className="h-4 w-4" />}
             label={t.profile.aboutSelah}
-            onClick={() => toast("Selah — A quiet place for honest faith. v0.2")}
+            onClick={() => toast(t.profile.aboutToast)}
           />
         </ul>
       </section>
@@ -367,10 +367,10 @@ function ProfilePage() {
               onChange={(e) => setFbCat(e.target.value as typeof fbCat)}
               className="w-full min-h-11 rounded-full border border-border bg-card px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             >
-              <option value="bug">Bug</option>
-              <option value="feature">Feature request</option>
-              <option value="content">Content issue</option>
-              <option value="other">Other</option>
+              <option value="bug">{t.profile.feedbackBug}</option>
+              <option value="feature">{t.profile.feedbackFeature}</option>
+              <option value="content">{t.profile.feedbackContent}</option>
+              <option value="other">{t.profile.feedbackOther}</option>
             </select>
             <textarea
               value={fbBody}

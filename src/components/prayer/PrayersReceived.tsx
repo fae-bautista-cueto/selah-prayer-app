@@ -14,6 +14,7 @@ import {
   listFirebaseReceivedForPrayer,
 } from "@/integrations/firebase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useAppLanguage } from "@/hooks/use-app-language";
 
 type ReceivedViewData = {
   prayCount: number;
@@ -27,6 +28,7 @@ type ReceivedViewData = {
 /** Two-way inbox on a prayer you posted: prayers received, encouragements to approve, and mutual connection requests. */
 export function PrayersReceived({ requestId }: { requestId: string }) {
   const { user } = useAuth();
+  const { t } = useAppLanguage();
   const isFirebase = user?.provider === "firebase";
   const qc = useQueryClient();
   const list = useServerFn(listReceivedForRequest);
@@ -82,7 +84,7 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
   });
 
   if (isLoading) {
-    return <p className="text-xs text-muted-foreground">Checking responses…</p>;
+    return <p className="text-xs text-muted-foreground">{t.prayerSheets.checkingResponses}</p>;
   }
   if (!data) return null;
 
@@ -97,38 +99,39 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
     <section className="space-y-3 rounded-2xl border border-border/80 bg-background/60 p-3.5">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-          Prayers received
+          {t.prayerSheets.prayersReceived}
         </h3>
         {data.prayCount > 0 && (
           <span className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-primary">
             <HandHeart className="h-3.5 w-3.5" />
-            {data.prayCount} praying
+            {data.prayCount} {t.prayerBoard.prayingCount}
           </span>
         )}
       </div>
 
       {!hasResponses ? (
         <p className="text-xs text-muted-foreground leading-relaxed">
-          No responses yet — others can pray, commit, or send a quiet word of encouragement.
+          {t.prayerSheets.noResponsesYet}
         </p>
       ) : (
         <div className="space-y-3">
           {data.prayCount > 0 && data.lastPrayedAt && (
             <p className="text-xs text-muted-foreground">
-              Last prayed {formatDistanceToNow(new Date(data.lastPrayedAt), { addSuffix: true })}
+              {t.prayerSheets.lastPrayed}{" "}
+              {formatDistanceToNow(new Date(data.lastPrayedAt), { addSuffix: true })}
             </p>
           )}
 
           {data.pending.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs font-medium text-foreground">
-                Waiting for your approval ({data.pending.length})
+                {t.prayerSheets.waitingApproval} ({data.pending.length})
               </p>
               {data.pending.map((r) => (
                 <div key={r.id} className="space-y-2 rounded-xl border border-border bg-card p-3">
                   <p className="text-sm leading-relaxed text-foreground">{r.body}</p>
                   <p className="text-xs text-muted-foreground">
-                    {r.from ?? "A fellow believer"} ·{" "}
+                    {r.from ?? t.prayerSheets.fellowBeliever} ·{" "}
                     {formatDistanceToNow(new Date(r.created_at), { addSuffix: true })}
                   </p>
                   <div className="flex flex-wrap gap-2 pt-0.5">
@@ -140,7 +143,7 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
                       disabled={noteMut.isPending}
                       className="inline-flex min-h-9 items-center gap-1 rounded-full bg-gradient-cta px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50"
                     >
-                      <Check className="h-3.5 w-3.5" /> Approve
+                      <Check className="h-3.5 w-3.5" /> {t.prayerSheets.approve}
                     </button>
                     <button
                       type="button"
@@ -150,7 +153,7 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
                       disabled={noteMut.isPending}
                       className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
                     >
-                      <X className="h-3.5 w-3.5" /> Decline
+                      <X className="h-3.5 w-3.5" /> {t.prayerSheets.decline}
                     </button>
                   </div>
                 </div>
@@ -161,7 +164,7 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
           {data.approved.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground">
-                Approved encouragements ({data.approved.length})
+                {t.prayerSheets.approvedEncouragements} ({data.approved.length})
               </p>
               {data.approved.map((r) => (
                 <div key={r.id} className="rounded-xl border border-border/80 bg-card p-3">
@@ -170,7 +173,7 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
                     <span>{r.body}</span>
                   </p>
                   <p className="mt-1 pl-5 text-xs text-muted-foreground">
-                    from {r.from ?? "a fellow believer"}
+                    {t.prayerSheets.fromPrefix} {r.from ?? t.prayerSheets.fellowBeliever}
                   </p>
                 </div>
               ))}
@@ -180,10 +183,10 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
           {data.connects.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs font-medium text-foreground">
-                Connection requests ({data.connects.length})
+                {t.prayerSheets.connectionRequests} ({data.connects.length})
               </p>
               <p className="text-xs text-muted-foreground">
-                Both sides must opt in before connecting.
+                {t.prayerSheets.bothSidesOptIn}
               </p>
               {data.connects.map((c) => (
                 <div
@@ -192,7 +195,9 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
                 >
                   <p className="inline-flex items-center gap-1.5 text-sm text-foreground">
                     <Handshake className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <span>{c.from ?? "Someone"} would like to connect</span>
+                    <span>
+                      {c.from ?? t.prayerSheets.fellowBeliever} {t.prayerSheets.wouldLikeToConnect}
+                    </span>
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -203,7 +208,7 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
                       disabled={connectMut.isPending}
                       className="inline-flex min-h-9 items-center gap-1 rounded-full bg-gradient-cta px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-soft disabled:opacity-50"
                     >
-                      <Check className="h-3.5 w-3.5" /> Accept
+                      <Check className="h-3.5 w-3.5" /> {t.prayerSheets.accept}
                     </button>
                     <button
                       type="button"
@@ -213,7 +218,7 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
                       disabled={connectMut.isPending}
                       className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-50"
                     >
-                      <X className="h-3.5 w-3.5" /> Decline
+                      <X className="h-3.5 w-3.5" /> {t.prayerSheets.decline}
                     </button>
                   </div>
                 </div>
@@ -223,14 +228,16 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
 
           {data.acceptedConnects.length > 0 && (
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-success">Connected</p>
+              <p className="text-xs font-medium text-success">{t.prayerSheets.connected}</p>
               {data.acceptedConnects.map((c) => (
                 <div
                   key={c.id}
                   className="flex items-center gap-2 rounded-xl border border-success/25 bg-success/5 px-3 py-2 text-xs text-foreground"
                 >
                   <Handshake className="h-3.5 w-3.5 shrink-0 text-success" />
-                  <span>You and {c.from ?? "a fellow believer"} opted in to connect.</span>
+                  <span>
+                    {c.from ?? t.prayerSheets.fellowBeliever} · {t.prayerSheets.optedInConnect}
+                  </span>
                 </div>
               ))}
             </div>
