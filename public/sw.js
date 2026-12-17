@@ -1,8 +1,6 @@
 // Selah Progressive Web App Service Worker
-const CACHE_NAME = "selah-pwa-v2";
+const CACHE_NAME = "selah-pwa-v3";
 const SHELL_ASSETS = [
-  "/",
-  "/truth",
   "/manifest.json",
   "/icon.svg",
   "/pwa-192x192.png",
@@ -103,6 +101,8 @@ self.addEventListener("fetch", (event) => {
     url.pathname.startsWith("/_server") ||
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/@") ||
+    url.pathname.startsWith("/.vite/") ||
+    url.pathname.startsWith("/__vite") ||
     url.pathname.startsWith("/node_modules/") ||
     url.pathname.startsWith("/src/")
   ) {

@@ -211,9 +211,17 @@ function RootComponent() {
   }, []);
 
 
-  // Register the PWA service worker so Android/Chromium recognizes installability and offline support.
+  // Register the PWA service worker in production so installability and offline support work
+  // cleanly without interfering with Vite dev SSR/module requests.
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    if (import.meta.env.DEV) {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+        .catch(() => undefined);
+      return;
+    }
     navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
       // Service worker registration can fail in restricted private tabs; degrade silently.
     });
