@@ -5,8 +5,8 @@ import { SIGN_IN_ROUTE } from "@/lib/auth-flow";
 import { LoadingScreen } from "@/components/LoadingScreen";
 
 export const Route = createFileRoute("/_authenticated")({
-  // Sessions live client-side (Supabase localStorage or Firebase Auth), so
-  // checking auth after hydration avoids SSR mismatches while gating routes.
+  // The shared account session lives in client-side storage, so checking auth
+  // after hydration avoids SSR mismatches while gating routes.
   component: AuthenticatedLayout,
 });
 

@@ -1,8 +1,6 @@
 import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { onAuthStateChanged } from "firebase/auth";
 import { supabase } from "@/integrations/supabase/client";
-import { getFirebaseAuth } from "@/integrations/firebase/client";
 import {
   Outlet,
   Link,
@@ -177,27 +175,8 @@ function RootComponent() {
       if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
     });
 
-    let unsubFirebase: (() => void) | undefined;
-    let prevFirebaseUid: string | null | undefined;
-    const fbAuth = getFirebaseAuth();
-    if (fbAuth) {
-      unsubFirebase = onAuthStateChanged(fbAuth, (fbUser) => {
-        const nextUid = fbUser?.uid ?? null;
-        if (prevFirebaseUid === undefined) {
-          prevFirebaseUid = nextUid;
-          return;
-        }
-        if (prevFirebaseUid !== nextUid) {
-          prevFirebaseUid = nextUid;
-          router.invalidate();
-          if (nextUid) queryClient.invalidateQueries();
-        }
-      });
-    }
-
     return () => {
       sub.subscription.unsubscribe();
-      unsubFirebase?.();
     };
   }, [router, queryClient]);
 

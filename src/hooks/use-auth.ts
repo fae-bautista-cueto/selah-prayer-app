@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session, User as SupabaseUser } from "@supabase/supabase-js";
-import {
-  onAuthStateChanged,
-  signOut as firebaseSignOut,
-  type User as FirebaseUser,
-} from "firebase/auth";
+import { signOut as firebaseSignOut } from "firebase/auth";
 import { supabase } from "@/integrations/supabase/client";
 import { getFirebaseAuth } from "@/integrations/firebase/client";
 
@@ -40,27 +36,10 @@ function mapSupabaseUser(u: SupabaseUser): AppUser {
   };
 }
 
-function mapFirebaseUser(u: FirebaseUser): AppUser {
-  return {
-    id: u.uid,
-    email: u.email,
-    displayName: u.displayName ?? null,
-    avatarUrl: u.photoURL ?? null,
-    provider: "firebase",
-    user_metadata: {
-      display_name: u.displayName ?? undefined,
-      avatar_url: u.photoURL ?? undefined,
-    },
-  };
-}
-
 export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
   const [supabaseUser, setSupabaseUser] = useState<SupabaseUser | null>(null);
   const [supabaseReady, setSupabaseReady] = useState(false);
-
-  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
-  const [firebaseReady, setFirebaseReady] = useState(false);
 
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
@@ -80,31 +59,13 @@ export function useAuth() {
     };
   }, []);
 
-  useEffect(() => {
-    const fbAuth = getFirebaseAuth();
-    if (!fbAuth) {
-      setFirebaseReady(true);
-      return;
-    }
-
-    const unsubscribe = onAuthStateChanged(fbAuth, (fbUser) => {
-      setFirebaseUser(fbUser);
-      setFirebaseReady(true);
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, []);
-
   const user = useMemo<AppUser | null>(() => {
     if (supabaseUser) return mapSupabaseUser(supabaseUser);
-    if (firebaseUser) return mapFirebaseUser(firebaseUser);
     return null;
-  }, [supabaseUser, firebaseUser]);
+  }, [supabaseUser]);
 
   const authProvider: AuthProviderKind = user?.provider ?? null;
-  const loading = !supabaseReady || !firebaseReady;
+  const loading = !supabaseReady;
 
   const signOut = useCallback(async () => {
     const fbAuth = getFirebaseAuth();
