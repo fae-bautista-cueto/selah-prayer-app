@@ -3,9 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { SIGN_IN_ROUTE } from "@/lib/auth-flow";
 import { useAuth } from "@/hooks/use-auth";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  Bell,
+  Clock,
   LogOut,
+  Moon,
   Trash2,
   ChevronRight,
   MessageSquare,
@@ -47,6 +50,13 @@ import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
 import { useAppLanguage } from "@/hooks/use-app-language";
 import { APP_LANGUAGE_OPTIONS, type Dictionary } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import {
+  getBrowserNotificationSupport,
+  requestBrowserNotificationPermission,
+  type ExtendedNotificationSettings,
+} from "@/lib/notifications";
+import { useNotifications } from "@/hooks/use-notifications";
+import { NotificationCenterSheet } from "@/components/notifications/NotificationCenterSheet";
 
 const VALID_TABS: readonly ProfileActivityTab[] = [
   "commitments",
@@ -57,12 +67,20 @@ const VALID_TABS: readonly ProfileActivityTab[] = [
 ];
 
 export const Route = createFileRoute("/_authenticated/profile")({
-  validateSearch: (search: Record<string, unknown>): { tab?: ProfileActivityTab } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { tab?: ProfileActivityTab; prayerId?: string } => {
     const raw = typeof search.tab === "string" ? search.tab : undefined;
+    const prayerId =
+      typeof search.prayerId === "string" && search.prayerId.trim()
+        ? search.prayerId.trim()
+        : undefined;
+    const out: { tab?: ProfileActivityTab; prayerId?: string } = {};
     if (raw && (VALID_TABS as readonly string[]).includes(raw)) {
-      return { tab: raw as ProfileActivityTab };
+      out.tab = raw as ProfileActivityTab;
     }
-    return {};
+    if (prayerId) out.prayerId = prayerId;
+    return out;
   },
   component: ProfilePage,
 });
@@ -77,6 +95,12 @@ function ProfilePage() {
   const getNotif = useServerFn(getNotificationPreferences);
   const saveNotif = useServerFn(upsertNotificationPreferences);
   const { lang, setAppLanguage, t } = useAppLanguage();
+  const {
+    hasUnread,
+    settings: extSettings,
+    updateSettings: updateExtSettings,
+  } = useNotifications();
+  const [notifSheetOpen, setNotifSheetOpen] = useState(false);
 
   const isFirebase = user?.provider === "firebase";
 
@@ -100,6 +124,22 @@ function ProfilePage() {
       return getNotif();
     },
   });
+
+  // Keep local extended toggles aligned with backend core preferences on load
+  useEffect(() => {
+    if (!notif) return;
+    const prayersOn = notif.notify_prayer_commitment || notif.notify_encouragement;
+    const connectsOn = notif.notify_circle_activity;
+    if (
+      extSettings.prayersAndEncouragements !== prayersOn ||
+      extSettings.connectionRequests !== connectsOn
+    ) {
+      updateExtSettings({
+        prayersAndEncouragements: prayersOn,
+        connectionRequests: connectsOn,
+      });
+    }
+  }, [notif, extSettings.prayersAndEncouragements, extSettings.connectionRequests, updateExtSettings]);
 
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -180,14 +220,35 @@ function ProfilePage() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-10 space-y-6 sm:space-y-8 animate-fade-in pb-12">
-      <header className="space-y-1">
-        <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">
-          {t.profile.eyebrow}
-        </p>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px] md:text-[32px] md:leading-[1.18]">
-          {t.profile.heading}
-        </h1>
+      <header className="flex items-start justify-between gap-3">
+        <div className="space-y-1 min-w-0">
+          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">
+            {t.profile.eyebrow}
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px] md:text-[32px] md:leading-[1.18]">
+            {t.profile.heading}
+          </h1>
+        </div>
+        {user && (
+          <button
+            type="button"
+            onClick={() => setNotifSheetOpen(true)}
+            aria-label={hasUnread ? "Open notifications (unread)" : "Open notifications"}
+            className="relative inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground shadow-2xs transition hover:bg-secondary active:scale-95"
+          >
+            <Bell className="h-4 w-4 text-primary" aria-hidden="true" />
+            <span>Notifications</span>
+            {hasUnread && (
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-full bg-primary"
+              />
+            )}
+          </button>
+        )}
       </header>
+
+      <NotificationCenterSheet open={notifSheetOpen} onClose={() => setNotifSheetOpen(false)} />
 
       {user && (
         <ProfileIdentityCard
@@ -204,6 +265,7 @@ function ProfilePage() {
           userId={user.id}
           isFirebase={isFirebase}
           initialTab={search.tab}
+          initialPrayerId={search.prayerId}
           onTabChange={(tab) => {
             void navigate({ to: "/profile", search: { tab }, replace: true });
           }}
@@ -260,22 +322,37 @@ function ProfilePage() {
 
       {/* Notifications */}
       <NotificationsSection
-        prefs={notif}
+        settings={extSettings}
         loading={notifLoading}
         t={t}
-        onToggle={async (key: keyof NotificationPreferences) => {
-          if (!notif) return;
-          const next: NotificationPreferences = { ...notif, [key]: !notif[key] };
-          qc.setQueryData(["notif-prefs", user?.id, user?.provider], next);
-          try {
-            if (isFirebase && user) {
-              await updateFirebaseNotifPrefs(user.id, next);
-            } else {
-              await saveNotif({ data: next });
+        onUpdateSettings={async (patch) => {
+          const prevExt = extSettings;
+          const nextExt = updateExtSettings(patch);
+          const backendPatchNeeded =
+            patch.prayersAndEncouragements !== undefined ||
+            patch.connectionRequests !== undefined;
+
+          if (backendPatchNeeded && user) {
+            const nextBackend: NotificationPreferences = {
+              notify_prayer_commitment: nextExt.prayersAndEncouragements,
+              notify_encouragement: nextExt.prayersAndEncouragements,
+              notify_circle_activity: nextExt.connectionRequests,
+            };
+            const prevBackend = notif;
+            qc.setQueryData(["notif-prefs", user.id, user.provider], nextBackend);
+            try {
+              if (isFirebase) {
+                await updateFirebaseNotifPrefs(user.id, nextBackend);
+              } else {
+                await saveNotif({ data: nextBackend });
+              }
+            } catch (e) {
+              toast.error((e as Error).message);
+              updateExtSettings(prevExt);
+              if (prevBackend) {
+                qc.setQueryData(["notif-prefs", user.id, user.provider], prevBackend);
+              }
             }
-          } catch (e) {
-            toast.error((e as Error).message);
-            qc.setQueryData(["notif-prefs", user?.id, user?.provider], notif);
           }
         }}
       />
@@ -459,67 +536,252 @@ function SupportRow({
 }
 
 function NotificationsSection({
-  prefs,
+  settings,
   loading,
   t,
-  onToggle,
+  onUpdateSettings,
 }: {
-  prefs: NotificationPreferences | undefined;
+  settings: ExtendedNotificationSettings;
   loading: boolean;
   t: Dictionary;
-  onToggle: (key: keyof NotificationPreferences) => void;
+  onUpdateSettings: (patch: Partial<ExtendedNotificationSettings>) => Promise<void> | void;
 }) {
-  const options: Array<{ key: keyof NotificationPreferences; title: string; sub: string }> = [
-    {
-      key: "notify_prayer_commitment",
-      title: t.profile.notifCommitTitle,
-      sub: t.profile.notifCommitSub,
-    },
-    {
-      key: "notify_encouragement",
-      title: t.profile.notifEncourageTitle,
-      sub: t.profile.notifEncourageSub,
-    },
-  ];
+  const [pushState, setPushState] = useState<"granted" | "denied" | "default" | "unsupported">(
+    "default",
+  );
+  const [requestingPush, setRequestingPush] = useState(false);
+
+  useEffect(() => {
+    const info = getBrowserNotificationSupport();
+    setPushState(info.supported ? info.permission : "unsupported");
+  }, []);
+
+  async function handleEnableDevicePush() {
+    if (requestingPush) return;
+    setRequestingPush(true);
+    try {
+      const { status } = await requestBrowserNotificationPermission();
+      setPushState(status);
+      if (status === "granted") {
+        toast.success("Quiet device notifications enabled.");
+      } else if (status === "unsupported") {
+        toast("Your browser doesn’t support web push here — in-app notifications stay active.");
+      } else if (status === "denied") {
+        toast("Notifications are blocked in your browser settings. In-app updates remain active.");
+      }
+    } finally {
+      setRequestingPush(false);
+    }
+  }
 
   return (
-    <section className="space-y-3">
+    <section id="notifications" className="space-y-3 scroll-mt-20">
       <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
         {t.profile.notifications}
       </h2>
-      <div className="space-y-3">
-        {loading || !prefs
-          ? [0, 1].map((i) => (
-              <div key={i} className="selah-card p-4 md:p-5 flex items-start gap-4">
-                <div className="flex-1 space-y-2">
-                  <Skeleton className="h-3.5 w-1/2" />
-                  <Skeleton className="h-3 w-3/4" />
-                </div>
-                <Skeleton className="h-5 w-9 rounded-full" />
+
+      {loading ? (
+        <div className="space-y-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="selah-card p-4 md:p-5 flex items-start gap-4">
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-3.5 w-1/2" />
+                <Skeleton className="h-3 w-3/4" />
               </div>
-            ))
-          : options.map((o) => {
-              const switchId = `notif-${o.key}`;
-              return (
-                <label
-                  key={o.key}
-                  htmlFor={switchId}
-                  className="w-full cursor-pointer selah-card p-4 md:p-5 text-left flex items-start gap-4 transition-all active:scale-[0.995] hover:border-primary/30"
-                >
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-foreground">{o.title}</p>
-                    <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{o.sub}</p>
-                  </div>
-                  <Switch
-                    id={switchId}
-                    checked={prefs[o.key]}
-                    onCheckedChange={() => onToggle(o.key)}
-                    className="mt-1 shrink-0"
+              <Skeleton className="h-5 w-9 rounded-full" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {/* 1. Prayers & Encouragements */}
+          <label
+            htmlFor="notif-prayers-encouragements"
+            className="w-full cursor-pointer selah-card p-4 md:p-5 text-left flex items-start gap-4 transition-all hover:border-primary/30"
+          >
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-foreground">Prayers &amp; Encouragements</p>
+              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                Know quietly when someone prays for your request or leaves a word of encouragement.
+              </p>
+            </div>
+            <Switch
+              id="notif-prayers-encouragements"
+              checked={settings.prayersAndEncouragements}
+              onCheckedChange={(checked) =>
+                void onUpdateSettings({ prayersAndEncouragements: checked })
+              }
+              className="mt-1 shrink-0"
+            />
+          </label>
+
+          {/* 2. Connection Requests */}
+          <label
+            htmlFor="notif-connection-requests"
+            className="w-full cursor-pointer selah-card p-4 md:p-5 text-left flex items-start gap-4 transition-all hover:border-primary/30"
+          >
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-foreground">Connection Requests</p>
+              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                Gentle updates when someone is open to connect over a prayer or accepts your request.
+              </p>
+            </div>
+            <Switch
+              id="notif-connection-requests"
+              checked={settings.connectionRequests}
+              onCheckedChange={(checked) =>
+                void onUpdateSettings({ connectionRequests: checked })
+              }
+              className="mt-1 shrink-0"
+            />
+          </label>
+
+          {/* 3. Daily Selah Pause */}
+          <div className="selah-card p-4 md:p-5 space-y-3 transition-all hover:border-primary/30">
+            <label
+              htmlFor="notif-daily-pause"
+              className="w-full cursor-pointer text-left flex items-start gap-4"
+            >
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-foreground">Daily Selah Pause</p>
+                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                  One unhurried daily invitation to open Truth Search — never streak pressure.
+                </p>
+              </div>
+              <Switch
+                id="notif-daily-pause"
+                checked={settings.dailyPauseEnabled}
+                onCheckedChange={(checked) =>
+                  void onUpdateSettings({ dailyPauseEnabled: checked })
+                }
+                className="mt-1 shrink-0"
+              />
+            </label>
+
+            {settings.dailyPauseEnabled && (
+              <div className="border-t border-border/60 pt-3 flex flex-wrap items-center justify-between gap-2.5">
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Clock className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  <span>Preferred time</span>
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { label: "Morning", value: "08:00" },
+                    { label: "Midday", value: "12:00" },
+                    { label: "Evening", value: "20:00" },
+                  ].map((preset) => (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      onClick={() => void onUpdateSettings({ dailyPauseTime: preset.value })}
+                      className={cn(
+                        "min-h-11 rounded-full border px-3 py-1.5 text-xs font-medium transition",
+                        settings.dailyPauseTime === preset.value
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "border-border bg-background text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                  <input
+                    type="time"
+                    aria-label="Daily Selah pause time"
+                    value={settings.dailyPauseTime}
+                    onChange={(e) =>
+                      e.target.value && void onUpdateSettings({ dailyPauseTime: e.target.value })
+                    }
+                    className="min-h-11 rounded-full border border-border bg-background px-3 py-1.5 text-base sm:text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 4. Quiet Hours */}
+          <div className="selah-card p-4 md:p-5 space-y-3 transition-all hover:border-primary/30">
+            <label
+              htmlFor="notif-quiet-hours"
+              className="w-full cursor-pointer text-left flex items-start gap-4"
+            >
+              <div className="flex-1 min-w-0">
+                <p className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
+                  <Moon className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span>Quiet Hours</span>
+                </p>
+                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                  Hold non-urgent reminders overnight so your rest stays undisturbed until morning.
+                </p>
+              </div>
+              <Switch
+                id="notif-quiet-hours"
+                checked={settings.quietHoursEnabled}
+                onCheckedChange={(checked) =>
+                  void onUpdateSettings({ quietHoursEnabled: checked })
+                }
+                className="mt-1 shrink-0"
+              />
+            </label>
+
+            {settings.quietHoursEnabled && (
+              <div className="border-t border-border/60 pt-3 grid grid-cols-2 gap-3">
+                <label className="space-y-1 text-xs text-muted-foreground">
+                  <span className="block">Begins</span>
+                  <input
+                    type="time"
+                    aria-label="Quiet hours start time"
+                    value={settings.quietHoursStart}
+                    onChange={(e) =>
+                      e.target.value && void onUpdateSettings({ quietHoursStart: e.target.value })
+                    }
+                    className="w-full min-h-11 rounded-full border border-border bg-background px-3.5 py-2 text-base sm:text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </label>
-              );
-            })}
-      </div>
+                <label className="space-y-1 text-xs text-muted-foreground">
+                  <span className="block">Ends</span>
+                  <input
+                    type="time"
+                    aria-label="Quiet hours end time"
+                    value={settings.quietHoursEnd}
+                    onChange={(e) =>
+                      e.target.value && void onUpdateSettings({ quietHoursEnd: e.target.value })
+                    }
+                    className="w-full min-h-11 rounded-full border border-border bg-background px-3.5 py-2 text-base sm:text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+
+          {/* Device / Browser Push status */}
+          <div className="selah-card p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="text-sm font-medium text-foreground">Device notifications</p>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {pushState === "granted"
+                  ? "Enabled on this browser — in-app updates stay synced too."
+                  : pushState === "denied"
+                    ? "Turned off in browser settings — in-app notifications still work quietly."
+                    : pushState === "unsupported"
+                      ? "Web push isn’t supported in this browser; in-app notifications stay active."
+                      : "Optional browser notifications when someone prays for you."}
+              </p>
+            </div>
+            {pushState === "default" && (
+              <button
+                type="button"
+                disabled={requestingPush}
+                onClick={() => void handleEnableDevicePush()}
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-primary/10 px-4 py-2 text-xs font-medium text-primary transition hover:bg-primary/15 disabled:opacity-50"
+              >
+                <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{requestingPush ? "Checking…" : "Enable"}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <p className="text-xs text-muted-foreground/80 leading-relaxed pt-1">
         {t.profile.notifFooter}
       </p>

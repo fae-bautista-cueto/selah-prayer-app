@@ -5,20 +5,43 @@ import {
   readPreferredTranslation,
   writePreferredTranslation,
 } from "@/lib/discover-bookmarks";
+import { isNavigatorOffline } from "@/hooks/use-online-status";
+import {
+  cacheBibleTranslationsCatalog,
+  readCachedBibleTranslationsCatalog,
+} from "@/lib/offline-cache";
 
 const TRANSLATION_EVENT = "selah:translation-changed";
 
 export function useBibleTranslations() {
+  const cachedCatalog = useMemo(() => readCachedBibleTranslationsCatalog(), []);
+
   const query = useQuery({
     queryKey: ["bible-translations-catalog"],
     queryFn: async () => {
-      const res = await getBibleTranslations();
-      if (!res.ok) throw new Error(res.errorMessage);
-      return res;
+      if (isNavigatorOffline()) {
+        const local = readCachedBibleTranslationsCatalog();
+        if (local) return { ok: true as const, ...local };
+      }
+      try {
+        const res = await getBibleTranslations();
+        if (!res.ok) throw new Error(res.errorMessage);
+        cacheBibleTranslationsCatalog({
+          translations: res.translations,
+          defaultTranslation: res.defaultTranslation,
+        });
+        return res;
+      } catch (err) {
+        const local = readCachedBibleTranslationsCatalog();
+        if (local) return { ok: true as const, ...local };
+        throw err;
+      }
     },
+    initialData: cachedCatalog ? { ok: true as const, ...cachedCatalog } : undefined,
     staleTime: 60 * 60 * 1000, // 1 hour
     gcTime: 6 * 60 * 60 * 1000,
     retry: 1,
+    networkMode: "offlineFirst",
   });
 
   const translations: DiscoverTranslation[] = useMemo(

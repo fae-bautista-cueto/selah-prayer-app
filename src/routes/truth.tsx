@@ -43,6 +43,7 @@ import {
 } from "@/lib/trial";
 import { PassageResultCard } from "@/components/discover/PassageResultCard";
 import { SavedBookmarksList } from "@/components/discover/SavedBookmarksList";
+import { CrisisSupportCard } from "@/components/discover/CrisisSupportCard";
 import {
   ChapterReaderDrawer,
   type ChapterReaderTarget,
@@ -59,6 +60,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { detectCrisisSupportNeed } from "@/lib/safety";
 import { cn } from "@/lib/utils";
 
 type TruthSearchParams = {
@@ -112,6 +114,7 @@ function TruthPage() {
     routeSearch.translation || "web",
   );
   const [versionSheetOpen, setVersionSheetOpen] = useState(false);
+  const [crisisDismissedFor, setCrisisDismissedFor] = useState<string | null>(null);
 
   // Search & emotion state
   const [queryInput, setQueryInput] = useState(routeSearch.q ?? "");
@@ -222,6 +225,7 @@ function TruthPage() {
       const subtopicValue = options?.subtopic ?? "ALL";
       const reqId = ++requestCounterRef.current;
       setActiveQuery(cleaned);
+      setCrisisDismissedFor(null);
       setPage(targetPage);
       setSelectedSubtopic(subtopicValue);
       setLoading(true);
@@ -729,6 +733,23 @@ function TruthPage() {
 
         {/* Anchor for scrolling cleanly to results */}
         <div ref={resultsTopRef} className="scroll-mt-6" />
+
+        {/* Gentle Safety / Crisis Support Card — rendered calmly above Scripture whenever needed */}
+        {(() => {
+          const checkText = activeQuery || queryInput;
+          const crisis = detectCrisisSupportNeed(checkText);
+          if (!crisis.showSupport || crisisDismissedFor === checkText.trim().toLowerCase()) {
+            return null;
+          }
+          return (
+            <div className="mt-6">
+              <CrisisSupportCard
+                category={crisis.category}
+                onDismiss={() => setCrisisDismissedFor(checkText.trim().toLowerCase())}
+              />
+            </div>
+          );
+        })()}
 
         {/* Loading State while Gemini interprets & Bible API verifies */}
         {loading && (

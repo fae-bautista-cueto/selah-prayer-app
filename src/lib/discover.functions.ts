@@ -653,8 +653,12 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
     }) =>
       z
         .object({
-          query: z.string().trim().min(2, "Please enter at least 2 characters.").max(500),
-          translation: z.string().trim().min(2).max(32).default("web"),
+          query: z.string().trim().min(2, "Please enter at least 2 characters.").max(300),
+          translation: z
+            .string()
+            .trim()
+            .regex(/^[a-z0-9_-]{2,32}$/i, "Invalid Bible translation identifier.")
+            .default("web"),
           uiLanguage: z.enum(["en", "fi", "tl"]).default("en"),
           subtopic: z.string().trim().max(80).optional(),
           page: z.number().int().min(1).max(20).default(1),
@@ -663,7 +667,31 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
         .parse(data),
   )
   .handler(async ({ data }): Promise<DiscoverSearchResponse> => {
-    const query = data.query.trim();
+    const [{ getRequest }, rateLimit] = await Promise.all([
+      import("@tanstack/react-start/server"),
+      import("./rate-limit.server"),
+    ]);
+
+    const query = rateLimit.sanitizeSearchInput(data.query, 300);
+    if (query.length < 2 || !/[a-zA-Z0-9\u00C0-\u024F]/.test(query)) {
+      return {
+        ok: false,
+        errorCode: "INVALID_QUERY",
+        errorMessage: "Please enter a short word, question, or feeling to search Scripture.",
+      };
+    }
+
+    const clientIp = rateLimit.extractClientIp(getRequest());
+    const cachedGate = rateLimit.checkDiscoverCachedLimit(clientIp);
+    if (!cachedGate.allowed) {
+      return {
+        ok: false,
+        errorCode: "RATE_LIMITED",
+        errorMessage: "You've made several searches in a row. Please pause for a moment and try again.",
+        retryAfterSeconds: cachedGate.retryAfterSeconds,
+      };
+    }
+
     const uiLanguage = data.uiLanguage ?? "en";
     const normalizedQuery = `${uiLanguage}::${query.toLowerCase().replace(/\s+/g, " ")}`;
     const requestedTranslation = (data.translation || "web").toLowerCase();
@@ -766,6 +794,18 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
           pageSize,
           emptyReasonWhenZero: `None of the matched passages were available in ${translation.name}. Try another translation or search term.`,
         });
+      }
+
+      // Enforce stricter quota protection before invoking uncached Gemini AI analysis.
+      const aiGate = rateLimit.checkDiscoverAiLimit(clientIp);
+      if (!aiGate.allowed) {
+        return {
+          ok: false,
+          errorCode: "RATE_LIMITED",
+          errorMessage:
+            "Too many new Truth Searches in a short time. Please pause for a moment and try again.",
+          retryAfterSeconds: aiGate.retryAfterSeconds,
+        };
       }
 
       // =========================================================================
@@ -1079,14 +1119,35 @@ export const getBibleChapter = createServerFn({ method: "GET" })
   .validator((data: { book: string; chapter: number; translation: string }) =>
     z
       .object({
-        book: z.string().trim().min(1).max(60),
+        book: z
+          .string()
+          .trim()
+          .regex(/^[1-3]?\s?[a-zA-Z][a-zA-Z0-9\s'-]{0,58}$/, "Invalid Bible book name."),
         chapter: z.number().int().min(1).max(200),
-        translation: z.string().trim().min(2).max(32).default("web"),
+        translation: z
+          .string()
+          .trim()
+          .regex(/^[a-z0-9_-]{2,32}$/i, "Invalid Bible translation identifier.")
+          .default("web"),
       })
       .parse(data),
   )
   .handler(async ({ data }): Promise<DiscoverChapterResponse> => {
-    const { fetchBibleChapter, BibleApiError } = await import("./tuxr-bible.server");
+    const [{ getRequest }, rateLimit, { fetchBibleChapter, BibleApiError }] = await Promise.all([
+      import("@tanstack/react-start/server"),
+      import("./rate-limit.server"),
+      import("./tuxr-bible.server"),
+    ]);
+
+    const gate = rateLimit.checkChapterReadLimit(rateLimit.extractClientIp(getRequest()));
+    if (!gate.allowed) {
+      return {
+        ok: false,
+        errorCode: "RATE_LIMITED",
+        errorMessage: `Too many chapter requests right now. Please wait about ${gate.retryAfterSeconds} seconds and try again.`,
+      };
+    }
+
     try {
       const chapter = await fetchBibleChapter(data.book, data.chapter, data.translation);
       return { ok: true, ...chapter };
@@ -1112,23 +1173,45 @@ export const getRelatedPassages = createServerFn({ method: "POST" })
       .object({
         excludeReference: z.string().trim().max(100),
         keywords: z.array(z.string().trim().min(2).max(40)).min(1).max(3),
-        translation: z.string().trim().min(2).max(32).default("web"),
+        translation: z
+          .string()
+          .trim()
+          .regex(/^[a-z0-9_-]{2,32}$/i, "Invalid Bible translation identifier.")
+          .default("web"),
       })
       .parse(data),
   )
   .handler(async ({ data }): Promise<DiscoverRelatedResponse> => {
-    const { assertValidTranslation, searchBibleVerses } = await import("./tuxr-bible.server");
+    const [{ getRequest }, rateLimit, { assertValidTranslation, searchBibleVerses }] =
+      await Promise.all([
+        import("@tanstack/react-start/server"),
+        import("./rate-limit.server"),
+        import("./tuxr-bible.server"),
+      ]);
+
+    const gate = rateLimit.checkRelatedPassagesLimit(rateLimit.extractClientIp(getRequest()));
+    if (!gate.allowed) {
+      return {
+        ok: false,
+        errorMessage: `Too many requests in a short time. Please wait about ${gate.retryAfterSeconds} seconds and try again.`,
+      };
+    }
+
     try {
       const translation = await assertValidTranslation(data.translation);
       const responses = await Promise.all(
-        data.keywords.slice(0, 2).map((kw) =>
-          searchBibleVerses({
-            query: kw,
-            translation: translation.id,
-            limit: 6,
-            offset: 0,
-          }).catch(() => null),
-        ),
+        data.keywords
+          .slice(0, 2)
+          .map((kw) => rateLimit.sanitizeSearchInput(kw, 40))
+          .filter((kw) => kw.length >= 2)
+          .map((kw) =>
+            searchBibleVerses({
+              query: kw,
+              translation: translation.id,
+              limit: 6,
+              offset: 0,
+            }).catch(() => null),
+          ),
       );
 
       const excludeLower = data.excludeReference.toLowerCase();

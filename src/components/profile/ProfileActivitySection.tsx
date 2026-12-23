@@ -41,11 +41,18 @@ import {
   type LocalCommitment,
 } from "@/lib/prayer-commitments";
 import { PrayersReceived } from "@/components/prayer/PrayersReceived";
+import { CalmOverflowMenu, ReportContentSheet } from "@/components/prayer/PrayerActionSheets";
 import { SavedBookmarksList } from "@/components/discover/SavedBookmarksList";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
+import { submitSafetyReport, useHiddenItems } from "@/hooks/use-safety";
 import { useDiscoverBookmarks } from "@/lib/discover-bookmarks";
+import {
+  HIDE_CONFIRMATION_COPY,
+  REPORT_CONFIRMATION_COPY,
+  type ReportReason,
+} from "@/lib/safety";
 import { cn } from "@/lib/utils";
 
 export type ProfileActivityTab =
@@ -95,27 +102,38 @@ export function ProfileActivitySection({
   userId,
   isFirebase = false,
   initialTab,
+  initialPrayerId,
   onTabChange,
 }: {
   userId: string;
   isFirebase?: boolean;
   initialTab?: ProfileActivityTab;
+  initialPrayerId?: string;
   onTabChange?: (tab: ProfileActivityTab) => void;
 }) {
   const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState<ProfileActivityTab>(initialTab ?? "commitments");
   const [encSubTab, setEncSubTab] = useState<"received" | "sent">("received");
   const [localCommitments, setLocalCommitments] = useState<Record<string, LocalCommitment>>({});
-  const [expandedPrayerId, setExpandedPrayerId] = useState<string | null>(null);
+  const [expandedPrayerId, setExpandedPrayerId] = useState<string | null>(initialPrayerId ?? null);
   const [expandedPeerId, setExpandedPeerId] = useState<string | null>(null);
   const [noteTarget, setNoteTarget] = useState<ConnectionItem | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [reportConnectTarget, setReportConnectTarget] = useState<ConnectionItem | null>(null);
 
   const { bookmarks } = useDiscoverBookmarks();
+  const { isHidden, hideItem } = useHiddenItems(userId, isFirebase);
 
   useEffect(() => {
     if (initialTab) setActiveTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    if (initialPrayerId) {
+      setActiveTab("prayers");
+      setExpandedPrayerId(initialPrayerId);
+    }
+  }, [initialPrayerId]);
 
   useEffect(() => {
     setLocalCommitments(loadLocalCommitments());
@@ -184,6 +202,7 @@ export function ProfileActivitySection({
     onSuccess: (_, vars) => {
       void qc.invalidateQueries({ queryKey: ["my-prayer-activity", userId] });
       void qc.invalidateQueries({ queryKey: ["prayers-received", vars.requestId] });
+      void qc.invalidateQueries({ queryKey: ["my-notifications"] });
       toast.success(
         vars.decision === "approved" ? "Encouragement kept." : "Declined quietly.",
       );
@@ -197,6 +216,7 @@ export function ProfileActivitySection({
     onSuccess: (_, vars) => {
       void qc.invalidateQueries({ queryKey: ["my-connections", userId] });
       void qc.invalidateQueries({ queryKey: ["my-prayer-activity", userId] });
+      void qc.invalidateQueries({ queryKey: ["my-notifications"] });
       toast.success(
         vars.decision === "accepted"
           ? "You are now connected."
@@ -247,6 +267,32 @@ export function ProfileActivitySection({
     onError: (e) => toast.error((e as Error).message),
   });
 
+  const reportConnMut = useMutation({
+    mutationFn: async ({
+      conn,
+      reason,
+      note,
+    }: {
+      conn: ConnectionItem;
+      reason: ReportReason;
+      note: string;
+    }) => {
+      await submitSafetyReport({
+        userId,
+        isFirebase,
+        targetType: "connect_request",
+        targetId: conn.id,
+        reason,
+        note,
+      });
+    },
+    onSuccess: () => {
+      setReportConnectTarget(null);
+      toast.success(REPORT_CONFIRMATION_COPY);
+    },
+    onError: (e) => toast.error((e as Error).message || "Couldn't submit your report."),
+  });
+
   const mergedCommitments = useMemo<MergedCommitment[]>(() => {
     const byId = new Map<string, MergedCommitment>();
     for (const row of activityQuery.data?.prayedFor ?? []) {
@@ -287,7 +333,14 @@ export function ProfileActivitySection({
     );
   }, [activityQuery.data?.prayedFor, localCommitments]);
 
-  const incomingCount = connectionsQuery.data?.incoming.length ?? 0;
+  const visibleIncomingConnections = useMemo(
+    () =>
+      (connectionsQuery.data?.incoming ?? []).filter(
+        (c) => !isHidden("connect_request", c.id),
+      ),
+    [connectionsQuery.data?.incoming, isHidden],
+  );
+  const incomingCount = visibleIncomingConnections.length;
   const pendingEncouragementsCount =
     activityQuery.data?.encouragementsReceived.filter((e) => e.status === "pending").length ?? 0;
 
@@ -735,15 +788,15 @@ export function ProfileActivitySection({
                 <h3 className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
                   Incoming requests
                 </h3>
-                {(connectionsQuery.data?.incoming.length ?? 0) === 0 ? (
+                {visibleIncomingConnections.length === 0 ? (
                   <p className="selah-card px-4 py-4 text-xs text-muted-foreground">
                     No pending requests right now.
                   </p>
                 ) : (
                   <ul className="space-y-3">
-                    {connectionsQuery.data!.incoming.map((conn) => (
+                    {visibleIncomingConnections.map((conn) => (
                       <li key={conn.id} className="selah-card p-4 sm:p-5 space-y-3">
-                        <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2.5 min-w-0">
                             <Avatar className="h-9 w-9 shrink-0">
                               {conn.peerAvatarUrl && (
@@ -762,6 +815,15 @@ export function ProfileActivitySection({
                               </p>
                             </div>
                           </div>
+                          <CalmOverflowMenu
+                            label="More options for this connection request"
+                            className="-mr-2 -mt-2"
+                            onHide={() => {
+                              void hideItem("connect_request", conn.id);
+                              toast.message(HIDE_CONFIRMATION_COPY);
+                            }}
+                            onReport={() => setReportConnectTarget(conn)}
+                          />
                         </div>
 
                         {conn.prayerMessage && (
@@ -1008,6 +1070,24 @@ export function ProfileActivitySection({
           }}
         />
       )}
+
+      <ReportContentSheet
+        open={Boolean(reportConnectTarget)}
+        busy={reportConnMut.isPending}
+        targetType="connect_request"
+        preview={
+          reportConnectTarget
+            ? reportConnectTarget.introNote ||
+              `${reportConnectTarget.peerName} would like to connect`
+            : undefined
+        }
+        onClose={() => setReportConnectTarget(null)}
+        onSubmit={({ reason, note }) => {
+          if (reportConnectTarget) {
+            reportConnMut.mutate({ conn: reportConnectTarget, reason, note });
+          }
+        }}
+      />
     </section>
   );
 }

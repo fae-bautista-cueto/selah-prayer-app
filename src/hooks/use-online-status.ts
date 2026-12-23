@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
 
+/** Safe synchronous check for browser offline status (always false during SSR). */
+export function isNavigatorOffline(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return navigator.onLine === false;
+}
+
 export function useOnlineStatus() {
   // Always initialize to true for SSR/hydration parity, then sync with navigator.onLine on mount.
   const [isOnline, setIsOnline] = useState(true);

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Bookmark, BookOpen, Search, X } from "lucide-react";
 import { BIBLE_BOOKS } from "@/lib/bible-books";
 import { useBibleTranslations } from "@/hooks/use-bible-translations";
@@ -12,7 +12,14 @@ import { SavedBookmarksList } from "@/components/discover/SavedBookmarksList";
 import { useDiscoverBookmarks } from "@/lib/discover-bookmarks";
 import { cn } from "@/lib/utils";
 
+type BibleSearch = {
+  tab?: "books" | "bookmarks";
+};
+
 export const Route = createFileRoute("/_authenticated/bible/")({
+  validateSearch: (search: Record<string, unknown>): BibleSearch => ({
+    tab: search.tab === "bookmarks" ? "bookmarks" : search.tab === "books" ? "books" : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Read the Bible — Selah" },
@@ -35,9 +42,16 @@ export const Route = createFileRoute("/_authenticated/bible/")({
 });
 
 function BibleIndexPage() {
+  const { tab } = Route.useSearch();
   const [q, setQ] = useState("");
-  const [view, setView] = useState<"books" | "bookmarks">("books");
+  const [view, setView] = useState<"books" | "bookmarks">(tab === "bookmarks" ? "bookmarks" : "books");
   const [versionSheetOpen, setVersionSheetOpen] = useState(false);
+
+  useEffect(() => {
+    if (tab === "bookmarks" || tab === "books") {
+      setView(tab);
+    }
+  }, [tab]);
   const { t } = useAppLanguage();
   const { bookmarks } = useDiscoverBookmarks();
   const {

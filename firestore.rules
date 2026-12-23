@@ -31,6 +31,12 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isValidOptionalHttpsUrl(url) {
+      return url is string
+        && url.size() <= 500
+        && (url == '' || url.matches('^https://.*$'));
+    }
+
     function isValidUserProfile(data) {
       return data.keys().hasAll([
           'uid',
@@ -56,8 +62,7 @@ service cloud.firestore {
         && data.uid == request.auth.uid
         && data.displayName is string
         && data.displayName.size() <= 60
-        && data.photoUrl is string
-        && data.photoUrl.size() <= 500
+        && isValidOptionalHttpsUrl(data.photoUrl)
         && data.notifyPrayerCommitment is bool
         && data.notifyEncouragement is bool
         && data.notifyCircleActivity is bool
@@ -226,6 +231,111 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSavedBookmark(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'reference',
+          'book',
+          'bookName',
+          'chapter',
+          'startVerse',
+          'endVerse',
+          'text',
+          'translationId',
+          'translationName',
+          'savedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'reference',
+          'book',
+          'bookName',
+          'chapter',
+          'startVerse',
+          'endVerse',
+          'text',
+          'translationId',
+          'translationName',
+          'contextNote',
+          'searchQuery',
+          'savedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.reference is string
+        && data.reference.size() >= 1
+        && data.reference.size() <= 120
+        && data.book is string
+        && data.book.size() >= 1
+        && data.book.size() <= 64
+        && data.bookName is string
+        && data.bookName.size() >= 1
+        && data.bookName.size() <= 64
+        && data.chapter is int
+        && data.chapter >= 1
+        && data.chapter <= 200
+        && data.startVerse is int
+        && data.startVerse >= 1
+        && data.startVerse <= 200
+        && data.endVerse is int
+        && data.endVerse >= data.startVerse
+        && data.endVerse <= 200
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 4000
+        && data.translationId is string
+        && data.translationId.size() >= 1
+        && data.translationId.size() <= 32
+        && data.translationName is string
+        && data.translationName.size() >= 1
+        && data.translationName.size() <= 120
+        && (!('contextNote' in data) || (data.contextNote is string && data.contextNote.size() <= 1000))
+        && (!('searchQuery' in data) || (data.searchQuery is string && data.searchQuery.size() <= 200))
+        && data.savedAt is timestamp;
+    }
+
+    function isValidUserNotification(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'kind',
+          'title',
+          'body',
+          'read',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'kind',
+          'title',
+          'body',
+          'targetPath',
+          'read',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && (
+          data.kind == 'prayer_committed' ||
+          data.kind == 'encouragement_received' ||
+          data.kind == 'connection_request' ||
+          data.kind == 'connection_accepted' ||
+          data.kind == 'daily_reminder'
+        )
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.body is string
+        && data.body.size() <= 500
+        && (!('targetPath' in data) || (data.targetPath is string && data.targetPath.size() <= 200 && data.targetPath.matches('^/.*$')))
+        && data.read is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidFeedback(data) {
       return data.keys().hasAll(['userId', 'category', 'body', 'createdAt'])
         && data.keys().hasOnly(['userId', 'category', 'body', 'createdAt'])
@@ -235,6 +345,50 @@ service cloud.firestore {
         && data.body is string
         && data.body.size() >= 3
         && data.body.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidContentReport(data) {
+      return data.keys().hasAll([
+          'reporterId',
+          'targetType',
+          'targetId',
+          'reason',
+          'note',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'reporterId',
+          'targetType',
+          'targetId',
+          'reason',
+          'note',
+          'createdAt'
+        ])
+        && isValidId(data.reporterId)
+        && data.reporterId == request.auth.uid
+        && (data.targetType == 'prayer' || data.targetType == 'connect_request')
+        && isValidId(data.targetId)
+        && (
+          data.reason == 'spam' ||
+          data.reason == 'inappropriate' ||
+          data.reason == 'safety' ||
+          data.reason == 'other'
+        )
+        && data.note is string
+        && data.note.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidHiddenItem(data, userId, hiddenId) {
+      return data.keys().hasAll(['userId', 'targetType', 'targetId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'targetType', 'targetId', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && (data.targetType == 'prayer' || data.targetType == 'connect_request')
+        && isValidId(data.targetId)
+        && hiddenId == data.targetType + '_' + data.targetId
         && data.createdAt is timestamp;
     }
 
@@ -297,6 +451,87 @@ service cloud.firestore {
           && isValidId(prayerId)
           && isOwner(userId);
       }
+
+      match /bookmarks/{bookmarkId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(bookmarkId)
+          && isOwner(userId);
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(bookmarkId)
+          && isOwner(userId)
+          && isValidSavedBookmark(incoming(), userId)
+          && incoming().savedAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(bookmarkId)
+          && isOwner(userId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(notificationId)
+          && isOwner(userId);
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(notificationId)
+          && isOwner(userId)
+          && isValidUserNotification(incoming(), userId)
+          && incoming().read == false
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(notificationId)
+          && isOwner(userId)
+          && isValidUserNotification(incoming(), userId)
+          && existing().read == false
+          && incoming().read == true
+          && incoming().userId == existing().userId
+          && incoming().kind == existing().kind
+          && incoming().title == existing().title
+          && incoming().body == existing().body
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(notificationId)
+          && isOwner(userId);
+      }
+
+      match /hidden_items/{hiddenId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(hiddenId)
+          && isOwner(userId);
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(hiddenId)
+          && isOwner(userId)
+          && isValidHiddenItem(incoming(), userId, hiddenId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(hiddenId)
+          && isOwner(userId);
+      }
     }
 
     match /prayer_requests/{prayerId} {
@@ -317,6 +552,7 @@ service cloud.firestore {
         && isValidId(prayerId)
         && isValidPrayerRequest(incoming())
         && incoming().ownerId == existing().ownerId
+        && incoming().anonymous == existing().anonymous
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && existing().status != 'answered'
@@ -466,6 +702,17 @@ service cloud.firestore {
       allow delete: if isVerifiedUser()
         && isValidId(feedbackId)
         && existing().userId == request.auth.uid;
+    }
+
+    match /reports/{reportId} {
+      allow get: if false;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidContentReport(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }

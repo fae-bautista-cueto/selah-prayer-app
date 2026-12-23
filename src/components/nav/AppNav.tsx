@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  Bell,
   Bookmark,
   BookMarked,
   BookOpen,
@@ -32,6 +33,8 @@ import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
 import { useAppLanguage } from "@/hooks/use-app-language";
 import { APP_LANGUAGE_OPTIONS, type Dictionary } from "@/lib/i18n";
 import { listMyConnections } from "@/lib/prayer.functions";
+import { useNotifications } from "@/hooks/use-notifications";
+import { NotificationCenterSheet } from "@/components/notifications/NotificationCenterSheet";
 
 function useIncomingConnectionsCount(): number {
   const { user } = useAuth();
@@ -180,8 +183,10 @@ export function MobileTopBar() {
   const { user, signOut } = useAuth();
   const { name, avatar } = useDisplayName();
   const incomingConnections = useIncomingConnectionsCount();
+  const { hasUnread } = useNotifications();
   const { t } = useAppLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
 
   const items = buildNavItems(t);
 
@@ -254,7 +259,22 @@ export function MobileTopBar() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            {!user && (
+            {user ? (
+              <button
+                type="button"
+                onClick={() => setNotifOpen(true)}
+                aria-label={hasUnread ? "Open notifications (unread)" : "Open notifications"}
+                className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border/90 bg-card text-foreground shadow-2xs transition hover:bg-secondary active:scale-95"
+              >
+                <Bell className="h-4 w-4 text-primary" aria-hidden="true" />
+                {hasUnread && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary"
+                  />
+                )}
+              </button>
+            ) : (
               <Link
                 to={SIGN_IN_ROUTE}
                 className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground transition hover:bg-secondary"
@@ -276,6 +296,8 @@ export function MobileTopBar() {
           </div>
         </div>
       </header>
+
+      <NotificationCenterSheet open={notifOpen} onClose={() => setNotifOpen(false)} />
 
       {/* Mobile full navigation sheet */}
       {menuOpen && (
@@ -381,6 +403,27 @@ export function MobileTopBar() {
                     Your Space
                   </p>
                   <ul className="space-y-1">
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setNotifOpen(true);
+                        }}
+                        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm text-foreground/85 hover:bg-secondary/70"
+                      >
+                        <span className="flex items-center gap-3">
+                          <Bell className="h-4 w-4 text-muted-foreground" />
+                          <span>Notifications</span>
+                        </span>
+                        {hasUnread && (
+                          <span
+                            aria-label="Unread notifications"
+                            className="h-2 w-2 shrink-0 rounded-full bg-primary"
+                          />
+                        )}
+                      </button>
+                    </li>
                     <li>
                       <Link
                         to="/profile"
@@ -553,15 +596,36 @@ export function DesktopSidebar() {
   const { user } = useAuth();
   const { name, avatar, email } = useDisplayName();
   const incomingConnections = useIncomingConnectionsCount();
+  const { hasUnread } = useNotifications();
   const { t } = useAppLanguage();
+  const [notifOpen, setNotifOpen] = useState(false);
   const items = buildNavItems(t);
   const first = (name ?? "").split(" ")[0] || null;
 
   return (
     <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-border/60 px-5 py-8 sticky top-0 h-[100dvh] bg-background/75 backdrop-blur-md">
-      <Link to="/truth" className="mb-6 px-3 text-xl font-semibold tracking-tight">
-        Selah
-      </Link>
+      <div className="mb-6 flex items-center justify-between gap-2 px-1">
+        <Link to="/truth" className="px-2 text-xl font-semibold tracking-tight">
+          Selah
+        </Link>
+        {user && (
+          <button
+            type="button"
+            onClick={() => setNotifOpen(true)}
+            aria-label={hasUnread ? "Open notifications (unread)" : "Open notifications"}
+            className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+          >
+            <Bell className="h-4 w-4" aria-hidden="true" />
+            {hasUnread && (
+              <span
+                aria-hidden="true"
+                className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary"
+              />
+            )}
+          </button>
+        )}
+      </div>
+      <NotificationCenterSheet open={notifOpen} onClose={() => setNotifOpen(false)} />
       {first && (
         <Link
           to="/profile"

@@ -42,6 +42,14 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useAppLanguage } from "@/hooks/use-app-language";
 import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
+import { submitSafetyReport, useHiddenItems } from "@/hooks/use-safety";
+import { SoftNotificationPrompt } from "@/components/notifications/SoftNotificationPrompt";
+import { shouldShowSoftPermissionPrompt } from "@/lib/notifications";
+import {
+  HIDE_CONFIRMATION_COPY,
+  REPORT_CONFIRMATION_COPY,
+  type ReportReason,
+} from "@/lib/safety";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -50,6 +58,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Crosshair,
+  EyeOff,
   Flag,
   Globe2,
   HandHeart,
@@ -57,7 +66,7 @@ import {
   LocateFixed,
   MapPin,
   MessageCircle,
-  MoreVertical,
+  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
@@ -77,11 +86,13 @@ import { cn } from "@/lib/utils";
 import { translateCategory } from "@/lib/i18n";
 import { PrayersReceived } from "@/components/prayer/PrayersReceived";
 import {
+  CalmOverflowMenu,
   CommitPrayerSheet,
   ConnectRequestSheet,
   EditPrayerSheet,
   EncourageSheet,
   PRAYER_CATEGORIES,
+  ReportContentSheet,
 } from "@/components/prayer/PrayerActionSheets";
 
 export const Route = createFileRoute("/_authenticated/prayer-map")({
@@ -156,6 +167,8 @@ function PrayerMapPage() {
   const [commitTarget, setCommitTarget] = useState<MapPrayerRow | null>(null);
   const [connectTarget, setConnectTarget] = useState<MapPrayerRow | null>(null);
   const [editTarget, setEditTarget] = useState<MapPrayerRow | null>(null);
+  const [reportTarget, setReportTarget] = useState<MapPrayerRow | null>(null);
+  const [softNotifOpen, setSoftNotifOpen] = useState(false);
 
   useLockBodyScroll(shareOpen || Boolean(selected));
 
@@ -202,6 +215,7 @@ function PrayerMapPage() {
   }, [selected, shareOpen, locationPickerOpen]);
 
   const isFirebase = user?.provider === "firebase";
+  const { isHidden, hideItem } = useHiddenItems(user?.id, isFirebase);
 
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ["prayer-requests", user?.provider],
@@ -242,7 +256,10 @@ function PrayerMapPage() {
     return map;
   }, [localCommitments, fbCommitments]);
 
-  const items = useMemo(() => data?.items ?? [], [data?.items]);
+  const items = useMemo(
+    () => (data?.items ?? []).filter((r) => !isHidden("prayer", r.id)),
+    [data?.items, isHidden],
+  );
   const loadError = data?.error ?? null;
 
   // Resolve country name once per prayer so map pins, country chips, and feed stay in sync
@@ -497,6 +514,43 @@ function PrayerMapPage() {
     onError: (e: Error) => toast.error(e.message || "Couldn't update prayer."),
   });
 
+  const reportMut = useMutation({
+    mutationFn: async ({
+      target,
+      reason,
+      note,
+    }: {
+      target: MapPrayerRow;
+      reason: ReportReason;
+      note: string;
+    }) => {
+      await submitSafetyReport({
+        userId: user?.id,
+        isFirebase,
+        targetType: "prayer",
+        targetId: target.id,
+        reason,
+        note,
+        fallbackSupabaseReport: (payload) => report({ data: payload }),
+      });
+      return target.id;
+    },
+    onSuccess: (reportedId) => {
+      setReportTarget(null);
+      if (selected?.id === reportedId) setSelected(null);
+      toast.success(REPORT_CONFIRMATION_COPY);
+      qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+    },
+    onError: (e: Error) => toast.error(e.message || "Couldn't submit your report."),
+  });
+
+  function handleHidePrayer(prayer: MapPrayerRow) {
+    setOpenMenu(null);
+    if (selected?.id === prayer.id) setSelected(null);
+    void hideItem("prayer", prayer.id);
+    toast.message(HIDE_CONFIRMATION_COPY);
+  }
+
   const submitMut = useMutation({
     mutationFn: async () => {
       if (isFirebase && user) {
@@ -533,7 +587,12 @@ function PrayerMapPage() {
         flyMapTo(savedPin.lat, savedPin.lng, 2.8);
       }
       qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+      qc.invalidateQueries({ queryKey: ["my-prayer-activity"] });
+      qc.invalidateQueries({ queryKey: ["my-notifications"] });
       qc.invalidateQueries({ queryKey: ["my-stats"] });
+      if (shouldShowSoftPermissionPrompt()) {
+        setSoftNotifOpen(true);
+      }
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -975,18 +1034,24 @@ function PrayerMapPage() {
                         type="button"
                         onClick={() => setOpenMenu(openMenu === r.id ? null : r.id)}
                         aria-label="More actions"
-                        className="-mr-1.5 -mt-1 flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                        aria-haspopup="menu"
+                        aria-expanded={openMenu === r.id}
+                        className="-mr-2 -mt-2 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
                       >
-                        <MoreVertical className="h-4 w-4" />
+                        <MoreHorizontal className="h-4 w-4" />
                       </button>
                       {openMenu === r.id && (
-                        <div className="absolute right-0 top-10 z-20 rounded-2xl border border-border bg-background p-1.5 min-w-[208px] text-sm shadow-xl">
+                        <div
+                          role="menu"
+                          className="absolute right-0 top-11 z-20 rounded-2xl border border-border bg-card p-1.5 min-w-[208px] text-sm shadow-elevated"
+                        >
                           {isOwn ? (
                             <>
                               {r.status !== "answered" && (
                                 <>
                                   <button
                                     type="button"
+                                    role="menuitem"
                                     onClick={() =>
                                       ownAction(
                                         () =>
@@ -996,17 +1061,18 @@ function PrayerMapPage() {
                                         "Marked as answered — rejoicing with you.",
                                       )
                                     }
-                                    className="w-full min-h-10 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
+                                    className="w-full min-h-11 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
                                   >
                                     <CheckCircle2 className="h-4 w-4 text-success" /> {t.prayerBoard.markAnswered}
                                   </button>
                                   <button
                                     type="button"
+                                    role="menuitem"
                                     onClick={() => {
                                       setEditTarget(r);
                                       setOpenMenu(null);
                                     }}
-                                    className="w-full min-h-10 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
+                                    className="w-full min-h-11 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
                                   >
                                     <Pencil className="h-4 w-4" /> {t.prayerMap.editPrayer}
                                   </button>
@@ -1014,6 +1080,7 @@ function PrayerMapPage() {
                               )}
                               <button
                                 type="button"
+                                role="menuitem"
                                 onClick={() =>
                                   ownAction(
                                     () =>
@@ -1023,7 +1090,7 @@ function PrayerMapPage() {
                                     "Prayer removed.",
                                   )
                                 }
-                                className="w-full min-h-10 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2 text-destructive"
+                                className="w-full min-h-11 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2 text-destructive"
                               >
                                 <Trash2 className="h-4 w-4" /> {t.prayerBoard.remove}
                               </button>
@@ -1032,53 +1099,59 @@ function PrayerMapPage() {
                             <>
                               <button
                                 type="button"
+                                role="menuitem"
                                 onClick={() => {
                                   setEncourageTarget(r);
                                   setOpenMenu(null);
                                 }}
-                                className="w-full min-h-10 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
+                                className="w-full min-h-11 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
                               >
                                 <MessageCircle className="h-4 w-4" /> {t.prayerMap.sendEncouragement}
                               </button>
                               <button
                                 type="button"
+                                role="menuitem"
                                 onClick={() => {
                                   setCommitTarget(r);
                                   setOpenMenu(null);
                                 }}
-                                className="w-full min-h-10 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
+                                className="w-full min-h-11 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
                               >
                                 <CalendarCheck className="h-4 w-4" /> {t.prayerMap.commitToPray}
                               </button>
                               {showConnect && (
                                 <button
                                   type="button"
+                                  role="menuitem"
                                   onClick={() => {
                                     setConnectTarget(r);
                                     setOpenMenu(null);
                                   }}
-                                  className="w-full min-h-10 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
+                                  className="w-full min-h-11 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2"
                                 >
                                   <Handshake className="h-4 w-4" /> {t.prayerMap.requestToConnect}
                                 </button>
                               )}
-                              {!isFirebase && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    report({ data: { subjectType: "prayer", subjectId: r.id } })
-                                      .then(() => {
-                                        toast.success("Reported.");
-                                        setOpenMenu(null);
-                                        qc.invalidateQueries({ queryKey: ["prayer-requests"] });
-                                      })
-                                      .catch((e: Error) => toast.error(e.message))
-                                  }
-                                  className="w-full min-h-10 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2 text-destructive"
-                                >
-                                  <Flag className="h-4 w-4" /> {t.prayerMap.report}
-                                </button>
-                              )}
+                              <div className="my-1 border-t border-border/70" role="separator" />
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => handleHidePrayer(r)}
+                                className="w-full min-h-11 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2 text-foreground"
+                              >
+                                <EyeOff className="h-4 w-4 text-muted-foreground" /> Hide this
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setReportTarget(r);
+                                  setOpenMenu(null);
+                                }}
+                                className="w-full min-h-11 text-left px-3 py-2 rounded-xl hover:bg-accent flex items-center gap-2 text-muted-foreground hover:text-foreground"
+                              >
+                                <Flag className="h-4 w-4" /> {t.prayerMap.report}
+                              </button>
                             </>
                           )}
                         </div>
@@ -1485,14 +1558,23 @@ function PrayerMapPage() {
                       )}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelected(null)}
-                    aria-label="Close"
-                    className="-mr-1.5 -mt-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-0.5 -mr-1.5 -mt-1.5 shrink-0">
+                    {!isOwn && (
+                      <CalmOverflowMenu
+                        label="More prayer options"
+                        onHide={() => handleHidePrayer(activeSelected)}
+                        onReport={() => setReportTarget(activeSelected)}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSelected(null)}
+                      aria-label="Close"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
 
                 <p className="text-sm leading-relaxed text-foreground whitespace-pre-line break-words">
@@ -1569,26 +1651,6 @@ function PrayerMapPage() {
                               ? t.prayerBoard.requestSent
                               : t.prayerBoard.openToConnecting}
                         </span>
-                      </button>
-                    )}
-
-                    {!isFirebase && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          report({
-                            data: { subjectType: "prayer", subjectId: activeSelected.id },
-                          })
-                            .then(() => {
-                              toast.success("Reported.");
-                              setSelected(null);
-                              qc.invalidateQueries({ queryKey: ["prayer-requests"] });
-                            })
-                            .catch((e: Error) => toast.error(e.message))
-                        }
-                        className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-card border border-border px-4 py-2 text-xs font-medium text-destructive hover:bg-accent"
-                      >
-                        <Flag className="h-3.5 w-3.5" /> {t.prayerMap.report}
                       </button>
                     )}
                   </div>
@@ -1694,6 +1756,23 @@ function PrayerMapPage() {
         onSave={(patch) => {
           if (editTarget) editPrayerMut.mutate({ target: editTarget, patch });
         }}
+      />
+
+      <ReportContentSheet
+        open={Boolean(reportTarget)}
+        busy={reportMut.isPending}
+        targetType="prayer"
+        preview={reportTarget?.message}
+        onClose={() => setReportTarget(null)}
+        onSubmit={({ reason, note }) => {
+          if (reportTarget) reportMut.mutate({ target: reportTarget, reason, note });
+        }}
+      />
+
+      <SoftNotificationPrompt
+        open={softNotifOpen}
+        onEnabled={() => setSoftNotifOpen(false)}
+        onDismiss={() => setSoftNotifOpen(false)}
       />
     </div>
   );

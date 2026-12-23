@@ -54,6 +54,9 @@ let cachedClient: GoogleGenAI | null = null;
 let cachedKey: string | undefined;
 
 function getGeminiClient(): GoogleGenAI {
+  if (typeof window !== "undefined") {
+    throw new GeminiApiError("UNAVAILABLE", "Gemini client is server-only.");
+  }
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new GeminiApiError(
@@ -75,10 +78,16 @@ function getGeminiClient(): GoogleGenAI {
   return cachedClient;
 }
 
+function scrubSensitiveTokens(raw: string): string {
+  return raw
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[REDACTED_KEY]")
+    .replace(/([?&]key=)[^&\s]+/gi, "$1[REDACTED]");
+}
+
 function classifyGeminiError(err: unknown): GeminiApiError {
   if (err instanceof GeminiApiError) return err;
   const msg = err instanceof Error ? err.message : String(err);
-  console.error("[gemini.server] upstream error:", msg.slice(0, 400));
+  console.error("[gemini.server] upstream error:", scrubSensitiveTokens(msg).slice(0, 400));
   const lower = msg.toLowerCase();
 
   if (

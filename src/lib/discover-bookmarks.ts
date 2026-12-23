@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import type { DiscoverPassageItem } from "@/lib/discover.functions";
 import { BIBLE_BOOKS } from "@/lib/bible-books";
+import {
+  mirrorBookmarksToIndexedDB,
+  readBookmarksFromIndexedDB,
+} from "@/lib/offline-cache";
 
 export type DiscoverBookmark = {
   id: string;
@@ -69,11 +73,15 @@ export function safeWriteBookmarks(
   storage?: Pick<Storage, "setItem">,
 ): void {
   const store = storage ?? (typeof window !== "undefined" ? window.localStorage : undefined);
-  if (!store) return;
-  try {
-    store.setItem(BOOKMARKS_KEY, JSON.stringify(items));
-  } catch {
-    // Ignore storage quota / private-browsing write errors gracefully.
+  if (store) {
+    try {
+      store.setItem(BOOKMARKS_KEY, JSON.stringify(items));
+    } catch {
+      // Ignore storage quota / private-browsing write errors gracefully.
+    }
+  }
+  if (storage === undefined && typeof window !== "undefined") {
+    void mirrorBookmarksToIndexedDB(items);
   }
 }
 
@@ -132,7 +140,7 @@ export function toggleStoredBookmark(
     next = current.filter((b) => b.id !== item.id);
   } else {
     nowSaved = true;
-    next = [bookmarkFromPassage(item, extra), ...current].slice(0, 150);
+    next = [bookmarkFromPassage(item, extra), ...current];
   }
 
   safeWriteBookmarks(next, storage);
@@ -152,21 +160,36 @@ export function removeStoredBookmark(
 
 /**
  * Hydration-safe hook for saved Scripture bookmarks across Truth Search, Bible, and Profile.
- * Stays synchronized across mounted components and browser tabs.
+ * Stays synchronized across mounted components, browser tabs, and IndexedDB offline backup.
  */
 export function useDiscoverBookmarks() {
   const [bookmarks, setBookmarks] = useState<DiscoverBookmark[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     ensureStorageListener();
     const sync = () => {
       setBookmarks(safeReadBookmarks());
       setHydrated(true);
     };
     sync();
+
+    // If localStorage was cleared or unavailable, recover bookmarks from IndexedDB backup
+    const localItems = safeReadBookmarks();
+    if (localItems.length === 0) {
+      void readBookmarksFromIndexedDB().then((idbItems) => {
+        if (cancelled || idbItems.length === 0) return;
+        safeWriteBookmarks(idbItems);
+        setBookmarks(idbItems);
+      });
+    } else {
+      void mirrorBookmarksToIndexedDB(localItems);
+    }
+
     bookmarkListeners.add(sync);
     return () => {
+      cancelled = true;
       bookmarkListeners.delete(sync);
     };
   }, []);

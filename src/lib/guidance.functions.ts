@@ -1,7 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { createLovableAiGatewayProvider } from "./ai-gateway";
-import { generateText } from "ai";
 import { z } from "zod";
 
 const ContextSchema = z.object({
@@ -185,6 +183,14 @@ export const generateGuidance = createServerFn({ method: "POST" })
       }
     }
 
+    const { checkGuidanceLimit } = await import("./rate-limit.server");
+    const gate = checkGuidanceLimit(context.userId);
+    if (!gate.allowed) {
+      throw new Error(
+        `You've requested several reflections in a short time. Please wait about ${gate.retryAfterSeconds} seconds and try again.`,
+      );
+    }
+
     const lovableKey = process.env.LOVABLE_API_KEY?.trim();
     const geminiKey = process.env.GEMINI_API_KEY?.trim();
     if (!lovableKey && !geminiKey) {
@@ -195,6 +201,10 @@ export const generateGuidance = createServerFn({ method: "POST" })
 
     let output: z.infer<typeof GuidanceSchema>;
     if (lovableKey) {
+      const [{ createLovableAiGatewayProvider }, { generateText }] = await Promise.all([
+        import("./ai-gateway"),
+        import("ai"),
+      ]);
       const gateway = createLovableAiGatewayProvider(lovableKey);
       const model = gateway("openai/gpt-5-mini");
 

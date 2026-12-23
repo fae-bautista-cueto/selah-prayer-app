@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { formatDistanceToNow } from "date-fns";
@@ -15,6 +16,13 @@ import {
 } from "@/integrations/firebase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useAppLanguage } from "@/hooks/use-app-language";
+import { submitSafetyReport, useHiddenItems } from "@/hooks/use-safety";
+import {
+  HIDE_CONFIRMATION_COPY,
+  REPORT_CONFIRMATION_COPY,
+  type ReportReason,
+} from "@/lib/safety";
+import { CalmOverflowMenu, ReportContentSheet } from "@/components/prayer/PrayerActionSheets";
 
 type ReceivedViewData = {
   prayCount: number;
@@ -30,6 +38,11 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
   const { user } = useAuth();
   const { t } = useAppLanguage();
   const isFirebase = user?.provider === "firebase";
+  const { isHidden, hideItem } = useHiddenItems(user?.id, isFirebase);
+  const [reportConnectTarget, setReportConnectTarget] = useState<{
+    id: string;
+    from: string | null;
+  } | null>(null);
   const qc = useQueryClient();
   const list = useServerFn(listReceivedForRequest);
   const decide = useServerFn(decideResponse);
@@ -53,6 +66,7 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
     qc.invalidateQueries({ queryKey: ["prayer-requests"] });
     qc.invalidateQueries({ queryKey: ["my-connections"] });
     qc.invalidateQueries({ queryKey: ["my-prayer-activity"] });
+    qc.invalidateQueries({ queryKey: ["my-notifications"] });
   };
 
   const noteMut = useMutation({
@@ -85,16 +99,44 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
     onError: (e: Error) => toast.error(e.message || "Couldn't save your choice."),
   });
 
+  const reportConnectMut = useMutation({
+    mutationFn: async ({
+      connectId,
+      reason,
+      note,
+    }: {
+      connectId: string;
+      reason: ReportReason;
+      note: string;
+    }) => {
+      await submitSafetyReport({
+        userId: user?.id,
+        isFirebase,
+        targetType: "connect_request",
+        targetId: connectId,
+        reason,
+        note,
+      });
+    },
+    onSuccess: () => {
+      setReportConnectTarget(null);
+      toast.success(REPORT_CONFIRMATION_COPY);
+    },
+    onError: (e: Error) => toast.error(e.message || "Couldn't submit your report."),
+  });
+
   if (isLoading) {
     return <p className="text-xs text-muted-foreground">{t.prayerSheets.checkingResponses}</p>;
   }
   if (!data) return null;
 
+  const visibleConnects = data.connects.filter((c) => !isHidden("connect_request", c.id));
+
   const hasResponses =
     data.prayCount > 0 ||
     data.pending.length > 0 ||
     data.approved.length > 0 ||
-    data.connects.length > 0 ||
+    visibleConnects.length > 0 ||
     data.acceptedConnects.length > 0;
 
   return (
@@ -182,25 +224,36 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
             </div>
           )}
 
-          {data.connects.length > 0 && (
+          {visibleConnects.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs font-medium text-foreground">
-                {t.prayerSheets.connectionRequests} ({data.connects.length})
+                {t.prayerSheets.connectionRequests} ({visibleConnects.length})
               </p>
               <p className="text-xs text-muted-foreground">
                 {t.prayerSheets.bothSidesOptIn}
               </p>
-              {data.connects.map((c) => (
+              {visibleConnects.map((c) => (
                 <div
                   key={c.id}
                   className="space-y-2 rounded-xl border border-border bg-card p-3"
                 >
-                  <p className="inline-flex items-center gap-1.5 text-sm text-foreground">
-                    <Handshake className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <span>
-                      {c.from ?? t.prayerSheets.fellowBeliever} {t.prayerSheets.wouldLikeToConnect}
-                    </span>
-                  </p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="inline-flex items-center gap-1.5 text-sm text-foreground pt-1">
+                      <Handshake className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <span>
+                        {c.from ?? t.prayerSheets.fellowBeliever} {t.prayerSheets.wouldLikeToConnect}
+                      </span>
+                    </p>
+                    <CalmOverflowMenu
+                      label="More options for this connection request"
+                      className="-mr-2 -mt-1.5"
+                      onHide={() => {
+                        void hideItem("connect_request", c.id);
+                        toast.message(HIDE_CONFIRMATION_COPY);
+                      }}
+                      onReport={() => setReportConnectTarget({ id: c.id, from: c.from })}
+                    />
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -246,6 +299,27 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
           )}
         </div>
       )}
+
+      <ReportContentSheet
+        open={Boolean(reportConnectTarget)}
+        busy={reportConnectMut.isPending}
+        targetType="connect_request"
+        preview={
+          reportConnectTarget
+            ? `${reportConnectTarget.from ?? t.prayerSheets.fellowBeliever} ${t.prayerSheets.wouldLikeToConnect}`
+            : undefined
+        }
+        onClose={() => setReportConnectTarget(null)}
+        onSubmit={({ reason, note }) => {
+          if (reportConnectTarget) {
+            reportConnectMut.mutate({
+              connectId: reportConnectTarget.id,
+              reason,
+              note,
+            });
+          }
+        }}
+      />
     </section>
   );
 }

@@ -1,5 +1,8 @@
 // Selah Progressive Web App Service Worker
-const CACHE_NAME = "selah-pwa-v3";
+const CACHE_NAME = "selah-pwa-v5";
+const CHAPTER_CACHE_NAME = "selah-chapters-v1";
+const MAX_CHAPTER_CACHE_ENTRIES = 20;
+
 const SHELL_ASSETS = [
   "/manifest.json",
   "/icon.svg",
@@ -29,9 +32,9 @@ const OFFLINE_HTML = `<!doctype html>
       font-family: Inter, system-ui, -apple-system, sans-serif;
     }
     main {
-      max-width: 360px;
+      max-width: 380px;
       width: 100%;
-      background: rgba(255,255,255,0.85);
+      background: rgba(255,255,255,0.88);
       border: 1px solid rgba(0,0,0,0.08);
       border-radius: 24px;
       padding: 28px 24px;
@@ -41,15 +44,28 @@ const OFFLINE_HTML = `<!doctype html>
     img { width: 52px; height: 52px; border-radius: 14px; margin-bottom: 14px; }
     h1 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
     p { font-size: 14px; line-height: 1.6; color: #6B7280; margin: 0 0 20px; }
-    button {
-      border: 0;
+    .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    button, a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
       border-radius: 9999px;
-      padding: 10px 20px;
+      padding: 0 20px;
       font-size: 14px;
       font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    button {
+      border: 0;
       color: #fff;
       background: linear-gradient(135deg, #3c3bb8, #5b2ea8);
-      cursor: pointer;
+    }
+    a {
+      border: 1px solid rgba(0,0,0,0.12);
+      color: #1F2937;
+      background: #fff;
     }
   </style>
 </head>
@@ -57,11 +73,30 @@ const OFFLINE_HTML = `<!doctype html>
   <main>
     <img src="/pwa-192x192.png" alt="Selah" />
     <h1>You're offline</h1>
-    <p>Reconnect to search live Scripture and load fresh prayers. Previously opened pages stay available offline.</p>
-    <button type="button" onclick="location.reload()">Try again</button>
+    <p>Your saved bookmarks and recently opened Bible chapters stay available here without Wi-Fi or cell service.</p>
+    <div class="actions">
+      <a href="/bible">Open Bible</a>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </div>
   </main>
 </body>
 </html>`;
+
+async function trimCache(cacheName, maxEntries) {
+  try {
+    const cache = await caches.open(cacheName);
+    const keys = await cache.keys();
+    if (keys.length <= maxEntries) return;
+    const excess = keys.length - maxEntries;
+    await Promise.all(keys.slice(0, excess).map((key) => cache.delete(key)));
+  } catch {
+    // Ignore cache trim errors gracefully
+  }
+}
+
+function isBibleChapterPath(pathname) {
+  return /^\/bible\/[^/]+\/\d+\/?$/i.test(pathname);
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -75,18 +110,45 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
+  const validCaches = new Set([CACHE_NAME, CHAPTER_CACHE_NAME]);
   event.waitUntil(
     caches
       .keys()
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME)
+            .filter((key) => !validCaches.has(key))
             .map((key) => caches.delete(key)),
         ),
       )
+      .then(() => trimCache(CHAPTER_CACHE_NAME, MAX_CHAPTER_CACHE_ENTRIES))
       .then(() => self.clients.claim()),
   );
+});
+
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (!data || typeof data !== "object") return;
+  if (data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+    return;
+  }
+  if (data.type === "CACHE_CHAPTER_ROUTE" && typeof data.url === "string" && isBibleChapterPath(data.url)) {
+    event.waitUntil(
+      caches
+        .open(CHAPTER_CACHE_NAME)
+        .then(async (cache) => {
+          const existing = await cache.match(data.url);
+          if (existing) return;
+          const response = await fetch(data.url, { credentials: "same-origin" });
+          if (response && response.ok && response.type === "basic") {
+            await cache.put(data.url, response.clone());
+            await trimCache(CHAPTER_CACHE_NAME, MAX_CHAPTER_CACHE_ENTRIES);
+          }
+        })
+        .catch(() => undefined),
+    );
+  }
 });
 
 self.addEventListener("fetch", (event) => {
@@ -110,20 +172,32 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Network-first for HTML navigation so fresh SSR content is always served when online,
-  // falling back to cached page or branded offline shell when offline.
+  // caching recently opened Bible chapters in a bounded 20-entry cache and falling back smoothly offline.
   if (request.mode === "navigate") {
+    const isChapterNav = isBibleChapterPath(url.pathname);
     event.respondWith(
       fetch(request)
         .then((response) => {
           if (response && response.ok && response.type === "basic") {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => undefined);
+            const targetCache = isChapterNav ? CHAPTER_CACHE_NAME : CACHE_NAME;
+            caches
+              .open(targetCache)
+              .then(async (cache) => {
+                await cache.put(request, copy);
+                if (isChapterNav) {
+                  await trimCache(CHAPTER_CACHE_NAME, MAX_CHAPTER_CACHE_ENTRIES);
+                }
+              })
+              .catch(() => undefined);
           }
           return response;
         })
         .catch(async () => {
-          const cached = await caches.match(request);
-          if (cached) return cached;
+          const cachedExact = await caches.match(request);
+          if (cachedExact) return cachedExact;
+          const cachedBible = await caches.match("/bible");
+          if (cachedBible) return cachedBible;
           const cachedTruth = await caches.match("/truth");
           if (cachedTruth) return cachedTruth;
           const cachedHome = await caches.match("/");
@@ -153,6 +227,72 @@ self.addEventListener("fetch", (event) => {
         })
         .catch(() => cached);
       return cached || networkFetch;
+    }),
+  );
+});
+
+// Calm Web Push readiness (requires VAPID / push server keys when backend push delivery is enabled)
+self.addEventListener("push", (event) => {
+  let payload = {
+    title: "Selah",
+    body: "Someone, somewhere, just prayed for you.",
+    url: "/profile?tab=prayers",
+    tag: "selah-quiet-note",
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === "object") {
+        payload = {
+          title: typeof parsed.title === "string" && parsed.title ? parsed.title : payload.title,
+          body: typeof parsed.body === "string" && parsed.body ? parsed.body : payload.body,
+          url: typeof parsed.url === "string" && parsed.url.startsWith("/") ? parsed.url : payload.url,
+          tag: typeof parsed.tag === "string" && parsed.tag ? parsed.tag : payload.tag,
+        };
+      }
+    } catch {
+      const text = event.data.text();
+      if (text) payload.body = text;
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/pwa-192x192.png",
+      badge: "/pwa-192x192.png",
+      tag: payload.tag,
+      renotify: false,
+      data: { url: payload.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const rawUrl =
+    event.notification.data && typeof event.notification.data.url === "string"
+      ? event.notification.data.url
+      : "/profile";
+  // Only allow safe same-origin relative paths
+  const safePath = rawUrl.startsWith("/") && !rawUrl.startsWith("//") ? rawUrl : "/profile";
+  const targetUrl = new URL(safePath, self.location.origin).href;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if (client.url.startsWith(self.location.origin) && "focus" in client) {
+          if ("navigate" in client) {
+            return client.navigate(targetUrl).then(() => client.focus());
+          }
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
     }),
   );
 });

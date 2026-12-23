@@ -36,6 +36,15 @@ export const searchTruth = createServerFn({ method: "POST" })
     }).parse(data),
   )
   .handler(async ({ data, context }) => {
+    const { checkTruthSearchLimit, sanitizeSearchInput } = await import("./rate-limit.server");
+    const gate = checkTruthSearchLimit(context.userId);
+    if (!gate.allowed) {
+      throw new Error(
+        `Too many searches in a short time. Please wait about ${gate.retryAfterSeconds} seconds and try again.`,
+      );
+    }
+
+    const cleanQuery = data.query ? sanitizeSearchInput(data.query, 300) : undefined;
     const tag =
       (data.emotion && EMOTION_TO_TAG[data.emotion]) ??
       (data.emotion && data.emotion.toLowerCase()) ??
@@ -45,13 +54,16 @@ export const searchTruth = createServerFn({ method: "POST" })
     if (tag) q = q.contains("tags", [tag]);
 
     const { data: rows, error } = await q.limit(50);
-    if (error) throw new Error(`Couldn't search truth: ${error.message}`);
+    if (error) {
+      console.error("[searchTruth] database error:", error.message);
+      throw new Error("Couldn't search Scripture right now. Please try again.");
+    }
 
     let matches = (rows ?? []) as Verse[];
 
     // Free-text relevance: simple substring scoring on text + reference
-    if (data.query && data.query.length > 1) {
-      const needle = data.query.toLowerCase();
+    if (cleanQuery && cleanQuery.length > 1) {
+      const needle = cleanQuery.toLowerCase();
       // If no tag filter, also try to infer a tag from the query keywords
       if (!tag) {
         for (const [kw, t] of Object.entries(EMOTION_TO_TAG)) {

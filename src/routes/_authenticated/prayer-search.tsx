@@ -30,6 +30,7 @@ import {
   offerPrayer,
   removePrayerOffered,
   removePrayerRequest,
+  reportContent,
   requestConnect,
   respondToRequest,
   updatePrayerRequest,
@@ -68,13 +69,23 @@ import { useAuth } from "@/hooks/use-auth";
 import { useAppLanguage } from "@/hooks/use-app-language";
 import { translateCategory } from "@/lib/i18n";
 import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
-import { PrayersReceived } from "@/components/prayer/PrayersReceived";
+import { submitSafetyReport, useHiddenItems } from "@/hooks/use-safety";
 import {
+  HIDE_CONFIRMATION_COPY,
+  REPORT_CONFIRMATION_COPY,
+  type ReportReason,
+} from "@/lib/safety";
+import { PrayersReceived } from "@/components/prayer/PrayersReceived";
+import { SoftNotificationPrompt } from "@/components/notifications/SoftNotificationPrompt";
+import { shouldShowSoftPermissionPrompt } from "@/lib/notifications";
+import {
+  CalmOverflowMenu,
   CommitPrayerSheet,
   ConnectRequestSheet,
   EditPrayerSheet,
   EncourageSheet,
   PRAYER_CATEGORIES,
+  ReportContentSheet,
 } from "@/components/prayer/PrayerActionSheets";
 
 export const Route = createFileRoute("/_authenticated/prayer-search")({
@@ -117,6 +128,7 @@ function PrayerSearchPage() {
   const respond = useServerFn(respondToRequest);
   const connect = useServerFn(requestConnect);
   const getConnections = useServerFn(listMyConnections);
+  const report = useServerFn(reportContent);
 
   const [query, setQuery] = useState("");
   const [viewTab, setViewTab] = useState<ViewTab>("all");
@@ -135,14 +147,17 @@ function PrayerSearchPage() {
   const [connectTarget, setConnectTarget] = useState<BoardPrayerRow | null>(null);
   const [editTarget, setEditTarget] = useState<BoardPrayerRow | null>(null);
   const [responsesTarget, setResponsesTarget] = useState<BoardPrayerRow | null>(null);
+  const [reportTarget, setReportTarget] = useState<BoardPrayerRow | null>(null);
 
   const [composerOpen, setComposerOpen] = useState(false);
+  const [softNotifOpen, setSoftNotifOpen] = useState(false);
   const [newMessage, setNewMessage] = useState("");
   const [newCategory, setNewCategory] = useState<string>("");
   const [newAnonymous, setNewAnonymous] = useState(false);
   const [newOpenToConnect, setNewOpenToConnect] = useState(false);
 
   const isFirebase = user?.provider === "firebase";
+  const { isHidden, hideItem } = useHiddenItems(user?.id, isFirebase);
 
   useLockBodyScroll(composerOpen || Boolean(responsesTarget));
 
@@ -210,7 +225,10 @@ function PrayerSearchPage() {
     return map;
   }, [localCommitments, fbCommitments]);
 
-  const items = useMemo(() => data?.items ?? [], [data?.items]);
+  const items = useMemo(
+    () => (data?.items ?? []).filter((r) => !isHidden("prayer", r.id)),
+    [data?.items, isHidden],
+  );
   const loadError = data?.error ?? null;
 
   const countryById = useMemo(() => {
@@ -432,7 +450,12 @@ function PrayerSearchPage() {
       setNewOpenToConnect(false);
       setComposerOpen(false);
       qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+      qc.invalidateQueries({ queryKey: ["my-prayer-activity"] });
+      qc.invalidateQueries({ queryKey: ["my-notifications"] });
       qc.invalidateQueries({ queryKey: ["my-stats"] });
+      if (shouldShowSoftPermissionPrompt()) {
+        setSoftNotifOpen(true);
+      }
     },
     onError: (e: Error) => toast.error(e.message || "Couldn't pin your prayer."),
   });
@@ -500,6 +523,34 @@ function PrayerSearchPage() {
       qc.invalidateQueries({ queryKey: ["my-stats"] });
     },
     onError: (e: Error) => toast.error(e.message || "Couldn't remove prayer."),
+  });
+
+  const reportMut = useMutation({
+    mutationFn: async ({
+      target,
+      reason,
+      note,
+    }: {
+      target: BoardPrayerRow;
+      reason: ReportReason;
+      note: string;
+    }) => {
+      await submitSafetyReport({
+        userId: user?.id,
+        isFirebase,
+        targetType: "prayer",
+        targetId: target.id,
+        reason,
+        note,
+        fallbackSupabaseReport: (payload) => report({ data: payload }),
+      });
+    },
+    onSuccess: () => {
+      setReportTarget(null);
+      toast.success(REPORT_CONFIRMATION_COPY);
+      qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+    },
+    onError: (e: Error) => toast.error(e.message || "Couldn't submit your report."),
   });
 
   function clearFilters() {
@@ -813,31 +864,44 @@ function PrayerSearchPage() {
                   className="flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-soft transition-colors md:hover:border-primary/35"
                 >
                   <div>
-                    {/* Crisp 1-line unboxed metadata */}
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-                      {r.category && (
-                        <span
-                          className="font-semibold"
-                          style={{ color: categoryColor(r.category) }}
-                        >
-                          {translateCategory(t, r.category)}
+                    {/* Crisp 1-line unboxed metadata + subtle overflow menu */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+                        {r.category && (
+                          <span
+                            className="font-semibold"
+                            style={{ color: categoryColor(r.category) }}
+                          >
+                            {translateCategory(t, r.category)}
+                          </span>
+                        )}
+                        {r.category && <span aria-hidden="true">·</span>}
+                        {where && (
+                          <>
+                            <span>{where}</span>
+                            <span aria-hidden="true">·</span>
+                          </>
+                        )}
+                        <span>
+                          {formatDistanceToNow(new Date(r.created_at), { addSuffix: true })}
                         </span>
-                      )}
-                      {r.category && <span aria-hidden="true">·</span>}
-                      {where && (
-                        <>
-                          <span>{where}</span>
-                          <span aria-hidden="true">·</span>
-                        </>
-                      )}
-                      <span>
-                        {formatDistanceToNow(new Date(r.created_at), { addSuffix: true })}
-                      </span>
-                      {r.status === "answered" && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-semibold text-success">{t.prayerBoard.answeredBadge}</span>
-                        </>
+                        {r.status === "answered" && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-semibold text-success">{t.prayerBoard.answeredBadge}</span>
+                          </>
+                        )}
+                      </div>
+                      {!isOwn && (
+                        <CalmOverflowMenu
+                          label="More options for this prayer"
+                          className="-mr-2 -mt-2"
+                          onHide={() => {
+                            void hideItem("prayer", r.id);
+                            toast.message(HIDE_CONFIRMATION_COPY);
+                          }}
+                          onReport={() => setReportTarget(r)}
+                        />
                       )}
                     </div>
 
@@ -1268,6 +1332,23 @@ function PrayerSearchPage() {
         onSave={(patch) => {
           if (editTarget) editPrayerMut.mutate({ target: editTarget, patch });
         }}
+      />
+
+      <ReportContentSheet
+        open={Boolean(reportTarget)}
+        busy={reportMut.isPending}
+        targetType="prayer"
+        preview={reportTarget?.message}
+        onClose={() => setReportTarget(null)}
+        onSubmit={({ reason, note }) => {
+          if (reportTarget) reportMut.mutate({ target: reportTarget, reason, note });
+        }}
+      />
+
+      <SoftNotificationPrompt
+        open={softNotifOpen}
+        onEnabled={() => setSoftNotifOpen(false)}
+        onDismiss={() => setSoftNotifOpen(false)}
       />
     </div>
   );

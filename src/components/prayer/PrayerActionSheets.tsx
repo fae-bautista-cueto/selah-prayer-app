@@ -1,10 +1,26 @@
-import { useEffect, useState } from "react";
-import { Bell, BellOff, Handshake, Lock, ShieldCheck, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Bell,
+  BellOff,
+  EyeOff,
+  Flag,
+  Handshake,
+  Lock,
+  MoreHorizontal,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { categoryColor } from "@/lib/mapStyle";
 import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
 import { useAppLanguage } from "@/hooks/use-app-language";
 import { translateCategory } from "@/lib/i18n";
+import {
+  REPORT_NOTE_MAX_LENGTH,
+  REPORT_REASONS,
+  type ReportReason,
+  type SafetyTargetType,
+} from "@/lib/safety";
 
 export const PRAYER_CATEGORIES = [
   "Anxiety",
@@ -533,6 +549,240 @@ export function EditPrayerSheet({
           className="min-h-11 rounded-full bg-gradient-prayer px-5 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50"
         >
           {busy ? t.prayerSheets.saving : t.prayerSheets.saveChanges}
+        </button>
+      </div>
+    </SheetBackdrop>
+  );
+}
+
+/** Subtle three-dots overflow menu for public prayers and incoming connection requests. */
+export function CalmOverflowMenu({
+  onHide,
+  onReport,
+  label = "More options",
+  align = "right",
+  className,
+}: {
+  onHide: () => void;
+  onReport: () => void;
+  label?: string;
+  align?: "left" | "right";
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function handlePointerDown(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div
+      ref={containerRef}
+      className={cn("relative inline-flex shrink-0", className)}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          className={cn(
+            "absolute top-full z-30 mt-1 w-44 rounded-2xl border border-border/90 bg-card p-1.5 shadow-elevated",
+            align === "right" ? "right-0" : "left-0",
+          )}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(false);
+              onHide();
+            }}
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent"
+          >
+            <EyeOff className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span>Hide this</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(false);
+              onReport();
+            }}
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <Flag className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Report</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Calm, non-alarming bottom sheet for reporting a public prayer or incoming connection request. */
+export function ReportContentSheet({
+  open,
+  busy,
+  targetType,
+  preview,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean;
+  busy: boolean;
+  targetType: SafetyTargetType;
+  preview?: string;
+  onClose: () => void;
+  onSubmit: (payload: { reason: ReportReason; note: string }) => void;
+}) {
+  const [reason, setReason] = useState<ReportReason>("inappropriate");
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    if (open) {
+      setReason("inappropriate");
+      setNote("");
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  const heading =
+    targetType === "connect_request" ? "Report this connection request" : "Report this prayer";
+
+  return (
+    <SheetBackdrop onClose={onClose} labelledBy="report-content-sheet-title">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+            Keep Selah peaceful
+          </p>
+          <h2
+            id="report-content-sheet-title"
+            className="mt-0.5 text-sm sm:text-base font-semibold text-foreground"
+          >
+            {heading}
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="-mr-1.5 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Tell us gently what feels out of place. As soon as you submit, this will be hidden from your
+        view.
+      </p>
+
+      {preview && (
+        <div className="rounded-2xl border border-border/70 bg-secondary/40 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
+          <span className="line-clamp-2 italic">&ldquo;{preview}&rdquo;</span>
+        </div>
+      )}
+
+      <div className="space-y-2" role="radiogroup" aria-label="Reason for reporting">
+        {REPORT_REASONS.map((option) => {
+          const selected = reason === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              disabled={busy}
+              onClick={() => setReason(option.value)}
+              className={cn(
+                "flex min-h-11 w-full items-start justify-between gap-3 rounded-2xl border px-4 py-2.5 text-left transition-colors disabled:opacity-50",
+                selected
+                  ? "border-primary/50 bg-primary/8 text-foreground shadow-soft"
+                  : "border-border bg-background/70 text-foreground hover:border-primary/30 hover:bg-accent/50",
+              )}
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">{option.label}</p>
+                <p className="text-xs leading-snug text-muted-foreground">{option.description}</p>
+              </div>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "mt-1 h-4 w-4 shrink-0 rounded-full border transition-colors",
+                  selected
+                    ? "border-primary bg-primary ring-2 ring-primary/25"
+                    : "border-muted-foreground/40 bg-background",
+                )}
+              />
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="space-y-1.5">
+        <label htmlFor="report-optional-note" className="text-xs font-medium text-muted-foreground">
+          Optional note
+        </label>
+        <textarea
+          id="report-optional-note"
+          rows={2}
+          maxLength={REPORT_NOTE_MAX_LENGTH}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Share any context you'd like us to know (optional)…"
+          className="w-full rounded-2xl border border-border bg-card p-3 text-base sm:text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+        />
+      </div>
+
+      <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={busy}
+          className="min-h-11 rounded-full border border-border bg-card px-5 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onSubmit({ reason, note: note.trim() })}
+          className="min-h-11 rounded-full bg-gradient-prayer px-5 py-2 text-sm font-medium text-primary-foreground shadow-soft disabled:opacity-50"
+        >
+          {busy ? "Submitting…" : "Submit & hide"}
         </button>
       </div>
     </SheetBackdrop>

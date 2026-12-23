@@ -10,6 +10,7 @@ import {
   Copy,
   ExternalLink,
   Loader2,
+  WifiOff,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -31,6 +32,14 @@ import {
 } from "@/components/bible/BibleVersionSheet";
 import { useAuth } from "@/hooks/use-auth";
 import { useAppLanguage } from "@/hooks/use-app-language";
+import { isNavigatorOffline, useOnlineStatus } from "@/hooks/use-online-status";
+import {
+  getAnyCachedChapterForRef,
+  getCachedChapter,
+  readChapterFromIndexedDB,
+  saveCachedChapter,
+  type CachedBibleChapter,
+} from "@/lib/offline-cache";
 import { cn } from "@/lib/utils";
 
 export type ChapterReaderTarget = {
@@ -60,6 +69,26 @@ function findMatchingLocalBook(bookName: string) {
   );
 }
 
+function cachedToChapterResponse(cached: CachedBibleChapter): DiscoverChapterResponse {
+  const localBook = findMatchingLocalBook(cached.bookName);
+  return {
+    ok: true,
+    book: {
+      id: cached.bookSlug,
+      name: cached.bookName,
+      testament: localBook?.testament ?? "OT",
+    },
+    chapter: cached.chapter,
+    translation: {
+      id: cached.translationId,
+      name: cached.translationName,
+      shortName: cached.translationShortName,
+      language: "en",
+    },
+    verses: cached.verses.map((v) => ({ verse: v.verse, text: v.text })),
+  };
+}
+
 export function ChapterReaderDrawer({
   target,
   translationId,
@@ -69,6 +98,7 @@ export function ChapterReaderDrawer({
 }: ChapterReaderDrawerProps) {
   const { user } = useAuth();
   const { t } = useAppLanguage();
+  const isOnline = useOnlineStatus();
   const [chapterNum, setChapterNum] = useState<number>(target?.chapter ?? 1);
   const [readerTranslation, setReaderTranslation] = useState<string>(
     target?.translationId ?? translationId,
@@ -98,33 +128,79 @@ export function ChapterReaderDrawer({
     setLoading(true);
     setResult(null);
 
-    getBibleChapter({
-      data: {
-        book: target.book,
-        chapter: chapterNum,
-        translation: readerTranslation,
-      },
-    })
-      .then((res) => {
-        if (!cancelled) setResult(res);
-      })
-      .catch(() => {
+    const bookSlug = localBook?.slug ?? target.book.trim().toLowerCase().replace(/\s+/g, "-");
+
+    const load = async () => {
+      const readCached = async (): Promise<DiscoverChapterResponse | null> => {
+        const exact =
+          getCachedChapter(bookSlug, chapterNum, readerTranslation) ??
+          (await readChapterFromIndexedDB(bookSlug, chapterNum, readerTranslation));
+        if (exact && exact.verses.length > 0) return cachedToChapterResponse(exact);
+        const anyCached = getAnyCachedChapterForRef(bookSlug, chapterNum);
+        if (anyCached && anyCached.verses.length > 0) return cachedToChapterResponse(anyCached);
+        return null;
+      };
+
+      if (isNavigatorOffline()) {
+        const cached = await readCached();
         if (!cancelled) {
-          setResult({
-            ok: false,
-            errorCode: "UNAVAILABLE",
-            errorMessage: "Could not load this chapter right now. Please try again.",
+          setResult(
+            cached ?? {
+              ok: false,
+              errorCode: "OFFLINE",
+              errorMessage:
+                "This chapter isn't saved offline yet. Open it once while online to read it anytime without signal.",
+            },
+          );
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const res = await getBibleChapter({
+          data: {
+            book: target.book,
+            chapter: chapterNum,
+            translation: readerTranslation,
+          },
+        });
+        if (res.ok) {
+          saveCachedChapter({
+            bookSlug,
+            bookName: res.book.name || target.bookName,
+            chapter: chapterNum,
+            translationId: res.translation.id || readerTranslation,
+            translationName: res.translation.name,
+            translationShortName: res.translation.shortName,
+            verses: res.verses,
           });
         }
-      })
-      .finally(() => {
+        if (!cancelled) setResult(res);
+      } catch {
+        const cached = await readCached();
+        if (!cancelled) {
+          setResult(
+            cached ?? {
+              ok: false,
+              errorCode: isNavigatorOffline() ? "OFFLINE" : "UNAVAILABLE",
+              errorMessage: isNavigatorOffline()
+                ? "This chapter isn't saved offline yet. Open it once while online to read it anytime without signal."
+                : "Could not load this chapter right now. Please try again.",
+            },
+          );
+        }
+      } finally {
         if (!cancelled) setLoading(false);
-      });
+      }
+    };
+
+    void load();
 
     return () => {
       cancelled = true;
     };
-  }, [target, chapterNum, readerTranslation, retryToken]);
+  }, [target, localBook, chapterNum, readerTranslation, retryToken]);
 
   // Smoothly scroll the target verse into view once loaded
   useEffect(() => {
@@ -245,17 +321,38 @@ export function ChapterReaderDrawer({
           )}
 
           {!loading && result && !result.ok && (
-            <div className="rounded-2xl border border-destructive/25 bg-destructive/5 p-6 text-center">
-              <AlertCircle className="mx-auto h-6 w-6 text-destructive" />
-              <p className="mt-3 text-sm font-medium text-foreground">{result.errorMessage}</p>
-              <button
-                type="button"
-                onClick={() => setRetryToken((n) => n + 1)}
-                className="mt-4 inline-flex min-h-10 items-center rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground transition hover:bg-secondary"
-              >
-                {t.truth.tryAgain}
-              </button>
-            </div>
+            !isOnline || result.errorCode === "OFFLINE" ? (
+              <div className="rounded-2xl border border-border/80 bg-card/90 p-6 text-center space-y-3">
+                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-secondary/80 text-muted-foreground">
+                  <WifiOff className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <p className="text-sm font-medium text-foreground">
+                  This chapter isn&apos;t saved offline yet
+                </p>
+                <p className="mx-auto max-w-sm text-xs leading-relaxed text-muted-foreground">
+                  {result.errorMessage}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setRetryToken((n) => n + 1)}
+                  className="mt-1 inline-flex min-h-11 items-center rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground transition hover:bg-secondary"
+                >
+                  {t.truth.tryAgain}
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-destructive/25 bg-destructive/5 p-6 text-center">
+                <AlertCircle className="mx-auto h-6 w-6 text-destructive" />
+                <p className="mt-3 text-sm font-medium text-foreground">{result.errorMessage}</p>
+                <button
+                  type="button"
+                  onClick={() => setRetryToken((n) => n + 1)}
+                  className="mt-4 inline-flex min-h-11 items-center rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground transition hover:bg-secondary"
+                >
+                  {t.truth.tryAgain}
+                </button>
+              </div>
+            )
           )}
 
           {!loading && result?.ok && (

@@ -1,7 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Copy, Highlighter, X } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, Copy, Highlighter, WifiOff, X } from "lucide-react";
 import { toast } from "sonner";
 import { findBook, bookAtOrder } from "@/lib/bible-books";
 import {
@@ -14,6 +14,15 @@ import {
 } from "@/lib/bible-read";
 import { getBibleChapter } from "@/lib/discover.functions";
 import { useBibleTranslations } from "@/hooks/use-bible-translations";
+import { useOnlineStatus, isNavigatorOffline } from "@/hooks/use-online-status";
+import {
+  getAnyCachedChapterForRef,
+  getCachedChapter,
+  readCachedChapters,
+  readChapterFromIndexedDB,
+  saveCachedChapter,
+  type CachedBibleChapter,
+} from "@/lib/offline-cache";
 import {
   BibleVersionPickerButton,
   BibleVersionSheet,
@@ -23,6 +32,30 @@ import { MobileBackBar } from "@/components/nav/MobileBackBar";
 import { useAuth } from "@/hooks/use-auth";
 import { useAppLanguage } from "@/hooks/use-app-language";
 import { cn } from "@/lib/utils";
+
+type TranslatedChapterData = {
+  verses: { verse: number; text: string }[];
+  translation: { id: string; name: string; shortName: string };
+  fromOfflineCache?: boolean;
+  isFallbackTranslation?: boolean;
+};
+
+function cachedToTranslatedData(
+  cached: CachedBibleChapter,
+  requestedTranslationId: string,
+): TranslatedChapterData {
+  return {
+    verses: cached.verses.map((v) => ({ verse: v.verse, text: v.text })),
+    translation: {
+      id: cached.translationId,
+      name: cached.translationName,
+      shortName: cached.translationShortName,
+    },
+    fromOfflineCache: true,
+    isFallbackTranslation:
+      cached.translationId.toLowerCase() !== requestedTranslationId.toLowerCase(),
+  };
+}
 
 export const Route = createFileRoute("/_authenticated/bible/$book/$chapter")({
   loader: ({ params }) => {
@@ -57,6 +90,7 @@ function ChapterPage() {
   const { book, chapter } = Route.useLoaderData();
   const { user } = useAuth();
   const { lang, t } = useAppLanguage();
+  const isOnline = useOnlineStatus();
   const qc = useQueryClient();
   const [selectedVerseNum, setSelectedVerseNum] = useState<number | null>(null);
   const [versionSheetOpen, setVersionSheetOpen] = useState(false);
@@ -80,19 +114,66 @@ function ChapterPage() {
     queryKey: ["bible-chapter", book.slug, chapter],
     queryFn: () => fetchChapter(book.slug, chapter),
     staleTime: Infinity,
+    networkMode: "offlineFirst",
+    retry: (failureCount) => !isNavigatorOffline() && failureCount < 1,
   });
 
-  // Selected translation chapter fetched verbatim via unified server Bible engine
-  const translatedChapterQuery = useQuery({
+  // Selected translation chapter fetched verbatim via unified server Bible engine, with offline cache fallback
+  const translatedChapterQuery = useQuery<TranslatedChapterData>({
     queryKey: ["bible-chapter-version", book.slug, chapter, selectedId],
     enabled: !isLocalWeb,
     staleTime: 30 * 60 * 1000,
+    networkMode: "offlineFirst",
+    retry: (failureCount) => !isNavigatorOffline() && failureCount < 1,
     queryFn: async () => {
-      const res = await getBibleChapter({
-        data: { book: book.name, chapter, translation: selectedId },
-      });
-      if (!res.ok) throw new Error(res.errorMessage);
-      return res;
+      const lookupCached = async (): Promise<TranslatedChapterData | null> => {
+        const exact =
+          getCachedChapter(book.slug, chapter, selectedId) ??
+          (await readChapterFromIndexedDB(book.slug, chapter, selectedId));
+        if (exact && exact.verses.length > 0) {
+          return cachedToTranslatedData(exact, selectedId);
+        }
+        const anyCached = getAnyCachedChapterForRef(book.slug, chapter);
+        if (anyCached && anyCached.verses.length > 0) {
+          return cachedToTranslatedData(anyCached, selectedId);
+        }
+        return null;
+      };
+
+      if (isNavigatorOffline()) {
+        const cached = await lookupCached();
+        if (cached) return cached;
+        throw new Error("OFFLINE_CHAPTER_NOT_CACHED");
+      }
+
+      try {
+        const res = await getBibleChapter({
+          data: { book: book.name, chapter, translation: selectedId },
+        });
+        if (!res.ok) throw new Error(res.errorMessage);
+        const resolvedShortName = res.translation.shortName || selectedId.toUpperCase();
+        saveCachedChapter({
+          bookSlug: book.slug,
+          bookName: res.book.name || book.name,
+          chapter,
+          translationId: res.translation.id || selectedId,
+          translationName: res.translation.name,
+          translationShortName: resolvedShortName,
+          verses: res.verses,
+        });
+        return {
+          verses: res.verses,
+          translation: {
+            id: res.translation.id,
+            name: res.translation.name,
+            shortName: resolvedShortName,
+          },
+        };
+      } catch (err) {
+        const cached = await lookupCached();
+        if (cached) return cached;
+        throw err;
+      }
     },
   });
 
@@ -132,9 +213,26 @@ function ChapterPage() {
 
   const { data: highlights } = useQuery({
     queryKey: ["verse-highlights", book.slug, chapter],
-    queryFn: () => fetchHighlights(verseIds),
+    queryFn: () => fetchHighlights(verseIds, book.slug, chapter),
     enabled: verseIds.length > 0,
+    networkMode: "offlineFirst",
+    retry: (failureCount) => !isNavigatorOffline() && failureCount < 1,
   });
+
+  const recentCachedChapters = useMemo(() => {
+    if (!isError) return [];
+    const seen = new Set<string>();
+    return readCachedChapters()
+      .filter((c) => {
+        const refKey = `${c.bookSlug}:${c.chapter}`;
+        if (seen.has(refKey) || (c.bookSlug === book.slug && c.chapter === chapter)) {
+          return false;
+        }
+        seen.add(refKey);
+        return true;
+      })
+      .slice(0, 6);
+  }, [isError, book.slug, chapter]);
 
   const byVerse = useMemo(() => {
     const m = new Map<string, string>();
@@ -167,10 +265,20 @@ function ChapterPage() {
           return b ? { book: b.slug, chapter: 1 } : null;
         })();
 
+  const displayedTranslationName =
+    (!isLocalWeb && translatedChapterQuery.data?.translation.name) ||
+    activeTranslation?.name ||
+    "World English Bible";
+
   const activeBadge =
+    (!isLocalWeb && translatedChapterQuery.data?.translation.shortName) ||
     activeTranslation?.shortName ||
-    translatedChapterQuery.data?.translation.shortName ||
     selectedId.toUpperCase();
+
+  const showingOfflineCache =
+    !isOnline && verses.length > 0
+      ? true
+      : Boolean(!isLocalWeb && translatedChapterQuery.data?.fromOfflineCache);
 
   const Nav = () => (
     <div className="flex items-center justify-between gap-2">
@@ -224,8 +332,14 @@ function ChapterPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-balance tabular-nums sm:text-[28px] md:text-[32px] md:leading-[1.18]">
             {book.name} {chapter}
           </h1>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span>{activeTranslation?.name ?? "World English Bible"}</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>{displayedTranslationName}</span>
+            {showingOfflineCache && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-foreground/75">Saved offline</span>
+              </>
+            )}
             {highlightCount > 0 && (
               <>
                 <span aria-hidden="true">·</span>
@@ -246,6 +360,59 @@ function ChapterPage() {
           variant="inline"
           caption={`${t.bible.openingChapter} ${book.name} ${chapter} (${activeBadge})…`}
         />
+      ) : isError && !isOnline ? (
+        <div className="selah-card p-6 sm:p-7 text-center space-y-4">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-secondary/80 text-muted-foreground">
+            <WifiOff className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-base font-semibold text-foreground">
+              This chapter isn&apos;t saved offline yet
+            </h2>
+            <p className="mx-auto max-w-md text-sm leading-relaxed text-muted-foreground">
+              Chapters you open online are automatically kept on this device. While offline, you
+              can still read your saved bookmarks and recent chapters.
+            </p>
+          </div>
+
+          {recentCachedChapters.length > 0 && (
+            <div className="space-y-2.5 pt-1">
+              <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                Available offline now
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {recentCachedChapters.map((c) => (
+                  <Link
+                    key={c.key}
+                    to="/bible/$book/$chapter"
+                    params={{ book: c.bookSlug, chapter: String(c.chapter) }}
+                    className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-foreground transition hover:bg-accent"
+                  >
+                    {c.bookName} {c.chapter}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <Link
+              to="/bible"
+              search={{ tab: "bookmarks" }}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gradient-cta px-5 py-2.5 text-xs font-medium text-primary-foreground shadow-soft"
+            >
+              <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+              Open Saved Bookmarks
+            </Link>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:bg-accent"
+            >
+              {t.bible.tryAgain}
+            </button>
+          </div>
+        </div>
       ) : isError ? (
         <div className="selah-card p-6 text-center space-y-3">
           <p className="text-sm text-muted-foreground">{t.bible.chapterError}</p>
@@ -253,7 +420,7 @@ function ChapterPage() {
             <button
               type="button"
               onClick={() => refetch()}
-              className="inline-flex min-h-10 items-center rounded-full bg-gradient-cta px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft"
+              className="inline-flex min-h-11 items-center rounded-full bg-gradient-cta px-4 py-2 text-xs font-medium text-primary-foreground shadow-soft"
             >
               {t.bible.tryAgain}
             </button>
@@ -263,7 +430,7 @@ function ChapterPage() {
                 onClick={() =>
                   selectTranslation(lang === "fi" ? "fin_wp" : lang === "tl" ? "tgl_bib" : "web")
                 }
-                className="inline-flex min-h-10 items-center rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:bg-accent"
+                className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:bg-accent"
               >
                 {t.bible.switchToDefault}
               </button>

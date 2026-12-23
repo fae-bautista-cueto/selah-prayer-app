@@ -20,9 +20,10 @@
         },
         "photoUrl": {
           "type": "string",
-          "description": "Profile avatar URL.",
+          "description": "Profile avatar URL (empty or HTTPS).",
           "minLength": 0,
-          "maxLength": 500
+          "maxLength": 500,
+          "pattern": "^(|https://.*)$"
         },
         "notifyPrayerCommitment": {
           "type": "boolean",
@@ -321,6 +322,154 @@
         }
       },
       "required": ["userId", "category", "body", "createdAt"]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "Write-only moderation report submitted by an authenticated user for a public prayer or connection request.",
+      "type": "object",
+      "properties": {
+        "reporterId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user submitting the report.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["prayer", "connect_request"],
+          "description": "Type of reported item."
+        },
+        "targetId": {
+          "type": "string",
+          "description": "Document ID of the reported prayer or connection request.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["spam", "inappropriate", "safety", "other"],
+          "description": "Calm reason category selected by the reporter."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional brief context provided by the reporter.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the report was submitted."
+        }
+      },
+      "required": ["reporterId", "targetType", "targetId", "reason", "note", "createdAt"]
+    },
+    "HiddenItem": {
+      "title": "HiddenItem",
+      "description": "Private user record of a public prayer or incoming connection request hidden from the user's own view.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who hid the item.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["prayer", "connect_request"],
+          "description": "Type of hidden item."
+        },
+        "targetId": {
+          "type": "string",
+          "description": "Document ID of the hidden item.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the item was hidden."
+        }
+      },
+      "required": ["userId", "targetType", "targetId", "createdAt"]
+    },
+    "SavedBookmark": {
+      "title": "SavedBookmark",
+      "description": "Private Scripture passage bookmarked by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reference": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "book": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "bookName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "chapter": { "type": "number" },
+        "startVerse": { "type": "number" },
+        "endVerse": { "type": "number" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "translationId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "translationName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "contextNote": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "searchQuery": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "reference",
+        "book",
+        "bookName",
+        "chapter",
+        "startVerse",
+        "endVerse",
+        "text",
+        "translationId",
+        "translationName",
+        "savedAt"
+      ]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Private calm in-app notification record scoped strictly to its owner.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "prayer_committed",
+            "encouragement_received",
+            "connection_request",
+            "connection_accepted",
+            "daily_reminder"
+          ]
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "body": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "targetPath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^/.*$"
+        },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "kind", "title", "body", "read", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -331,6 +480,18 @@
     "/users/{userId}/prayer_commitments/{prayerId}": {
       "schema": { "$ref": "#/entities/PrayerCommitment" },
       "description": "Owner-only personal prayer list of committed prayer requests (1d/3d/7d)."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/SavedBookmark" },
+      "description": "Owner-only saved Scripture bookmarks."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "Owner-only calm in-app notification records."
+    },
+    "/users/{userId}/hidden_items/{hiddenId}": {
+      "schema": { "$ref": "#/entities/HiddenItem" },
+      "description": "Owner-only list of public prayers and connection requests hidden from the user's view."
     },
     "/prayer_requests/{prayerId}": {
       "schema": { "$ref": "#/entities/PrayerRequest" },
@@ -347,6 +508,10 @@
     "/feedback/{feedbackId}": {
       "schema": { "$ref": "#/entities/FeedbackSubmission" },
       "description": "Owner-scoped user feedback submissions."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ContentReport" },
+      "description": "Write-only moderation reports created by authenticated users."
     }
   }
 }

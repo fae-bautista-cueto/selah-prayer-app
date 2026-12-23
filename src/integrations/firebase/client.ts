@@ -170,6 +170,18 @@ function sanitizeString(value: string | null | undefined, maxLen: number): strin
   return (value ?? "").trim().slice(0, maxLen);
 }
 
+export function sanitizeHttpsUrl(value: string | null | undefined, maxLen = 500): string {
+  const clean = sanitizeString(value, maxLen);
+  if (!clean) return "";
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== "https:") return "";
+    return clean;
+  } catch {
+    return "";
+  }
+}
+
 function coarseCoord(v: number | null | undefined): number | undefined {
   if (v === null || v === undefined || !Number.isFinite(v)) return undefined;
   return Math.round(v * 100) / 100;
@@ -202,7 +214,7 @@ export async function ensureFirebaseUserProfile(
         return {
           uid: fbUser.uid,
           displayName: nextName,
-          photoUrl: typeof data.photoUrl === "string" ? data.photoUrl : "",
+          photoUrl: sanitizeHttpsUrl(typeof data.photoUrl === "string" ? data.photoUrl : "", 500),
           notifyPrayerCommitment: Boolean(data.notifyPrayerCommitment ?? true),
           notifyEncouragement: Boolean(data.notifyEncouragement ?? true),
           notifyCircleActivity: Boolean(data.notifyCircleActivity ?? true),
@@ -211,7 +223,7 @@ export async function ensureFirebaseUserProfile(
       return {
         uid: fbUser.uid,
         displayName: existingName,
-        photoUrl: typeof data.photoUrl === "string" ? data.photoUrl : "",
+        photoUrl: sanitizeHttpsUrl(typeof data.photoUrl === "string" ? data.photoUrl : "", 500),
         notifyPrayerCommitment: Boolean(data.notifyPrayerCommitment ?? true),
         notifyEncouragement: Boolean(data.notifyEncouragement ?? true),
         notifyCircleActivity: Boolean(data.notifyCircleActivity ?? true),
@@ -219,7 +231,7 @@ export async function ensureFirebaseUserProfile(
     }
 
     const displayName = sanitizeString(preferredDisplayName || fbUser.displayName, 60);
-    const photoUrl = sanitizeString(fbUser.photoURL, 500);
+    const photoUrl = sanitizeHttpsUrl(fbUser.photoURL, 500);
     await setDoc(ref, {
       uid: fbUser.uid,
       displayName,
@@ -254,7 +266,7 @@ export async function getFirebaseUserProfile(uid: string): Promise<FirebaseUserP
     return {
       uid,
       displayName: typeof data.displayName === "string" ? data.displayName : "",
-      photoUrl: typeof data.photoUrl === "string" ? data.photoUrl : "",
+      photoUrl: sanitizeHttpsUrl(typeof data.photoUrl === "string" ? data.photoUrl : "", 500),
       notifyPrayerCommitment: Boolean(data.notifyPrayerCommitment ?? true),
       notifyEncouragement: Boolean(data.notifyEncouragement ?? true),
       notifyCircleActivity: Boolean(data.notifyCircleActivity ?? true),
@@ -276,7 +288,7 @@ export async function updateFirebaseUserIdentity(
     updateData.displayName = sanitizeString(patch.displayName, 60);
   }
   if (patch.photoUrl !== undefined) {
-    updateData.photoUrl = sanitizeString(patch.photoUrl, 500);
+    updateData.photoUrl = sanitizeHttpsUrl(patch.photoUrl, 500);
   }
   try {
     await updateDoc(doc(db, "users", uid), updateData);
@@ -799,6 +811,98 @@ export async function submitFirebaseFeedback(
   }
 }
 
+export type FirebaseReportTargetType = "prayer" | "connect_request";
+export type FirebaseReportReason = "spam" | "inappropriate" | "safety" | "other";
+
+export type FirebaseHiddenItem = {
+  targetType: FirebaseReportTargetType;
+  targetId: string;
+  createdAt: string;
+};
+
+function sanitizeSafeId(value: string): string {
+  return value.trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 100);
+}
+
+export async function submitFirebaseReport(input: {
+  reporterId: string;
+  targetType: FirebaseReportTargetType;
+  targetId: string;
+  reason: FirebaseReportReason;
+  note?: string | null;
+}): Promise<string> {
+  const db = getFirebaseDb();
+  if (!db) throw new Error("Firebase is not initialized.");
+  const targetId = sanitizeSafeId(input.targetId);
+  if (!targetId) throw new Error("Invalid report target.");
+  const path = "reports";
+  try {
+    const ref = await addDoc(collection(db, path), {
+      reporterId: input.reporterId,
+      targetType: input.targetType,
+      targetId,
+      reason: input.reason,
+      note: sanitizeString(input.note, 500),
+      createdAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function listFirebaseHiddenItems(uid: string): Promise<FirebaseHiddenItem[]> {
+  const db = getFirebaseDb();
+  if (!db) return [];
+  const path = `users/${uid}/hidden_items`;
+  try {
+    const snap = await getDocs(
+      query(collection(db, "users", uid, "hidden_items"), where("userId", "==", uid), limit(200)),
+    );
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        const created = data.createdAt as Timestamp | undefined;
+        const targetType: FirebaseReportTargetType =
+          data.targetType === "connect_request" ? "connect_request" : "prayer";
+        const targetId = typeof data.targetId === "string" ? data.targetId : "";
+        return {
+          targetType,
+          targetId,
+          createdAt: created?.toDate ? created.toDate().toISOString() : new Date().toISOString(),
+        };
+      })
+      .filter((item) => Boolean(item.targetId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function hideFirebaseItem(
+  uid: string,
+  input: { targetType: FirebaseReportTargetType; targetId: string },
+): Promise<void> {
+  const db = getFirebaseDb();
+  if (!db) throw new Error("Firebase is not initialized.");
+  const targetId = sanitizeSafeId(input.targetId);
+  if (!targetId) return;
+  const hiddenId = `${input.targetType}_${targetId}`.slice(0, 128);
+  const path = `users/${uid}/hidden_items/${hiddenId}`;
+  const ref = doc(db, "users", uid, "hidden_items", hiddenId);
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) return;
+    await setDoc(ref, {
+      userId: uid,
+      targetType: input.targetType,
+      targetId,
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
 export async function deleteFirebaseUserData(uid: string): Promise<void> {
   const db = getFirebaseDb();
   if (!db) return;
@@ -828,6 +932,15 @@ export async function deleteFirebaseUserData(uid: string): Promise<void> {
     await Promise.all(commitSnap.docs.map((d) => deleteDoc(d.ref)));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `users/${uid}/prayer_commitments`);
+  }
+
+  try {
+    const hiddenSnap = await getDocs(
+      query(collection(db, "users", uid, "hidden_items"), where("userId", "==", uid), limit(200)),
+    );
+    await Promise.all(hiddenSnap.docs.map((d) => deleteDoc(d.ref)));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `users/${uid}/hidden_items`);
   }
 
   try {
