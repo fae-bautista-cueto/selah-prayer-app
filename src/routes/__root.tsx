@@ -21,7 +21,7 @@ import { LoadingScreen } from "@/components/LoadingScreen";
 function NotFoundComponent() {
   const router = useRouter();
   return (
-    <div className="flex min-h-screen items-center justify-center px-5">
+    <div className="flex min-h-[100dvh] items-center justify-center px-5 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <div className="max-w-md text-center">
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
         <h1 className="mt-2 text-5xl font-semibold tracking-tight text-foreground tabular-nums">404</h1>
@@ -88,14 +88,15 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <div className="max-w-md rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
+    <div className="flex min-h-[100dvh] items-center justify-center px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+      <div className="w-[calc(100%-1rem)] max-w-md rounded-2xl border border-border bg-card p-6 sm:p-8 text-center shadow-sm">
         <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-destructive/10 text-destructive">!</div>
         <h2 className="text-base font-medium text-foreground">We couldn't load that screen</h2>
         <p className="mt-2 text-sm text-muted-foreground">This is on us, not your connection.</p>
         <button
+          type="button"
           onClick={() => { router.invalidate(); reset(); }}
-          className="inline-flex mt-6 px-4 py-2 rounded-full bg-primary text-primary-foreground text-sm"
+          className="inline-flex min-h-11 mt-6 items-center justify-center px-5 py-2.5 rounded-full bg-primary text-primary-foreground text-sm font-medium"
         >
           Try again
         </button>
@@ -208,7 +209,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <div className="min-h-screen flex w-full">
+      <div className="min-h-[100dvh] flex w-full overflow-x-clip">
         {!hideChrome && <DesktopSidebar />}
         <div className="flex flex-1 min-w-0 flex-col">
           {!hideChrome && <MobileTopBar />}
@@ -216,7 +217,7 @@ function RootComponent() {
             className={
               hideChrome
                 ? "flex-1 min-w-0"
-                : "flex-1 min-w-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-0"
+                : "flex-1 min-w-0 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8"
             }
           >
             <Outlet />

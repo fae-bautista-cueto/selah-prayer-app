@@ -34,16 +34,58 @@ function readBrokerReply(data: unknown, requestId: string): BrokerReply | null {
   };
 }
 
-/** Undefined when the browser blocks storage, so Supabase keeps the session in memory. */
-function safeLocalStorage(): Storage | undefined {
-  try {
-    const storage = localStorage;
-    // Storage at quota still holds a session to restore, so probe with a read.
-    storage.getItem('__lovable_storage_probe__');
-    return storage;
-  } catch {
-    return undefined;
-  }
+/**
+ * Resilient storage for mobile Safari / PWA standalone / private browsing:
+ * uses localStorage as primary persistence, mirrors to sessionStorage so OAuth
+ * redirects survive strict storage environments, and falls back to an in-memory
+ * Map if browser storage is blocked or full.
+ */
+const memoryFallback = new Map<string, string>();
+
+function safeLocalStorage(): PreviewAuthStorage {
+  return {
+    getItem(key: string): string | null {
+      try {
+        const val = localStorage.getItem(key);
+        if (val !== null) return val;
+      } catch {
+        // Blocked storage (e.g. strict iframe / Safari privacy)
+      }
+      try {
+        const sessionVal = sessionStorage.getItem(key);
+        if (sessionVal !== null) return sessionVal;
+      } catch {
+        // Ignore sessionStorage errors
+      }
+      return memoryFallback.get(key) ?? null;
+    },
+    setItem(key: string, value: string): void {
+      memoryFallback.set(key, value);
+      try {
+        localStorage.setItem(key, value);
+      } catch {
+        // Quota exceeded or blocked
+      }
+      try {
+        sessionStorage.setItem(key, value);
+      } catch {
+        // Ignore sessionStorage errors
+      }
+    },
+    removeItem(key: string): void {
+      memoryFallback.delete(key);
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // Ignore storage errors
+      }
+      try {
+        sessionStorage.removeItem(key);
+      } catch {
+        // Ignore storage errors
+      }
+    },
+  };
 }
 
 /**

@@ -1,7 +1,6 @@
 /**
- * Client-side persistence for local praying states and Supabase prayer list commitments
- * (Firebase users sync commitments directly to Firestore; this keeps Supabase users
- * and instant optimistic "Praying" badges seamlessly persisted across reloads).
+ * Client-side persistence for local praying states, prayer list commitments,
+ * and optimistic connection-request tracking across Prayer Map, Prayer Board, and Profile.
  */
 
 export type LocalCommitment = {
@@ -9,6 +8,10 @@ export type LocalCommitment = {
   days: 1 | 3 | 7;
   dailyReminder: boolean;
   createdAt: string;
+  lastPrayedAt?: string;
+  prayerMessage?: string;
+  prayerCategory?: string | null;
+  locationLabel?: string | null;
 };
 
 const PRAYING_KEY = "selah:praying-ids:v1";
@@ -44,12 +47,26 @@ export function markPrayingId(prayerId: string): Record<string, boolean> {
   return next;
 }
 
+export function unmarkPrayingId(prayerId: string): Record<string, boolean> {
+  const next = { ...loadPrayingIds() };
+  delete next[prayerId];
+  safeWrite(PRAYING_KEY, next);
+  return next;
+}
+
 export function loadConnectSentIds(): Record<string, boolean> {
   return safeRead<Record<string, boolean>>(CONNECT_SENT_KEY, {});
 }
 
 export function markConnectSentId(prayerId: string): Record<string, boolean> {
   const next = { ...loadConnectSentIds(), [prayerId]: true };
+  safeWrite(CONNECT_SENT_KEY, next);
+  return next;
+}
+
+export function removeConnectSentId(prayerId: string): Record<string, boolean> {
+  const next = { ...loadConnectSentIds() };
+  delete next[prayerId];
   safeWrite(CONNECT_SENT_KEY, next);
   return next;
 }
@@ -62,14 +79,40 @@ export function saveLocalCommitment(
   prayerId: string,
   days: 1 | 3 | 7,
   dailyReminder: boolean,
+  meta?: {
+    prayerMessage?: string;
+    prayerCategory?: string | null;
+    locationLabel?: string | null;
+  },
 ): Record<string, LocalCommitment> {
+  const existing = loadLocalCommitments()[prayerId];
+  const now = new Date().toISOString();
   const next: Record<string, LocalCommitment> = {
     ...loadLocalCommitments(),
     [prayerId]: {
       prayerId,
       days,
       dailyReminder,
-      createdAt: new Date().toISOString(),
+      createdAt: existing?.createdAt ?? now,
+      lastPrayedAt: now,
+      prayerMessage: meta?.prayerMessage ?? existing?.prayerMessage,
+      prayerCategory: meta?.prayerCategory ?? existing?.prayerCategory ?? null,
+      locationLabel: meta?.locationLabel ?? existing?.locationLabel ?? null,
+    },
+  };
+  safeWrite(COMMIT_KEY, next);
+  return next;
+}
+
+export function markCommitmentPrayedAgain(prayerId: string): Record<string, LocalCommitment> {
+  const all = loadLocalCommitments();
+  const existing = all[prayerId];
+  if (!existing) return all;
+  const next: Record<string, LocalCommitment> = {
+    ...all,
+    [prayerId]: {
+      ...existing,
+      lastPrayedAt: new Date().toISOString(),
     },
   };
   safeWrite(COMMIT_KEY, next);

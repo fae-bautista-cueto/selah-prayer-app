@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  Bookmark,
   BookMarked,
   BookOpen,
   Compass,
@@ -15,10 +16,12 @@ import {
   Search,
   Sparkles,
   User,
+  Users,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -28,6 +31,19 @@ import { SIGN_IN_ROUTE } from "@/lib/auth-flow";
 import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
 import { useAppLanguage } from "@/hooks/use-app-language";
 import { APP_LANGUAGE_OPTIONS, type Dictionary } from "@/lib/i18n";
+import { listMyConnections } from "@/lib/prayer.functions";
+
+function useIncomingConnectionsCount(): number {
+  const { user } = useAuth();
+  const fetchConnections = useServerFn(listMyConnections);
+  const { data } = useQuery({
+    queryKey: ["my-connections", user?.id],
+    enabled: Boolean(user?.id) && user?.provider !== "firebase",
+    staleTime: 30_000,
+    queryFn: () => fetchConnections(),
+  });
+  return data?.incoming.length ?? 0;
+}
 
 function useDisplayName() {
   const { user } = useAuth();
@@ -141,7 +157,7 @@ function AppLanguageToggle({ compact = false }: { compact?: boolean }) {
               type="button"
               onClick={() => setAppLanguage(opt.code)}
               className={cn(
-                "min-h-9 rounded-xl px-2 py-1 text-xs font-medium transition",
+                "min-h-11 md:min-h-9 rounded-xl px-2 py-1 text-xs font-medium whitespace-nowrap transition",
                 active
                   ? "bg-primary text-primary-foreground shadow-2xs"
                   : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground",
@@ -163,6 +179,7 @@ export function MobileTopBar() {
   const qc = useQueryClient();
   const { user, signOut } = useAuth();
   const { name, avatar } = useDisplayName();
+  const incomingConnections = useIncomingConnectionsCount();
   const { t } = useAppLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -210,24 +227,24 @@ export function MobileTopBar() {
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-border/80 bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur-lg md:hidden">
-        <div className="flex h-14 items-center justify-between gap-2 px-3 sm:px-4">
-          <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex h-14 items-center justify-between gap-2 px-4">
+          <div className="flex min-w-0 items-center gap-1">
             {!isOnTruthHome && (
               <button
                 type="button"
                 onClick={handleBack}
-                aria-label="Go back"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-foreground transition hover:bg-secondary active:scale-95"
+                aria-label={t.nav.back}
+                className="-ml-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground transition hover:bg-secondary active:scale-95"
               >
                 <ArrowLeft className="h-4.5 w-4.5" aria-hidden="true" />
               </button>
             )}
             <Link
               to="/truth"
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl px-1.5 text-base font-semibold tracking-tight text-foreground"
+              className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-1 text-base font-semibold tracking-tight text-foreground"
             >
-              <span>Selah</span>
-              <span className="text-border" aria-hidden="true">
+              <span className="shrink-0 whitespace-nowrap">Selah</span>
+              <span className="shrink-0 text-border" aria-hidden="true">
                 /
               </span>
               <span className="truncate text-sm font-medium text-muted-foreground">
@@ -240,9 +257,9 @@ export function MobileTopBar() {
             {!user && (
               <Link
                 to={SIGN_IN_ROUTE}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-secondary"
+                className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground transition hover:bg-secondary"
               >
-                <LogIn className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                <LogIn className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
                 <span>{t.nav.signIn}</span>
               </Link>
             )}
@@ -251,9 +268,9 @@ export function MobileTopBar() {
               onClick={() => setMenuOpen(true)}
               aria-label="Open navigation menu"
               aria-expanded={menuOpen}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border/90 bg-card px-3.5 py-1.5 text-xs font-medium text-foreground shadow-2xs transition hover:bg-secondary active:scale-95"
+              className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-border/90 bg-card px-3.5 py-2 text-xs font-medium text-foreground shadow-2xs transition hover:bg-secondary active:scale-95"
             >
-              <Menu className="h-4 w-4 text-primary" aria-hidden="true" />
+              <Menu className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <span>{t.nav.menu}</span>
             </button>
           </div>
@@ -270,7 +287,7 @@ export function MobileTopBar() {
           aria-label="Selah navigation"
         >
           <div
-            className="flex h-full w-[min(21rem,88vw)] flex-col bg-background shadow-2xl border-l border-border pt-[env(safe-area-inset-top)] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+            className="flex h-[100dvh] w-[min(21rem,88vw)] flex-col overflow-x-hidden bg-background shadow-2xl border-l border-border pt-[env(safe-area-inset-top)] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-border/70 px-4 py-3.5">
@@ -338,7 +355,15 @@ export function MobileTopBar() {
                             <Icon className="h-4 w-4" />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold leading-tight">{it.label}</p>
+                            <p className="inline-flex items-center gap-1.5 text-sm font-semibold leading-tight">
+                              <span>{it.label}</span>
+                              {it.to === "/profile" && incomingConnections > 0 && (
+                                <span
+                                  aria-label="Incoming connection requests"
+                                  className="h-2 w-2 shrink-0 rounded-full bg-primary"
+                                />
+                              )}
+                            </p>
                             <p className="mt-0.5 text-xs text-muted-foreground truncate">
                               {it.desc}
                             </p>
@@ -349,6 +374,46 @@ export function MobileTopBar() {
                   })}
                 </ul>
               </div>
+
+              {user && (
+                <div className="border-t border-border/70 pt-4">
+                  <p className="px-3 pb-2 text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                    Your Space
+                  </p>
+                  <ul className="space-y-1">
+                    <li>
+                      <Link
+                        to="/profile"
+                        search={{ tab: "connections" }}
+                        onClick={() => setMenuOpen(false)}
+                        className="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm text-foreground/85 hover:bg-secondary/70"
+                      >
+                        <span className="flex items-center gap-3">
+                          <Users className="h-4 w-4 text-muted-foreground" />
+                          <span>Connections</span>
+                        </span>
+                        {incomingConnections > 0 && (
+                          <span
+                            aria-label="Pending connection requests"
+                            className="h-2 w-2 shrink-0 rounded-full bg-primary"
+                          />
+                        )}
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        to="/profile"
+                        search={{ tab: "bookmarks" }}
+                        onClick={() => setMenuOpen(false)}
+                        className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm text-foreground/85 hover:bg-secondary/70"
+                      >
+                        <Bookmark className="h-4 w-4 text-muted-foreground" />
+                        <span>Saved Bookmarks</span>
+                      </Link>
+                    </li>
+                  </ul>
+                </div>
+              )}
 
               <div className="border-t border-border/70 pt-4">
                 <p className="px-3 pb-2 text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
@@ -429,6 +494,7 @@ export function MobileTopBar() {
 
 export function BottomNav() {
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const incomingConnections = useIncomingConnectionsCount();
   const { t } = useAppLanguage();
   const items = buildNavItems(t);
 
@@ -439,6 +505,7 @@ export function BottomNav() {
           {items.map((it) => {
             const active = isActive(path, it.to);
             const Icon = it.icon;
+            const showDot = it.to === "/profile" && incomingConnections > 0;
             return (
               <li key={it.to} className="min-w-0">
                 <Link
@@ -451,7 +518,18 @@ export function BottomNav() {
                       : "text-foreground/70 hover:text-foreground",
                   )}
                 >
-                  <Icon className="h-[18px] w-[18px] shrink-0" />
+                  <span className="relative inline-flex">
+                    <Icon className="h-[18px] w-[18px] shrink-0" />
+                    {showDot && (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "absolute -right-1 -top-0.5 h-2 w-2 rounded-full",
+                          active ? "bg-primary-foreground" : "bg-primary",
+                        )}
+                      />
+                    )}
+                  </span>
                   <span
                     className={cn(
                       "max-w-full truncate text-[10px] tracking-tight leading-none",
@@ -474,12 +552,13 @@ export function DesktopSidebar() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { user } = useAuth();
   const { name, avatar, email } = useDisplayName();
+  const incomingConnections = useIncomingConnectionsCount();
   const { t } = useAppLanguage();
   const items = buildNavItems(t);
   const first = (name ?? "").split(" ")[0] || null;
 
   return (
-    <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-border/60 px-5 py-8 sticky top-0 h-screen bg-background/75 backdrop-blur-md">
+    <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-border/60 px-5 py-8 sticky top-0 h-[100dvh] bg-background/75 backdrop-blur-md">
       <Link to="/truth" className="mb-6 px-3 text-xl font-semibold tracking-tight">
         Selah
       </Link>
@@ -502,19 +581,31 @@ export function DesktopSidebar() {
         {items.map((it) => {
           const active = isActive(path, it.to);
           const Icon = it.icon;
+          const showDot = it.to === "/profile" && incomingConnections > 0;
           return (
             <li key={it.to}>
               <Link
                 to={it.to}
                 className={cn(
-                  "flex items-center gap-3 rounded-full px-3 py-2 text-sm font-medium transition-all",
+                  "flex items-center justify-between gap-3 rounded-full px-3 py-2 text-sm font-medium transition-all",
                   active
                     ? "bg-gradient-cta text-primary-foreground shadow-soft"
                     : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
                 )}
               >
-                <Icon className="h-4 w-4" />
-                {it.label}
+                <span className="flex items-center gap-3">
+                  <Icon className="h-4 w-4" />
+                  {it.label}
+                </span>
+                {showDot && (
+                  <span
+                    aria-label="Incoming connection requests"
+                    className={cn(
+                      "h-2 w-2 shrink-0 rounded-full",
+                      active ? "bg-primary-foreground" : "bg-primary",
+                    )}
+                  />
+                )}
               </Link>
             </li>
           );

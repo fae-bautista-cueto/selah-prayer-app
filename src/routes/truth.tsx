@@ -8,16 +8,13 @@ import {
   ArrowRight,
   Bookmark,
   BookOpen,
-  Check,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Layers,
   Loader2,
   RefreshCw,
   Search,
   Sparkles,
-  Trash2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -45,6 +42,7 @@ import {
   TRIAL_LIMIT,
 } from "@/lib/trial";
 import { PassageResultCard } from "@/components/discover/PassageResultCard";
+import { SavedBookmarksList } from "@/components/discover/SavedBookmarksList";
 import {
   ChapterReaderDrawer,
   type ChapterReaderTarget,
@@ -136,9 +134,8 @@ function TruthPage() {
   const [showTour, setShowTour] = useState(false);
   const [chapterTarget, setChapterTarget] = useState<ChapterReaderTarget | null>(null);
   const [bookmarksOpen, setBookmarksOpen] = useState(false);
-  const [copiedBookmarkId, setCopiedBookmarkId] = useState<string | null>(null);
 
-  const { bookmarks, isBookmarked, toggleBookmark, removeBookmark } = useDiscoverBookmarks();
+  const { bookmarks, isBookmarked, toggleBookmark } = useDiscoverBookmarks();
 
   const requestCounterRef = useRef(0);
   const resultsTopRef = useRef<HTMLDivElement | null>(null);
@@ -457,29 +454,25 @@ function TruthPage() {
   }
 
   function handleToggleBookmark(item: DiscoverPassageItem) {
-    const nowSaved = toggleBookmark(item);
-    toast.success(
-      nowSaved
-        ? `Bookmarked ${item.reference} (${item.translationId.toUpperCase()})`
-        : `Removed ${item.reference} from bookmarks`,
-    );
-  }
-
-  async function handleCopyBookmark(
-    id: string,
-    reference: string,
-    text: string,
-    translationId: string,
-  ) {
-    try {
-      await navigator.clipboard.writeText(
-        `"${text}" — ${reference} (${translationId.toUpperCase()})`,
-      );
-      setCopiedBookmarkId(id);
-      toast.success(`Copied ${reference}`);
-      window.setTimeout(() => setCopiedBookmarkId(null), 1600);
-    } catch {
-      toast.error("Could not copy passage.");
+    const nowSaved = toggleBookmark(item, {
+      searchQuery: activeQuery || queryInput.trim() || undefined,
+    });
+    if (nowSaved) {
+      toast.success("Saved to your Bookmarks", {
+        description: `${item.reference} (${item.translationId.toUpperCase()})`,
+        action: {
+          label: "View",
+          onClick: () => {
+            if (user) {
+              void navigate({ to: "/profile", search: { tab: "bookmarks" } });
+            } else {
+              setBookmarksOpen(true);
+            }
+          },
+        },
+      });
+    } else {
+      toast.success(`Removed ${item.reference} from bookmarks`);
     }
   }
 
@@ -1121,73 +1114,13 @@ function TruthPage() {
           </DialogHeader>
 
           <div className="flex-1 overflow-y-auto px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-5">
-            {bookmarks.length === 0 ? (
-              <div className="py-12 text-center">
-                <Bookmark className="mx-auto h-7 w-7 text-muted-foreground/60" />
-                <p className="mt-3 text-sm font-medium text-foreground">{t.truth.noSavedTitle}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {t.truth.noSavedYet}
-                </p>
-              </div>
-            ) : (
-              <ul className="space-y-3.5 sm:space-y-4">
-                {bookmarks.map((bm) => (
-                  <li key={bm.id} className="rounded-2xl border border-border/75 bg-card/80 p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="min-w-0 font-display text-base font-medium text-foreground">
-                        {bm.reference}{" "}
-                        <span className="text-xs font-normal text-muted-foreground">
-                          · {bm.translationName} ({bm.translationId.toUpperCase()})
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removeBookmark(bm.id)}
-                        aria-label={`Remove ${bm.reference} bookmark`}
-                        className="-mr-1 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <p className="mt-2 text-sm leading-relaxed text-foreground/90">{bm.text}</p>
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBookmarksOpen(false);
-                          setChapterTarget({
-                            book: bm.book,
-                            bookName: bm.bookName,
-                            chapter: bm.chapter,
-                            highlightStartVerse: bm.startVerse,
-                            highlightEndVerse: bm.endVerse,
-                            translationId: bm.translationId,
-                          });
-                        }}
-                        className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-2 text-xs font-medium text-primary hover:bg-primary/15"
-                      >
-                        <BookOpen className="h-3.5 w-3.5" />
-                        {t.truth.readChapter}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleCopyBookmark(bm.id, bm.reference, bm.text, bm.translationId)
-                        }
-                        className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground hover:bg-secondary"
-                      >
-                        {copiedBookmarkId === bm.id ? (
-                          <Check className="h-3.5 w-3.5 text-success" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5 text-muted-foreground" />
-                        )}
-                        {copiedBookmarkId === bm.id ? t.truth.copied : t.truth.copy}
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <SavedBookmarksList
+              onOpenChapter={(target) => {
+                setBookmarksOpen(false);
+                setChapterTarget(target);
+              }}
+              onNavigateAway={() => setBookmarksOpen(false)}
+            />
           </div>
         </DialogContent>
       </Dialog>

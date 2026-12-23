@@ -105,6 +105,7 @@ export type Dictionary = {
     noSavedTitle: string;
     noSavedYet: string;
     readChapter: string;
+    readWholeTruth: string;
     copy: string;
     copied: string;
     bookmark: string;
@@ -489,6 +490,7 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       noSavedTitle: "No saved passages yet",
       noSavedYet: "Use the Bookmark button on any verse to keep passages close at hand.",
       readChapter: "Read chapter",
+      readWholeTruth: "Read the whole truth",
       copy: "Copy",
       copied: "Copied",
       bookmark: "Bookmark",
@@ -538,7 +540,7 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
     },
     bible: {
       eyebrow: "Bible",
-      heading: "Read the whole story.",
+      heading: "Read the whole truth.",
       readingIn: "Reading in",
       tapVersionHint: "Tap the selector above to switch language or Bible translation.",
       findBookPlaceholder: "Find a book…",
@@ -886,6 +888,7 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       noSavedTitle: "Ei tallennettuja kohtia vielä",
       noSavedYet: "Tallenna jakeita kirjanmerkillä, niin pidät ne aina lähelläsi.",
       readChapter: "Lue luku",
+      readWholeTruth: "Lue koko totuus",
       copy: "Kopioi",
       copied: "Kopioitu",
       bookmark: "Tallenna",
@@ -935,7 +938,7 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
     },
     bible: {
       eyebrow: "Raamattu",
-      heading: "Lue koko kertomus.",
+      heading: "Lue koko totuus.",
       readingIn: "Valittu käännös:",
       tapVersionHint: "Vaihda Raamatun kieli tai käännös yläpuolelta.",
       findBookPlaceholder: "Etsi kirjaa…",
@@ -1282,6 +1285,7 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       noSavedTitle: "Wala pang naka-save na talata",
       noSavedYet: "Pindutin ang Bookmark sa anumang talata para ma-save dito.",
       readChapter: "Basahin ang kabanata",
+      readWholeTruth: "Basahin ang buong katotohanan",
       copy: "Kopyahin",
       copied: "Nakopya",
       bookmark: "I-save",
@@ -1331,7 +1335,7 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
     },
     bible: {
       eyebrow: "Bibliya",
-      heading: "Basahin ang buong kuwento.",
+      heading: "Basahin ang buong katotohanan.",
       readingIn: "Binabasa sa",
       tapVersionHint: "Pindutin sa itaas para pumili ng wika o salin ng Bibliya.",
       findBookPlaceholder: "Maghanap ng aklat…",

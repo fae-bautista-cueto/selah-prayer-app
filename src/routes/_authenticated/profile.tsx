@@ -36,6 +36,10 @@ import {
 } from "@/lib/onboarding.functions";
 import { submitFeedback } from "@/lib/feedback.functions";
 import { ProfileIdentityCard } from "@/components/profile/ProfileIdentityCard";
+import {
+  ProfileActivitySection,
+  type ProfileActivityTab,
+} from "@/components/profile/ProfileActivitySection";
 import { PWAInstallButton } from "@/components/pwa/PWAInstallButton";
 import { GUEST_KEY, ONBOARDED_KEY } from "@/components/onboarding/OnboardingLayout";
 import { resetTrial } from "@/lib/trial";
@@ -44,13 +48,29 @@ import { useAppLanguage } from "@/hooks/use-app-language";
 import { APP_LANGUAGE_OPTIONS, type Dictionary } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
+const VALID_TABS: readonly ProfileActivityTab[] = [
+  "commitments",
+  "encouragements",
+  "prayers",
+  "connections",
+  "bookmarks",
+];
+
 export const Route = createFileRoute("/_authenticated/profile")({
+  validateSearch: (search: Record<string, unknown>): { tab?: ProfileActivityTab } => {
+    const raw = typeof search.tab === "string" ? search.tab : undefined;
+    if (raw && (VALID_TABS as readonly string[]).includes(raw)) {
+      return { tab: raw as ProfileActivityTab };
+    }
+    return {};
+  },
   component: ProfilePage,
 });
 
 function ProfilePage() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
+  const search = Route.useSearch();
   const qc = useQueryClient();
   const getStats = useServerFn(getMyStats);
   const sendFeedback = useServerFn(submitFeedback);
@@ -176,6 +196,17 @@ function ProfilePage() {
           provider={user.provider}
           initialDisplayName={user.displayName}
           initialAvatarUrl={user.avatarUrl}
+        />
+      )}
+
+      {user && (
+        <ProfileActivitySection
+          userId={user.id}
+          isFirebase={isFirebase}
+          initialTab={search.tab}
+          onTabChange={(tab) => {
+            void navigate({ to: "/profile", search: { tab }, replace: true });
+          }}
         />
       )}
 
@@ -365,7 +396,7 @@ function ProfilePage() {
             <select
               value={fbCat}
               onChange={(e) => setFbCat(e.target.value as typeof fbCat)}
-              className="w-full min-h-11 rounded-full border border-border bg-card px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full min-h-11 rounded-full border border-border bg-card px-4 py-2 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             >
               <option value="bug">{t.profile.feedbackBug}</option>
               <option value="feature">{t.profile.feedbackFeature}</option>
@@ -377,7 +408,7 @@ function ProfilePage() {
               onChange={(e) => setFbBody(e.target.value)}
               rows={4}
               placeholder={t.profile.feedbackPlaceholder}
-              className="w-full rounded-2xl border border-border bg-card p-3 text-sm leading-relaxed resize-none focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full rounded-2xl border border-border bg-card p-3 text-base sm:text-sm leading-relaxed resize-none focus:outline-none focus:ring-2 focus:ring-ring"
             />
             <div className="flex gap-2 justify-end">
               <button

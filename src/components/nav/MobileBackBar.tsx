@@ -59,12 +59,12 @@ export function MobileBackBar({
   };
 
   return (
-    <div className={cn("flex items-center justify-between gap-3", className)}>
+    <div className={cn("flex min-w-0 items-center justify-between gap-3", className)}>
       <button
         type="button"
         onClick={handleBack}
         aria-label={resolvedLabel}
-        className="inline-flex min-h-11 -ml-2 items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary/70 hover:text-foreground active:scale-[0.98]"
+        className="inline-flex min-h-11 min-w-0 max-w-full -ml-2 items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary/70 hover:text-foreground active:scale-[0.98]"
       >
         <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span className="truncate">{resolvedLabel}</span>

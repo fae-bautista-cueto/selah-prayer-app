@@ -230,16 +230,16 @@ export function PassageResultCard({
                 highlightEndVerse: item.endVerse,
               })
             }
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-2 text-xs font-medium text-primary transition hover:bg-primary/15"
+            className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/10 px-3.5 py-2 text-xs font-medium text-primary transition hover:bg-primary/15"
           >
-            <BookOpen className="h-3.5 w-3.5" />
-            {t.truth.readChapter}
+            <BookOpen className="h-3.5 w-3.5 shrink-0" />
+            <span>{t.truth.readWholeTruth}</span>
           </button>
 
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border/80 bg-background/80 px-3.5 py-2 text-xs font-medium text-foreground/85 transition hover:bg-secondary"
+            className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-border/80 bg-background/80 px-3.5 py-2 text-xs font-medium text-foreground/85 transition hover:bg-secondary"
           >
             {copied ? (
               <Check className="h-3.5 w-3.5 text-success" />
@@ -253,7 +253,7 @@ export function PassageResultCard({
             type="button"
             onClick={() => onToggleBookmark(item)}
             className={cn(
-              "inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition",
+              "inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-xs font-medium transition",
               isBookmarked
                 ? "border-primary/40 bg-primary/10 text-primary"
                 : "border-border/80 bg-background/80 text-foreground/85 hover:bg-secondary",

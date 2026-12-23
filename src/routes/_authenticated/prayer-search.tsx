@@ -24,9 +24,11 @@ import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 import {
   createPrayerRequest,
+  listMyConnections,
   listPrayerRequests,
   markPrayerAnswered,
   offerPrayer,
+  removePrayerOffered,
   removePrayerRequest,
   requestConnect,
   respondToRequest,
@@ -54,6 +56,7 @@ import {
   markPrayingId,
   removeLocalCommitment,
   saveLocalCommitment,
+  unmarkPrayingId,
   type LocalCommitment,
 } from "@/lib/prayer-commitments";
 import { countryAtLatLng } from "@/components/prayer/PrayerWorldMap";
@@ -110,8 +113,10 @@ function PrayerSearchPage() {
   const markAns = useServerFn(markPrayerAnswered);
   const removePrayer = useServerFn(removePrayerRequest);
   const pray = useServerFn(offerPrayer);
+  const unpray = useServerFn(removePrayerOffered);
   const respond = useServerFn(respondToRequest);
   const connect = useServerFn(requestConnect);
+  const getConnections = useServerFn(listMyConnections);
 
   const [query, setQuery] = useState("");
   const [viewTab, setViewTab] = useState<ViewTab>("all");
@@ -146,6 +151,13 @@ function PrayerSearchPage() {
     setConnectSentIds(loadConnectSentIds());
     setLocalCommitments(loadLocalCommitments());
   }, []);
+
+  const { data: myConnections } = useQuery({
+    queryKey: ["my-connections", user?.id],
+    enabled: Boolean(user?.id) && !isFirebase,
+    staleTime: 30_000,
+    queryFn: () => getConnections(),
+  });
 
   useEffect(() => {
     if (!composerOpen && !responsesTarget) return;
@@ -283,6 +295,7 @@ function PrayerSearchPage() {
     onSuccess: () => {
       toast.success("Encouragement sent — the poster will see it for approval.");
       setEncourageTarget(null);
+      qc.invalidateQueries({ queryKey: ["my-prayer-activity"] });
     },
     onError: (e: Error) => toast.error(e.message || "Couldn't send encouragement."),
   });
@@ -311,15 +324,33 @@ function PrayerSearchPage() {
       } else {
         await pray({ data: { requestId: target.id } }).catch(() => {});
       }
-      return { id: target.id, days, dailyReminder };
+      const locationLabel =
+        target.lat !== null && target.lng !== null
+          ? resolveCountryLabel(target.lat, target.lng)
+          : null;
+      return {
+        id: target.id,
+        days,
+        dailyReminder,
+        prayerMessage: target.message,
+        prayerCategory: target.category,
+        locationLabel,
+      };
     },
-    onSuccess: ({ id, days, dailyReminder }) => {
-      setLocalCommitments(saveLocalCommitment(id, days, dailyReminder));
+    onSuccess: ({ id, days, dailyReminder, prayerMessage, prayerCategory, locationLabel }) => {
+      setLocalCommitments(
+        saveLocalCommitment(id, days, dailyReminder, {
+          prayerMessage,
+          prayerCategory,
+          locationLabel,
+        }),
+      );
       setPrayingIds(markPrayingId(id));
       toast.success(`Saved to your prayer list for ${days} ${days === 1 ? "day" : "days"}.`);
       setCommitTarget(null);
       qc.invalidateQueries({ queryKey: ["prayer-commitments"] });
       qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+      qc.invalidateQueries({ queryKey: ["my-prayer-activity"] });
       qc.invalidateQueries({ queryKey: ["my-stats"] });
     },
     onError: (e: Error) => toast.error(e.message || "Couldn't save commitment."),
@@ -329,21 +360,25 @@ function PrayerSearchPage() {
     mutationFn: async (prayerId: string) => {
       if (isFirebase && user) {
         await removeFirebasePrayerCommitment(user.id, prayerId);
+      } else {
+        await unpray({ data: { requestId: prayerId } }).catch(() => {});
       }
       return prayerId;
     },
     onSuccess: (prayerId) => {
       setLocalCommitments(removeLocalCommitment(prayerId));
+      setPrayingIds(unmarkPrayingId(prayerId));
       toast.success("Removed from your prayer list.");
       setCommitTarget(null);
       qc.invalidateQueries({ queryKey: ["prayer-commitments"] });
+      qc.invalidateQueries({ queryKey: ["my-prayer-activity"] });
       qc.invalidateQueries({ queryKey: ["my-stats"] });
     },
     onError: (e: Error) => toast.error(e.message || "Couldn't update prayer list."),
   });
 
   const connectMut = useMutation({
-    mutationFn: async (target: BoardPrayerRow) => {
+    mutationFn: async ({ target, note }: { target: BoardPrayerRow; note?: string }) => {
       if (isFirebase && user) {
         const ownerId = target.ownerId ?? target.user_id;
         if (!ownerId) throw new Error("This request is anonymous.");
@@ -355,13 +390,15 @@ function PrayerSearchPage() {
         });
         return target.id;
       }
-      await connect({ data: { requestId: target.id } });
+      await connect({ data: { requestId: target.id, note } });
       return target.id;
     },
     onSuccess: (prayerId) => {
       setConnectSentIds(markConnectSentId(prayerId));
       toast.success("Connection request sent. Nothing opens unless they opt in too.");
       setConnectTarget(null);
+      qc.invalidateQueries({ queryKey: ["my-connections"] });
+      qc.invalidateQueries({ queryKey: ["my-prayer-activity"] });
     },
     onError: (e: Error) => toast.error(e.message || "Couldn't send connection request."),
   });
@@ -760,7 +797,10 @@ function PrayerSearchPage() {
               const isPraying = Boolean(prayingIds[r.id]);
               const isPrayingThis = prayingBusyId === r.id && prayMut.isPending;
               const commitment = commitmentMap[r.id];
-              const isConnectSent = Boolean(connectSentIds[r.id]);
+              const serverConnStatus = myConnections?.byPrayerId?.[r.id];
+              const isConnected = serverConnStatus === "accepted";
+              const isConnectSent =
+                isConnected || serverConnStatus === "pending" || Boolean(connectSentIds[r.id]);
               const showOpenToConnect = isFirebase
                 ? Boolean(r.openToConnect && !r.anonymous)
                 : Boolean(!r.anonymous);
@@ -957,14 +997,22 @@ function PrayerSearchPage() {
                             disabled={isConnectSent}
                             onClick={() => setConnectTarget(r)}
                             className={cn(
-                              "inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap",
-                              isConnectSent
-                                ? "border-border bg-secondary/70 text-muted-foreground"
-                                : "border-amber-500/35 bg-amber-500/10 text-amber-800 hover:bg-amber-500/18 dark:text-amber-300",
+                              "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap",
+                              isConnected
+                                ? "border-success/35 bg-success/10 text-success"
+                                : isConnectSent
+                                  ? "border-border bg-secondary/70 text-muted-foreground"
+                                  : "border-amber-500/35 bg-amber-500/10 text-amber-800 hover:bg-amber-500/18 dark:text-amber-300",
                             )}
                           >
                             <Handshake className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{isConnectSent ? t.prayerBoard.sent : t.prayerBoard.connect}</span>
+                            <span>
+                              {isConnected
+                                ? t.prayerSheets.connected
+                                : isConnectSent
+                                  ? t.prayerBoard.requestSent
+                                  : t.prayerBoard.openToConnecting}
+                            </span>
                           </button>
                         )}
                       </div>
@@ -1201,9 +1249,10 @@ function PrayerSearchPage() {
       <ConnectRequestSheet
         open={Boolean(connectTarget)}
         busy={connectMut.isPending}
+        prayerPreview={connectTarget?.message}
         onClose={() => setConnectTarget(null)}
-        onConfirm={() => {
-          if (connectTarget) connectMut.mutate(connectTarget);
+        onConfirm={(note) => {
+          if (connectTarget) connectMut.mutate({ target: connectTarget, note });
         }}
       />
 

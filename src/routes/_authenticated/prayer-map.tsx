@@ -2,8 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
+  listMyConnections,
   listPrayerRequests,
   offerPrayer,
+  removePrayerOffered,
   createPrayerRequest,
   markPrayerAnswered,
   removePrayerRequest,
@@ -34,6 +36,7 @@ import {
   markPrayingId,
   removeLocalCommitment,
   saveLocalCommitment,
+  unmarkPrayingId,
   type LocalCommitment,
 } from "@/lib/prayer-commitments";
 import { useAuth } from "@/hooks/use-auth";
@@ -109,12 +112,14 @@ function PrayerMapPage() {
   const countries = useCountries();
   const list = useServerFn(listPrayerRequests);
   const pray = useServerFn(offerPrayer);
+  const unpray = useServerFn(removePrayerOffered);
   const create = useServerFn(createPrayerRequest);
   const update = useServerFn(updatePrayerRequest);
   const markAns = useServerFn(markPrayerAnswered);
   const remove = useServerFn(removePrayerRequest);
   const respond = useServerFn(respondToRequest);
   const connect = useServerFn(requestConnect);
+  const getConnections = useServerFn(listMyConnections);
   const report = useServerFn(reportContent);
   const qc = useQueryClient();
 
@@ -159,6 +164,13 @@ function PrayerMapPage() {
     setConnectSentIds(loadConnectSentIds());
     setLocalCommitments(loadLocalCommitments());
   }, []);
+
+  const { data: myConnections } = useQuery({
+    queryKey: ["my-connections", user?.id],
+    enabled: Boolean(user?.id) && user?.provider !== "firebase",
+    staleTime: 30_000,
+    queryFn: () => getConnections(),
+  });
 
   useEffect(() => {
     if (!openMenu) return;
@@ -345,6 +357,7 @@ function PrayerMapPage() {
     onSuccess: () => {
       toast.success("Encouragement sent — the poster will see it for approval.");
       setEncourageTarget(null);
+      qc.invalidateQueries({ queryKey: ["my-prayer-activity"] });
     },
     onError: (e: Error) => toast.error(e.message || "Couldn't send encouragement."),
   });
@@ -373,15 +386,33 @@ function PrayerMapPage() {
       } else {
         await pray({ data: { requestId: target.id } }).catch(() => {});
       }
-      return { id: target.id, days, dailyReminder };
+      const locationLabel =
+        target.lat !== null && target.lng !== null
+          ? resolvePrayerCountry(target.lat, target.lng)
+          : null;
+      return {
+        id: target.id,
+        days,
+        dailyReminder,
+        prayerMessage: target.message,
+        prayerCategory: target.category,
+        locationLabel,
+      };
     },
-    onSuccess: ({ id, days, dailyReminder }) => {
-      setLocalCommitments(saveLocalCommitment(id, days, dailyReminder));
+    onSuccess: ({ id, days, dailyReminder, prayerMessage, prayerCategory, locationLabel }) => {
+      setLocalCommitments(
+        saveLocalCommitment(id, days, dailyReminder, {
+          prayerMessage,
+          prayerCategory,
+          locationLabel,
+        }),
+      );
       setPrayingIds(markPrayingId(id));
       toast.success(`Saved to your prayer list for ${days} ${days === 1 ? "day" : "days"}.`);
       setCommitTarget(null);
       qc.invalidateQueries({ queryKey: ["prayer-commitments"] });
       qc.invalidateQueries({ queryKey: ["prayer-requests"] });
+      qc.invalidateQueries({ queryKey: ["my-prayer-activity"] });
       qc.invalidateQueries({ queryKey: ["my-stats"] });
     },
     onError: (e: Error) => toast.error(e.message || "Couldn't save commitment."),
@@ -391,21 +422,25 @@ function PrayerMapPage() {
     mutationFn: async (prayerId: string) => {
       if (isFirebase && user) {
         await removeFirebasePrayerCommitment(user.id, prayerId);
+      } else {
+        await unpray({ data: { requestId: prayerId } }).catch(() => {});
       }
       return prayerId;
     },
     onSuccess: (prayerId) => {
       setLocalCommitments(removeLocalCommitment(prayerId));
+      setPrayingIds(unmarkPrayingId(prayerId));
       toast.success("Removed from your prayer list.");
       setCommitTarget(null);
       qc.invalidateQueries({ queryKey: ["prayer-commitments"] });
+      qc.invalidateQueries({ queryKey: ["my-prayer-activity"] });
       qc.invalidateQueries({ queryKey: ["my-stats"] });
     },
     onError: (e: Error) => toast.error(e.message || "Couldn't update prayer list."),
   });
 
   const connectMut = useMutation({
-    mutationFn: async (target: MapPrayerRow) => {
+    mutationFn: async ({ target, note }: { target: MapPrayerRow; note?: string }) => {
       if (isFirebase && user) {
         const ownerId = target.ownerId ?? target.user_id;
         if (!ownerId) throw new Error("This request is anonymous.");
@@ -417,13 +452,15 @@ function PrayerMapPage() {
         });
         return target.id;
       }
-      await connect({ data: { requestId: target.id } });
+      await connect({ data: { requestId: target.id, note } });
       return target.id;
     },
     onSuccess: (prayerId) => {
       setConnectSentIds(markConnectSentId(prayerId));
       toast.success("Connection request sent. Nothing opens unless they opt in too.");
       setConnectTarget(null);
+      qc.invalidateQueries({ queryKey: ["my-connections"] });
+      qc.invalidateQueries({ queryKey: ["my-prayer-activity"] });
     },
     onError: (e: Error) => toast.error(e.message || "Couldn't send connection request."),
   });
@@ -864,7 +901,10 @@ function PrayerMapPage() {
               const isOwn = Boolean(user?.id && r.user_id === user.id);
               const isPraying = Boolean(prayingIds[r.id]);
               const commitment = commitmentMap[r.id];
-              const isConnectSent = Boolean(connectSentIds[r.id]);
+              const serverConnStatus = myConnections?.byPrayerId?.[r.id];
+              const isConnected = serverConnStatus === "accepted";
+              const isConnectSent =
+                isConnected || serverConnStatus === "pending" || Boolean(connectSentIds[r.id]);
               const showConnect = isFirebase
                 ? Boolean(r.openToConnect && !r.anonymous)
                 : Boolean(!r.anonymous);
@@ -1102,17 +1142,21 @@ function PrayerMapPage() {
                           disabled={isConnectSent}
                           onClick={() => setConnectTarget(r)}
                           className={cn(
-                            "inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition",
-                            isConnectSent
-                              ? "border-border bg-secondary text-muted-foreground"
-                              : "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300 hover:bg-amber-500/15",
+                            "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition",
+                            isConnected
+                              ? "border-success/35 bg-success/10 text-success"
+                              : isConnectSent
+                                ? "border-border bg-secondary text-muted-foreground"
+                                : "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300 hover:bg-amber-500/15",
                           )}
                         >
                           <Handshake className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>
-                            {isConnectSent
-                              ? t.prayerBoard.requestSent
-                              : t.prayerBoard.openToConnecting}
+                            {isConnected
+                              ? t.prayerSheets.connected
+                              : isConnectSent
+                                ? t.prayerBoard.requestSent
+                                : t.prayerBoard.openToConnecting}
                           </span>
                         </button>
                       )}
@@ -1377,7 +1421,12 @@ function PrayerMapPage() {
           const isOwn = Boolean(user?.id && activeSelected.user_id === user.id);
           const isPraying = Boolean(prayingIds[activeSelected.id]);
           const commitment = commitmentMap[activeSelected.id];
-          const isConnectSent = Boolean(connectSentIds[activeSelected.id]);
+          const serverConnStatus = myConnections?.byPrayerId?.[activeSelected.id];
+          const isConnected = serverConnStatus === "accepted";
+          const isConnectSent =
+            isConnected ||
+            serverConnStatus === "pending" ||
+            Boolean(connectSentIds[activeSelected.id]);
           const showConnect = isFirebase
             ? Boolean(activeSelected.openToConnect && !activeSelected.anonymous)
             : Boolean(!activeSelected.anonymous);
@@ -1504,17 +1553,21 @@ function PrayerMapPage() {
                         disabled={isConnectSent}
                         onClick={() => setConnectTarget(activeSelected)}
                         className={cn(
-                          "inline-flex min-h-10 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium",
-                          isConnectSent
-                            ? "border-border bg-secondary text-muted-foreground"
-                            : "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+                          "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium",
+                          isConnected
+                            ? "border-success/35 bg-success/10 text-success"
+                            : isConnectSent
+                              ? "border-border bg-secondary text-muted-foreground"
+                              : "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300",
                         )}
                       >
                         <Handshake className="h-3.5 w-3.5" />
                         <span>
-                          {isConnectSent
-                            ? t.prayerBoard.requestSent
-                            : t.prayerBoard.openToConnecting}
+                          {isConnected
+                            ? t.prayerSheets.connected
+                            : isConnectSent
+                              ? t.prayerBoard.requestSent
+                              : t.prayerBoard.openToConnecting}
                         </span>
                       </button>
                     )}
@@ -1622,9 +1675,10 @@ function PrayerMapPage() {
       <ConnectRequestSheet
         open={Boolean(connectTarget)}
         busy={connectMut.isPending}
+        prayerPreview={connectTarget?.message}
         onClose={() => setConnectTarget(null)}
-        onConfirm={() => {
-          if (connectTarget) connectMut.mutate(connectTarget);
+        onConfirm={(note) => {
+          if (connectTarget) connectMut.mutate({ target: connectTarget, note });
         }}
       />
 

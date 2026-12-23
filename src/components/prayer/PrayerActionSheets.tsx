@@ -300,15 +300,23 @@ export function CommitPrayerSheet({
 export function ConnectRequestSheet({
   open,
   busy,
+  prayerPreview,
   onClose,
   onConfirm,
 }: {
   open: boolean;
   busy: boolean;
+  prayerPreview?: string;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: (note?: string) => void;
 }) {
   const { t } = useAppLanguage();
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    if (!open) setNote("");
+  }, [open]);
+
   if (!open) return null;
 
   return (
@@ -336,6 +344,27 @@ export function ConnectRequestSheet({
         {t.prayerSheets.connectDesc}
       </p>
 
+      {prayerPreview && (
+        <div className="rounded-2xl border border-border/70 bg-secondary/40 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
+          <span className="line-clamp-2 italic">&ldquo;{prayerPreview}&rdquo;</span>
+        </div>
+      )}
+
+      <div className="space-y-1.5">
+        <label htmlFor="connect-intro-note" className="text-xs font-medium text-muted-foreground">
+          Optional short note
+        </label>
+        <textarea
+          id="connect-intro-note"
+          rows={2}
+          maxLength={300}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="e.g., Praying alongside you for this…"
+          className="w-full rounded-2xl border border-border bg-card p-3 text-base sm:text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+        />
+      </div>
+
       <ul className="space-y-2.5 rounded-2xl border border-border/70 bg-background/60 p-3.5 text-xs leading-relaxed text-muted-foreground">
         <li className="flex items-start gap-2.5">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -351,7 +380,7 @@ export function ConnectRequestSheet({
         <button
           type="button"
           disabled={busy}
-          onClick={onConfirm}
+          onClick={() => onConfirm(note.trim() || undefined)}
           className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-amber-600 px-5 py-2.5 text-sm font-medium text-white shadow-soft transition-colors hover:bg-amber-700 disabled:opacity-50"
         >
           <Handshake className="h-4 w-4" />
