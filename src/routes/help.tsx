@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { MobileBackBar } from "@/components/nav/MobileBackBar";
 
 export const Route = createFileRoute("/help")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "Help & FAQ — Selah" },

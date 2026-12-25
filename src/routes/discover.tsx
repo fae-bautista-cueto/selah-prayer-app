@@ -6,6 +6,7 @@ type DiscoverRedirectSearch = {
 };
 
 export const Route = createFileRoute("/discover")({
+  staticData: { sitemap: false },
   validateSearch: (search: Record<string, unknown>): DiscoverRedirectSearch => ({
     q: typeof search.q === "string" && search.q.trim() ? search.q.trim() : undefined,
     translation:

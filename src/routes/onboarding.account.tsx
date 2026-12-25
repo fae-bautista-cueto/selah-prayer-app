@@ -22,6 +22,7 @@ import {
 import { MobileBackBar } from "@/components/nav/MobileBackBar";
 
 export const Route = createFileRoute("/onboarding/account")({
+  staticData: { sitemap: false },
   component: Page,
 });
 

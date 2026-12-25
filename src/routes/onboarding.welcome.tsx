@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Sparkles } from "lucide-react";
 
 export const Route = createFileRoute("/onboarding/welcome")({
+  staticData: { sitemap: false },
   head: () => ({ meta: [{ title: "Welcome to Selah" }] }),
   component: WelcomePage,
 });

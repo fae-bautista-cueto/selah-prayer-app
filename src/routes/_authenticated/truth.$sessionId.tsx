@@ -24,6 +24,7 @@ function resolveChapterLink(ref: string | null | undefined): { book: string; cha
 }
 
 export const Route = createFileRoute("/_authenticated/truth/$sessionId")({
+  staticData: { sitemap: false },
   component: TruthSession,
   errorComponent: ({ error, reset }) => (
     <div className="mx-auto max-w-md p-8 text-center space-y-4">

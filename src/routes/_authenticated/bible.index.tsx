@@ -17,6 +17,7 @@ type BibleSearch = {
 };
 
 export const Route = createFileRoute("/_authenticated/bible/")({
+  staticData: { sitemap: false },
   validateSearch: (search: Record<string, unknown>): BibleSearch => ({
     tab: search.tab === "bookmarks" ? "bookmarks" : search.tab === "books" ? "books" : undefined,
   }),

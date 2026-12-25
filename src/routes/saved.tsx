@@ -18,6 +18,7 @@ import {
 } from "@/components/discover/ChapterReaderDrawer";
 
 export const Route = createFileRoute("/saved")({
+  staticData: { sitemap: false },
   head: () => ({
     meta: [
       { title: "Saved — Selah" },

@@ -58,6 +58,7 @@ function cachedToTranslatedData(
 }
 
 export const Route = createFileRoute("/_authenticated/bible/$book/$chapter")({
+  staticData: { sitemap: false },
   loader: ({ params }) => {
     const book = findBook(params.book);
     const chapter = Number(params.chapter);

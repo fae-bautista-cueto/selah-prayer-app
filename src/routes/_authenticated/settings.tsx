@@ -54,6 +54,7 @@ import { useNotifications } from "@/hooks/use-notifications";
 import { NotificationCenterSheet } from "@/components/notifications/NotificationCenterSheet";
 
 export const Route = createFileRoute("/_authenticated/settings")({
+  staticData: { sitemap: false },
   head: () => ({
     meta: [
       { title: "Settings — Selah" },

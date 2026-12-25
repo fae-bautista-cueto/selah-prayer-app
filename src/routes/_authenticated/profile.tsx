@@ -16,6 +16,7 @@ const VALID_TABS: readonly ProfileActivityTab[] = [
 ];
 
 export const Route = createFileRoute("/_authenticated/profile")({
+  staticData: { sitemap: false },
   validateSearch: (
     search: Record<string, unknown>,
   ): { tab?: ProfileActivityTab; prayerId?: string } => {

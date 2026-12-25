@@ -11,6 +11,7 @@ import {
 import { HOME_ROUTE, NEW_USER_ONBOARDING_ROUTE, SIGN_IN_ROUTE, markSignedInState } from "@/lib/auth-flow";
 
 export const Route = createFileRoute("/")({
+  staticData: { sitemap: false },
   head: () => ({
     meta: [
       { title: "Selah — A quiet place for honest faith" },

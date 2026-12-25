@@ -61,6 +61,7 @@ type TruthSearchParams = {
 };
 
 export const Route = createFileRoute("/truth")({
+  staticData: { sitemap: true },
   validateSearch: (search: Record<string, unknown>): TruthSearchParams => ({
     q: typeof search.q === "string" && search.q.trim() ? search.q.trim() : undefined,
     translation:

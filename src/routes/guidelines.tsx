@@ -3,6 +3,7 @@ import { Heart, Shield, Users, MessageCircle, EyeOff, AlertTriangle, Sparkles } 
 import { MobileBackBar } from "@/components/nav/MobileBackBar";
 
 export const Route = createFileRoute("/guidelines")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "Community Guidelines — Selah" },

@@ -55,6 +55,7 @@ const VALID_TABS: readonly ProfileActivityTab[] = [
 ];
 
 export const Route = createFileRoute("/_authenticated/home")({
+  staticData: { sitemap: false },
   head: () => ({
     meta: [
       { title: "Home — Selah" },

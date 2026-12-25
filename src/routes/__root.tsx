@@ -107,9 +107,11 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  staticData: { sitemap: false },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
+      { name: "google-site-verification", content: "s5eZlLvnauvtRaBm31v4RmPwt9hSTqHY8OhmhcpVYZw" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "referrer", content: "strict-origin-when-cross-origin" },
       { title: "Selah — Truth and prayer in moments of need" },

@@ -8,6 +8,7 @@ import { HOME_ROUTE, SIGN_IN_ROUTE, markSignedInState } from "@/lib/auth-flow";
 import { MobileBackBar } from "@/components/nav/MobileBackBar";
 
 export const Route = createFileRoute("/onboarding/tour")({
+  staticData: { sitemap: false },
   head: () => ({ meta: [{ title: "Welcome — Selah" }] }),
   component: TourPage,
 });

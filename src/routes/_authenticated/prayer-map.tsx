@@ -101,6 +101,7 @@ import {
 } from "@/components/prayer/PrayerActionSheets";
 
 export const Route = createFileRoute("/_authenticated/prayer-map")({
+  staticData: { sitemap: false },
   component: PrayerMapPage,
 });
 

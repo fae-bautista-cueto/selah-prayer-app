@@ -9,6 +9,7 @@ import { saveExtendedNotificationSettings } from "@/lib/notifications";
 import { writeOnboarding } from "@/components/onboarding/OnboardingLayout";
 
 export const Route = createFileRoute("/onboarding/notifications")({
+  staticData: { sitemap: false },
   head: () => ({
     meta: [{ title: "Quiet Notifications — Selah" }],
   }),

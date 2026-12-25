@@ -5,6 +5,7 @@ import { SIGN_IN_ROUTE } from "@/lib/auth-flow";
 import { LoadingScreen } from "@/components/LoadingScreen";
 
 export const Route = createFileRoute("/_authenticated")({
+  staticData: { sitemap: "exclude-subtree" },
   // The shared account session lives in client-side storage, so checking auth
   // after hydration avoids SSR mismatches while gating routes.
   component: AuthenticatedLayout,

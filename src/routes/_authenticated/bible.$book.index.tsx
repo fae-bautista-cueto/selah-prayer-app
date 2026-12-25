@@ -4,6 +4,7 @@ import { MobileBackBar } from "@/components/nav/MobileBackBar";
 import { useAppLanguage } from "@/hooks/use-app-language";
 
 export const Route = createFileRoute("/_authenticated/bible/$book/")({
+  staticData: { sitemap: false },
   loader: ({ params }) => {
     const book = findBook(params.book);
     if (!book) throw notFound();
