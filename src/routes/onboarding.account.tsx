@@ -198,7 +198,7 @@ function Page() {
       <div className="min-h-[100dvh] flex flex-col px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] md:px-8 max-w-md mx-auto w-full animate-fade-in">
         <MobileBackBar label="Back to Truth" fallbackTo="/truth" preferHistory={false} />
         <div className="flex-1 flex flex-col justify-center space-y-3 text-center">
-          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
+          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">Selah Guided Way</p>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px] md:text-[32px] md:leading-[1.18]">
             Check your email.
           </h1>
@@ -222,12 +222,12 @@ function Page() {
       <MobileBackBar label="Back to Truth" fallbackTo="/truth" preferHistory={false} />
       <div className="flex-1 flex flex-col justify-center space-y-6 py-4">
         <div className="space-y-2">
-          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
+          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">Selah Guided Way</p>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px] md:text-[32px] md:leading-[1.18] text-balance">
             Create your free account.
           </h1>
           <p className="text-muted-foreground text-sm">
-            Keep your verses, prayers, and reflections in one quiet place.
+            Keep your saved Scripture, connections, and prayer commitments in one quiet place.
           </p>
         </div>
 

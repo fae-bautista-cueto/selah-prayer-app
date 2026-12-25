@@ -90,8 +90,7 @@ import {
 } from "@/components/prayer/PrayerActionSheets";
 
 export const Route = createFileRoute("/_authenticated/prayer-search")({
-  staticData: { sitemap: false },
-  head: () => ({ meta: [{ title: "Prayer Board — Selah" }] }),
+  head: () => ({ meta: [{ title: "Prayer Board — Selah Guided Way" }] }),
   component: PrayerSearchPage,
 });
 

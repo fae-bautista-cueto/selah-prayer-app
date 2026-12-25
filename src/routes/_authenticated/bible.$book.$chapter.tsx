@@ -72,13 +72,13 @@ export const Route = createFileRoute("/_authenticated/bible/$book/$chapter")({
     const ref = `${name} ${params.chapter}`;
     return {
       meta: [
-        { title: `${ref} — Selah` },
+        { title: `${ref} — Selah Guided Way` },
         {
           name: "description",
           content: `Read ${ref} in your chosen Bible version, and highlight the verses that stay with you.`,
         },
-        { property: "og:title", content: `${ref} — Selah` },
-        { property: "og:description", content: `Read ${ref} inside Selah.` },
+        { property: "og:title", content: `${ref} — Selah Guided Way` },
+        { property: "og:description", content: `Read ${ref} inside Selah Guided Way.` },
         { property: "og:type", content: "article" },
         { name: "twitter:card", content: "summary" },
       ],

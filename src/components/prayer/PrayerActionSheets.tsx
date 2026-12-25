@@ -686,7 +686,7 @@ export function ReportContentSheet({
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-            Keep Selah peaceful
+            Keep Selah Guided Way peaceful
           </p>
           <h2
             id="report-content-sheet-title"

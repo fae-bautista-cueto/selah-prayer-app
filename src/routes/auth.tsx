@@ -23,14 +23,14 @@ export const Route = createFileRoute("/auth")({
   staticData: { sitemap: false },
   head: () => ({
     meta: [
-      { title: "Sign in to Selah" },
+      { title: "Sign in to Selah Guided Way" },
       {
         name: "description",
         content:
-          "Sign in or create a free Selah account to keep your verses, prayers, and reflections.",
+          "Sign in or create a free Selah Guided Way account to keep your saved Scripture, connections, and prayer commitments.",
       },
-      { property: "og:title", content: "Sign in to Selah" },
-      { property: "og:description", content: "Sign in or create a free Selah account." },
+      { property: "og:title", content: "Sign in to Selah Guided Way" },
+      { property: "og:description", content: "Sign in or create a free Selah Guided Way account." },
     ],
   }),
   component: AuthPage,
@@ -220,14 +220,14 @@ function AuthPage() {
         </div>
         <div className="flex flex-1 items-center justify-center py-8">
           <div className="w-full max-w-sm space-y-5 text-center">
-            <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
+            <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary">Selah Guided Way</p>
             <h1 className="text-2xl font-semibold tracking-tight">Check your email</h1>
             <p className="text-sm text-muted-foreground leading-relaxed">
               {checkEmail === "confirm" ? (
                 <>
                   We sent a confirmation link to <span className="text-foreground">{email}</span>.
                   Open it to finish creating your account — you&apos;ll be signed in and taken
-                  straight into Selah.
+                  straight into Selah Guided Way.
                 </>
               ) : (
                 <>
@@ -257,7 +257,7 @@ function AuthPage() {
       <div className="flex flex-1 items-center justify-center py-6">
         <div className="w-full max-w-sm space-y-6">
           <div className="text-center space-y-1.5">
-            <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
+            <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary">Selah Guided Way</p>
             <h1 className="text-2xl font-semibold tracking-tight text-balance">
               {mode === "signup" ? "Create your free account" : "Welcome back"}
             </h1>
@@ -384,7 +384,7 @@ function AuthPage() {
             >
               {mode === "signup"
                 ? "Already have an account? Sign in"
-                : "New to Selah? Create a free account"}
+                : "New to Selah Guided Way? Create a free account"}
             </button>
             <div>
               <button

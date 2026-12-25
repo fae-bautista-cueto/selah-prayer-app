@@ -11,7 +11,7 @@ import { writeOnboarding } from "@/components/onboarding/OnboardingLayout";
 export const Route = createFileRoute("/onboarding/notifications")({
   staticData: { sitemap: false },
   head: () => ({
-    meta: [{ title: "Quiet Notifications — Selah" }],
+    meta: [{ title: "Quiet Notifications — Selah Guided Way" }],
   }),
   component: OnboardingNotificationsPage,
 });

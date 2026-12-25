@@ -8,8 +8,7 @@ import { HOME_ROUTE, SIGN_IN_ROUTE, markSignedInState } from "@/lib/auth-flow";
 import { MobileBackBar } from "@/components/nav/MobileBackBar";
 
 export const Route = createFileRoute("/onboarding/tour")({
-  staticData: { sitemap: false },
-  head: () => ({ meta: [{ title: "Welcome — Selah" }] }),
+  head: () => ({ meta: [{ title: "Welcome — Selah Guided Way" }] }),
   component: TourPage,
 });
 
@@ -55,7 +54,7 @@ function TourPage() {
       icon: BookMarked,
       tone: "text-truth",
       title: "Bible",
-      desc: "Read full chapters, highlight verses, and keep Scripture close at hand in one quiet place.",
+      desc: "Read the whole truth chapter by chapter, highlight verses, and keep saved Scripture close at hand.",
     },
     {
       icon: Globe2,
@@ -67,7 +66,7 @@ function TourPage() {
       icon: Search,
       tone: "text-primary",
       title: "Prayer Board",
-      desc: "Browse the shared prayer board by theme, commit to pray, or send a quiet word of encouragement.",
+      desc: "Browse the shared prayer board by theme, commit to pray, or opt in to mutual connections.",
     },
   ];
 
@@ -83,9 +82,9 @@ function TourPage() {
         <div className="space-y-2">
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary">Welcome{name ? `, ${first}` : ""}</p>
           <h1 className="text-3xl md:text-[38px] md:leading-[1.15] font-semibold tracking-tight text-balance">
-            Here&apos;s what&apos;s inside Selah.
+            Here&apos;s what&apos;s inside Selah Guided Way.
           </h1>
-          <p className="text-sm sm:text-base text-muted-foreground">Quiet spaces for Scripture, prayer, and reflection — use any of them, anytime.</p>
+          <p className="text-sm sm:text-base text-muted-foreground">Quiet spaces for Truth Search, Saved Bookmarks, Connections, and community prayer — use any of them, anytime.</p>
         </div>
 
         <ul className="space-y-3">
@@ -116,7 +115,7 @@ function TourPage() {
             onClick={() => navigate({ to: HOME_ROUTE, replace: true })}
             className="w-full min-h-12 inline-flex items-center justify-center gap-2 rounded-full bg-gradient-cta px-6 py-3 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:scale-[1.01] active:scale-[0.99]"
           >
-            Enter Selah <ArrowRight className="h-4 w-4" />
+            Enter Selah Guided Way <ArrowRight className="h-4 w-4" />
           </button>
         ) : (
           <>

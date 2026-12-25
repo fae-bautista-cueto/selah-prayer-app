@@ -153,7 +153,7 @@ function getSectionLabel(path: string, t: Dictionary): string {
   if (path.startsWith("/guidelines")) return t.nav.guidelines;
   if (path.startsWith("/privacy")) return t.nav.privacy;
   if (path.startsWith("/help")) return t.nav.help;
-  return "Selah";
+  return "Selah Guided Way";
 }
 
 function AppLanguageToggle({ compact = false }: { compact?: boolean }) {
@@ -267,13 +267,13 @@ export function MobileTopBar() {
             )}
             <Link
               to="/truth"
-              className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-1 text-base font-semibold tracking-tight text-foreground"
+              className="inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-xl px-1 text-[15px] sm:text-base font-semibold tracking-tight text-foreground"
             >
-              <span className="shrink-0 whitespace-nowrap">Selah</span>
+              <span className="shrink-0 whitespace-nowrap">Selah Guided Way</span>
               <span className="shrink-0 text-border" aria-hidden="true">
                 /
               </span>
-              <span className="truncate text-sm font-medium text-muted-foreground">
+              <span className="truncate text-xs sm:text-sm font-medium text-muted-foreground">
                 {sectionLabel}
               </span>
             </Link>
@@ -327,7 +327,7 @@ export function MobileTopBar() {
           onClick={() => setMenuOpen(false)}
           role="dialog"
           aria-modal="true"
-          aria-label="Selah navigation"
+          aria-label="Selah Guided Way navigation"
         >
           <div
             className="flex h-[100dvh] w-[min(21rem,88vw)] flex-col overflow-x-hidden bg-background shadow-2xl border-l border-border pt-[env(safe-area-inset-top)] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
@@ -345,7 +345,7 @@ export function MobileTopBar() {
                     </Avatar>
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-foreground truncate">{first}</p>
-                      <p className="text-[11px] text-muted-foreground leading-none">Selah</p>
+                      <p className="text-[11px] text-muted-foreground leading-none">Selah Guided Way</p>
                     </div>
                   </>
                 ) : (
@@ -638,8 +638,8 @@ export function DesktopSidebar() {
   return (
     <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-border/60 px-5 py-8 sticky top-0 h-[100dvh] bg-background/75 backdrop-blur-md">
       <div className="mb-6 flex items-center justify-between gap-2 px-1">
-        <Link to="/truth" className="px-2 text-xl font-semibold tracking-tight">
-          Selah
+        <Link to="/truth" className="px-2 text-lg font-semibold tracking-tight leading-snug">
+          Selah Guided Way
         </Link>
         {user && (
           <button

@@ -57,7 +57,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
   staticData: { sitemap: false },
   head: () => ({
     meta: [
-      { title: "Settings — Selah" },
+      { title: "Settings — Selah Guided Way" },
       {
         name: "description",
         content: "Manage your profile, app language, notifications, and account.",

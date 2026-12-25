@@ -7,8 +7,8 @@ export const Route = createFileRoute("/privacy")({
   staticData: { sitemap: true },
   head: () => ({
     meta: [
-      { title: "Privacy & Terms — Selah" },
-      { name: "description", content: "How Selah handles your data and the terms of using the app." },
+      { title: "Privacy & Terms — Selah Guided Way" },
+      { name: "description", content: "How Selah Guided Way handles your data and the terms of using the app." },
     ],
   }),
   component: PrivacyPage,
@@ -19,7 +19,7 @@ function PrivacyPage() {
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-10 pb-12 space-y-5 sm:space-y-6 animate-fade-in">
       <MobileBackBar
-        label={user ? "Back to settings" : "Back to Selah"}
+        label={user ? "Back to settings" : "Back to Selah Guided Way"}
         fallbackTo={user ? "/settings" : "/truth"}
       />
 
@@ -52,7 +52,7 @@ function PrivacyPage() {
       <section className="selah-card p-5 space-y-3">
         <h2 className="font-medium">Community standards</h2>
         <p className="text-sm text-muted-foreground leading-relaxed">
-          Selah is a place for honest faith — not a platform for spam, harassment, doctrinal disputes,
+          Selah Guided Way is a place for honest faith — not a platform for spam, harassment, doctrinal disputes,
           or self-promotion. Reported content can be hidden automatically; users with repeated reports
           may be temporarily limited.
         </p>

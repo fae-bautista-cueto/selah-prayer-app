@@ -24,7 +24,7 @@ function NotFoundComponent() {
   return (
     <div className="flex min-h-[100dvh] items-center justify-center px-5 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <div className="max-w-md text-center">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary">Selah Guided Way</p>
         <h1 className="mt-2 text-5xl font-semibold tracking-tight text-foreground tabular-nums">404</h1>
         <p className="mt-3 text-sm text-muted-foreground">This page is quiet — nothing here.</p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
@@ -114,17 +114,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "google-site-verification", content: "s5eZlLvnauvtRaBm31v4RmPwt9hSTqHY8OhmhcpVYZw" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "referrer", content: "strict-origin-when-cross-origin" },
-      { title: "Selah — Truth and prayer in moments of need" },
-      { name: "description", content: "A quiet space for biblical truth, prayer, and reflection." },
+      { title: "Selah Guided Way — Truth, prayer, and community" },
+      { name: "description", content: "A quiet guided way for Truth Search, saved Scripture bookmarks, mutual connections, and simple community prayer." },
       { name: "theme-color", content: "#FAF8F4" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
-      { name: "apple-mobile-web-app-title", content: "Selah" },
-      { property: "og:title", content: "Selah — Truth and prayer in moments of need" },
-      { name: "twitter:title", content: "Selah — Truth and prayer in moments of need" },
-      { property: "og:description", content: "A quiet space for biblical truth, prayer, and reflection." },
-      { name: "twitter:description", content: "A quiet space for biblical truth, prayer, and reflection." },
+      { name: "apple-mobile-web-app-title", content: "Selah Guided Way" },
+      { property: "og:title", content: "Selah Guided Way — Truth, prayer, and community" },
+      { name: "twitter:title", content: "Selah Guided Way — Truth, prayer, and community" },
+      { property: "og:description", content: "A quiet guided way for Truth Search, saved Scripture bookmarks, mutual connections, and simple community prayer." },
+      { name: "twitter:description", content: "A quiet guided way for Truth Search, saved Scripture bookmarks, mutual connections, and simple community prayer." },
       { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/ba532d75-a639-45fc-a8aa-7c6b4bcf849a/id-preview-5b24fee6--51bd08f5-910c-4725-bc63-cfd2b56f570e.lovable.app-1778439910720.png" },
       { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/ba532d75-a639-45fc-a8aa-7c6b4bcf849a/id-preview-5b24fee6--51bd08f5-910c-4725-bc63-cfd2b56f570e.lovable.app-1778439910720.png" },
       { name: "twitter:card", content: "summary_large_image" },

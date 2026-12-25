@@ -23,13 +23,13 @@ export const Route = createFileRoute("/_authenticated/bible/")({
   }),
   head: () => ({
     meta: [
-      { title: "Read the Bible — Selah" },
+      { title: "Read the Bible — Selah Guided Way" },
       {
         name: "description",
         content:
-          "Read Scripture across verified Bible translations inside Selah — every book and chapter, with your own highlights saved to your account.",
+          "Read the whole truth across verified Bible translations inside Selah Guided Way — every book and chapter, with your own highlights saved to your account.",
       },
-      { property: "og:title", content: "Read the Bible — Selah" },
+      { property: "og:title", content: "Read the Bible — Selah Guided Way" },
       {
         property: "og:description",
         content:

@@ -21,7 +21,7 @@ export const Route = createFileRoute("/saved")({
   staticData: { sitemap: false },
   head: () => ({
     meta: [
-      { title: "Saved — Selah" },
+      { title: "Saved — Selah Guided Way" },
       {
         name: "description",
         content: "Scripture passages you've bookmarked to return to.",

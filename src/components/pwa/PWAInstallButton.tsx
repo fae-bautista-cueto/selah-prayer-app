@@ -29,7 +29,7 @@ export function PWAInstallButton({ variant = "sidebar" }: { variant?: Variant })
   async function handleAction() {
     if (isInstallable) {
       const accepted = await install();
-      if (accepted) toast.success("Selah is being installed on your device.");
+      if (accepted) toast.success("Selah Guided Way is being installed on your device.");
       return;
     }
     if (isIOS) {
@@ -54,7 +54,7 @@ export function PWAInstallButton({ variant = "sidebar" }: { variant?: Variant })
       onClick={() => closeGuide(false)}
       role="dialog"
       aria-modal="true"
-      aria-label="Install Selah instructions"
+      aria-label="Install Selah Guided Way instructions"
     >
       <div
         className="w-full max-w-sm max-h-[88dvh] overflow-y-auto selah-card rounded-t-3xl sm:rounded-3xl p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 space-y-4 animate-fade-up"
@@ -67,7 +67,7 @@ export function PWAInstallButton({ variant = "sidebar" }: { variant?: Variant })
               <Smartphone className="h-4 w-4" />
             </span>
             <div>
-              <h3 className="text-sm font-semibold text-foreground">Install Selah</h3>
+              <h3 className="text-sm font-semibold text-foreground">Install Selah Guided Way</h3>
               <p className="text-[11px] text-muted-foreground">
                 {showGuide === "ios" ? "iPhone & iPad (Safari)" : "Android (Chrome / Browser)"}
               </p>
@@ -97,7 +97,7 @@ export function PWAInstallButton({ variant = "sidebar" }: { variant?: Variant })
               <span className="font-medium text-foreground">Add to Home Screen</span>.
             </li>
             <li>
-              Tap <span className="font-medium text-foreground">Add</span> to launch Selah full
+              Tap <span className="font-medium text-foreground">Add</span> to launch Selah Guided Way full
               screen like a native app.
             </li>
           </ol>
@@ -115,7 +115,7 @@ export function PWAInstallButton({ variant = "sidebar" }: { variant?: Variant })
               <span className="font-medium text-foreground">Add to Home screen</span>.
             </li>
             <li>
-              Confirm <span className="font-medium text-foreground">Install</span> to add Selah to
+              Confirm <span className="font-medium text-foreground">Install</span> to add Selah Guided Way to
               your Android launcher in standalone mode.
             </li>
           </ol>
@@ -139,7 +139,7 @@ export function PWAInstallButton({ variant = "sidebar" }: { variant?: Variant })
       <>
         <div
           role="region"
-          aria-label="Install Selah app"
+          aria-label="Install Selah Guided Way app"
           className="pointer-events-none fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] inset-x-3 z-30 md:hidden animate-fade-up"
         >
           <div className="pointer-events-auto glass mx-auto flex max-w-md items-center justify-between gap-2 rounded-2xl px-3 py-2 shadow-soft border border-border/80">
@@ -152,7 +152,7 @@ export function PWAInstallButton({ variant = "sidebar" }: { variant?: Variant })
                 className="h-8 w-8 shrink-0 rounded-lg"
               />
               <div className="min-w-0">
-                <p className="text-xs font-medium text-foreground truncate">Install Selah</p>
+                <p className="text-xs font-medium text-foreground truncate">Install Selah Guided Way</p>
                 <p className="text-[11px] text-muted-foreground truncate">
                   {isIOS ? "Add to Home Screen" : "Fast, standalone app experience"}
                 </p>

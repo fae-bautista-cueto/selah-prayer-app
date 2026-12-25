@@ -6,10 +6,10 @@ export const Route = createFileRoute("/guidelines")({
   staticData: { sitemap: true },
   head: () => ({
     meta: [
-      { title: "Community Guidelines — Selah" },
-      { name: "description", content: "How we keep Selah a safe, honest, prayer-centred community: what belongs here, what doesn't, and how reports work." },
-      { property: "og:title", content: "Community Guidelines — Selah" },
-      { property: "og:description", content: "How we keep Selah a safe, honest, prayer-centred community: what belongs here, what doesn't, and how reports work." },
+      { title: "Community Guidelines — Selah Guided Way" },
+      { name: "description", content: "How we keep Selah Guided Way a safe, honest, prayer-centred community: what belongs here, what doesn't, and how reports work." },
+      { property: "og:title", content: "Community Guidelines — Selah Guided Way" },
+      { property: "og:description", content: "How we keep Selah Guided Way a safe, honest, prayer-centred community: what belongs here, what doesn't, and how reports work." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -30,7 +30,7 @@ function GuidelinesPage() {
           Community Guidelines
         </h1>
         <p className="text-sm text-muted-foreground leading-relaxed sm:text-base">
-          Selah is a quiet place for honest faith. These guidelines keep the community safe, kind, and prayer-centred.
+          Selah Guided Way is a quiet guided way for honest faith. These guidelines keep the community safe, kind, and prayer-centred.
         </p>
         <p className="text-muted-foreground text-sm pt-1">
           <Link to="/privacy" className="text-primary hover:underline underline-offset-4">Privacy &amp; Terms</Link>
@@ -104,7 +104,7 @@ function GuidelinesPage() {
           </li>
           <li className="flex gap-2">
             <span className="text-destructive">·</span>
-            <span><strong>No sharing someone else's story</strong>, location, or details outside Selah.</span>
+            <span><strong>No sharing someone else's story</strong>, location, or details outside Selah Guided Way.</span>
           </li>
         </ul>
       </section>
@@ -163,7 +163,7 @@ function GuidelinesPage() {
           <h2 className="font-medium">If someone is in danger</h2>
         </div>
         <p className="text-sm text-muted-foreground leading-relaxed">
-          Selah is not a crisis service. If you or someone else is at risk of harm, please contact local
+          Selah Guided Way is not a crisis service. If you or someone else is at risk of harm, please contact local
           emergency services or a crisis line right away — then let us pray alongside you.
         </p>
       </section>

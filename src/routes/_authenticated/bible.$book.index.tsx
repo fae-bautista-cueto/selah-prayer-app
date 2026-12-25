@@ -14,10 +14,10 @@ export const Route = createFileRoute("/_authenticated/bible/$book/")({
     const name = findBook(params.book)?.name ?? "Bible";
     return {
       meta: [
-        { title: `${name} — Selah` },
-        { name: "description", content: `Choose a chapter of ${name} to read in Selah.` },
-        { property: "og:title", content: `${name} — Selah` },
-        { property: "og:description", content: `Choose a chapter of ${name} to read in Selah.` },
+        { title: `${name} — Selah Guided Way` },
+        { name: "description", content: `Choose a chapter of ${name} to read in Selah Guided Way.` },
+        { property: "og:title", content: `${name} — Selah Guided Way` },
+        { property: "og:description", content: `Choose a chapter of ${name} to read in Selah Guided Way.` },
         { property: "og:type", content: "article" },
         { name: "twitter:card", content: "summary" },
       ],

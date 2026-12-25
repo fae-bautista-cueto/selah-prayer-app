@@ -58,7 +58,7 @@ export const Route = createFileRoute("/_authenticated/home")({
   staticData: { sitemap: false },
   head: () => ({
     meta: [
-      { title: "Home — Selah" },
+      { title: "Home — Selah Guided Way" },
       {
         name: "description",
         content: "Your quiet space for saved Scripture, prayer commitments, and connections.",

@@ -5,8 +5,7 @@ import { toast } from "sonner";
 import { MobileBackBar } from "@/components/nav/MobileBackBar";
 
 export const Route = createFileRoute("/reset-password")({
-  staticData: { sitemap: false },
-  head: () => ({ meta: [{ title: "Reset password — Selah" }] }),
+  head: () => ({ meta: [{ title: "Reset password — Selah Guided Way" }] }),
   component: ResetPasswordPage,
 });
 
@@ -67,7 +66,7 @@ function ResetPasswordPage() {
         </div>
         <div className="flex flex-1 items-center justify-center py-8">
           <div className="w-full max-w-sm space-y-5 text-center">
-            <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
+            <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">Selah Guided Way</p>
             <h1 className="text-2xl font-semibold tracking-tight">Check your email</h1>
             <p className="text-sm text-muted-foreground leading-relaxed">
               We sent a password reset link to <span className="text-foreground">{email}</span>. Open it on this device to set a new password.
@@ -102,7 +101,7 @@ function ResetPasswordPage() {
       <div className="flex flex-1 items-center justify-center py-6">
         <div className="w-full max-w-sm space-y-7">
           <div className="text-center space-y-1.5">
-            <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">Selah</p>
+            <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">Selah Guided Way</p>
             <h1 className="text-2xl font-semibold tracking-tight text-balance">
               {mode === "set" ? "Set a new password" : "Reset your password"}
             </h1>

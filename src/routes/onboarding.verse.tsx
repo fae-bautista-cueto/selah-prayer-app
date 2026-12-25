@@ -4,8 +4,7 @@ import { GUEST_KEY } from "@/components/onboarding/OnboardingLayout";
 import { SIGN_IN_ROUTE } from "@/lib/auth-flow";
 
 export const Route = createFileRoute("/onboarding/verse")({
-  staticData: { sitemap: false },
-  head: () => ({ meta: [{ title: "John 3:16 — Selah" }] }),
+  head: () => ({ meta: [{ title: "John 3:16 — Selah Guided Way" }] }),
   component: VersePage,
 });
 
@@ -19,13 +18,13 @@ function VersePage() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col items-center justify-center px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] text-center max-w-2xl mx-auto">
-      <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground mb-4 opacity-0 animate-fade-in [animation-delay:0ms] [animation-fill-mode:forwards]">Selah</p>
+      <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground mb-4 opacity-0 animate-fade-in [animation-delay:0ms] [animation-fill-mode:forwards]">Selah Guided Way</p>
       <p className="text-xs font-medium uppercase tracking-[0.25em] text-truth mb-5 sm:mb-6 opacity-0 animate-fade-in [animation-delay:200ms] [animation-fill-mode:forwards]">John 3:16</p>
       <h1 className="text-balance text-2xl sm:text-3xl font-semibold leading-tight text-foreground md:text-4xl opacity-0 animate-fade-up [animation-delay:450ms] [animation-fill-mode:forwards]">
         "For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life."
       </h1>
       <p className="mt-6 sm:mt-8 max-w-sm text-sm sm:text-base text-muted-foreground opacity-0 animate-fade-in [animation-delay:1100ms] [animation-fill-mode:forwards]">
-        This is what Selah is for — sitting quietly with truth like this, whenever you need it.
+        This is what Selah Guided Way is for — sitting quietly with truth like this, whenever you need it.
       </p>
       <button
         onClick={continueAsGuest}

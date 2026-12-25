@@ -14,10 +14,11 @@ export const Route = createFileRoute("/")({
   staticData: { sitemap: false },
   head: () => ({
     meta: [
-      { title: "Selah — A quiet place for honest faith" },
+      { title: "Selah Guided Way — A quiet guided way for honest faith" },
       {
         name: "description",
-        content: "Find biblical truth for your struggle. Pray, reflect, and walk with others.",
+        content:
+          "Search biblical truth, save Scripture bookmarks, and walk in simple community prayer and accountability.",
       },
     ],
   }),

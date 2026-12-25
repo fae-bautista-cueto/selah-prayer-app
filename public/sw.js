@@ -18,7 +18,7 @@ const OFFLINE_HTML = `<!doctype html>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#FAF8F4" />
-  <title>Offline — Selah</title>
+  <title>Offline — Selah Guided Way</title>
   <style>
     :root { color-scheme: light; }
     body {
@@ -71,7 +71,7 @@ const OFFLINE_HTML = `<!doctype html>
 </head>
 <body>
   <main>
-    <img src="/pwa-192x192.png" alt="Selah" />
+    <img src="/pwa-192x192.png" alt="Selah Guided Way" />
     <h1>You're offline</h1>
     <p>Your saved bookmarks and recently opened Bible chapters stay available here without Wi-Fi or cell service.</p>
     <div class="actions">
@@ -234,7 +234,7 @@ self.addEventListener("fetch", (event) => {
 // Calm Web Push readiness (requires VAPID / push server keys when backend push delivery is enabled)
 self.addEventListener("push", (event) => {
   let payload = {
-    title: "Selah",
+    title: "Selah Guided Way",
     body: "Someone, somewhere, just prayed for you.",
     url: "/profile?tab=prayers",
     tag: "selah-quiet-note",

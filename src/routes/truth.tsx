@@ -71,7 +71,7 @@ export const Route = createFileRoute("/truth")({
   }),
   head: () => ({
     meta: [
-      { title: "Truth — Selah" },
+      { title: "Truth — Selah Guided Way" },
       {
         name: "description",
         content:
