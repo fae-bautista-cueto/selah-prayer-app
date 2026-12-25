@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
+  ArrowRight,
   Bell,
   Bookmark,
   Check,
@@ -10,6 +11,7 @@ import {
   ChevronUp,
   HandHeart,
   Heart,
+  Lock,
   MapPin,
   MessageCircleHeart,
   Send,
@@ -21,7 +23,6 @@ import {
 import { toast } from "sonner";
 import {
   cancelConnectRequest,
-  decideResponse,
   listMyConnections,
   listMyPrayerActivity,
   markPrayerAnswered,
@@ -33,6 +34,14 @@ import {
   type ConnectionItem,
 } from "@/lib/prayer.functions";
 import {
+  decideFirebaseConnectRequest,
+  listFirebasePrayerCommitments,
+  listFirebasePrayers,
+  listFirebaseReceivedForPrayer,
+  markFirebasePrayerAnswered,
+  removeFirebasePrayerCommitment,
+} from "@/integrations/firebase/client";
+import {
   loadLocalCommitments,
   markCommitmentPrayedAgain,
   removeConnectSentId,
@@ -43,9 +52,11 @@ import {
 import { PrayersReceived } from "@/components/prayer/PrayersReceived";
 import { CalmOverflowMenu, ReportContentSheet } from "@/components/prayer/PrayerActionSheets";
 import { SavedBookmarksList } from "@/components/discover/SavedBookmarksList";
+import type { ChapterReaderTarget } from "@/components/discover/ChapterReaderDrawer";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
+import { useAppLanguage } from "@/hooks/use-app-language";
 import { submitSafetyReport, useHiddenItems } from "@/hooks/use-safety";
 import { useDiscoverBookmarks } from "@/lib/discover-bookmarks";
 import {
@@ -55,12 +66,21 @@ import {
 } from "@/lib/safety";
 import { cn } from "@/lib/utils";
 
+export type HomeActivityTab = "saved" | "prayers" | "connections";
+
+/** Legacy profile tab names still accepted on redirects/deep links. */
 export type ProfileActivityTab =
+  | HomeActivityTab
   | "commitments"
   | "encouragements"
-  | "prayers"
-  | "connections"
   | "bookmarks";
+
+export function normalizeHomeTab(raw?: string | null): HomeActivityTab {
+  if (raw === "connections") return "connections";
+  if (raw === "prayers" || raw === "commitments" || raw === "encouragements") return "prayers";
+  if (raw === "saved" || raw === "bookmarks") return "saved";
+  return "saved";
+}
 
 function shortDate(iso: string): string {
   try {
@@ -98,22 +118,113 @@ type MergedCommitment = {
   fromServer: boolean;
 };
 
+type UnifiedOwnPrayer = {
+  id: string;
+  message: string;
+  category: string | null;
+  anonymous: boolean;
+  status: "open" | "answered" | "removed";
+  createdAt: string;
+  prayCount: number;
+  waitingCount: number;
+};
+
+export type HomeActivityCounts = {
+  savedScripture: number;
+  activeCommitments: number;
+  connectionsPending: number;
+  connectionsMatched: number;
+};
+
+/**
+ * Shared Firebase incoming/matched connection loader for a user's own prayers.
+ * Note: Firestore currently stores connect_requests under prayer_requests/{prayerId}/connect_requests,
+ * so incoming and matched requests on the user's own prayers can be read here, while cross-prayer
+ * sent requests require a collectionGroup query & rules addition.
+ */
+export async function fetchFirebaseOwnPrayerConnections(userId: string): Promise<{
+  incoming: ConnectionItem[];
+  matched: ConnectionItem[];
+}> {
+  const prayers = await listFirebasePrayers(userId);
+  const mine = prayers.filter((p) => p.ownerId === userId).slice(0, 25);
+  if (mine.length === 0) return { incoming: [], matched: [] };
+
+  const receivedLists = await Promise.all(
+    mine.map(async (prayer) => {
+      const rec = await listFirebaseReceivedForPrayer(prayer.id, userId).catch(() => null);
+      return { prayer, rec };
+    }),
+  );
+
+  const incoming: ConnectionItem[] = [];
+  const matched: ConnectionItem[] = [];
+
+  for (const { prayer, rec } of receivedLists) {
+    if (!rec) continue;
+    for (const c of rec.connects) {
+      incoming.push({
+        id: c.id,
+        status: "pending",
+        direction: "incoming",
+        createdAt: c.created_at,
+        requestId: prayer.id,
+        prayerMessage: prayer.message,
+        prayerCategory: prayer.category,
+        prayerStatus: prayer.status,
+        peerName: c.from || "Fellow believer",
+        peerAvatarUrl: null,
+        introNote: null,
+        messages: [],
+        peerActivePrayers: [],
+      });
+    }
+    for (const c of rec.acceptedConnects) {
+      matched.push({
+        id: c.id,
+        status: "accepted",
+        direction: "incoming",
+        createdAt: c.created_at,
+        requestId: prayer.id,
+        prayerMessage: prayer.message,
+        prayerCategory: prayer.category,
+        prayerStatus: prayer.status,
+        peerName: c.from || "Fellow believer",
+        peerAvatarUrl: null,
+        introNote: null,
+        messages: [],
+        peerActivePrayers: [],
+      });
+    }
+  }
+
+  incoming.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  matched.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return { incoming, matched };
+}
+
 export function ProfileActivitySection({
   userId,
   isFirebase = false,
   initialTab,
   initialPrayerId,
   onTabChange,
+  onOpenChapter,
+  onCountsChange,
 }: {
   userId: string;
   isFirebase?: boolean;
   initialTab?: ProfileActivityTab;
   initialPrayerId?: string;
-  onTabChange?: (tab: ProfileActivityTab) => void;
+  onTabChange?: (tab: HomeActivityTab) => void;
+  onOpenChapter?: (target: ChapterReaderTarget) => void;
+  onCountsChange?: (counts: HomeActivityCounts) => void;
 }) {
   const qc = useQueryClient();
-  const [activeTab, setActiveTab] = useState<ProfileActivityTab>(initialTab ?? "commitments");
-  const [encSubTab, setEncSubTab] = useState<"received" | "sent">("received");
+  const { t } = useAppLanguage();
+  const [activeTab, setActiveTab] = useState<HomeActivityTab>(() =>
+    initialPrayerId ? "prayers" : normalizeHomeTab(initialTab),
+  );
   const [localCommitments, setLocalCommitments] = useState<Record<string, LocalCommitment>>({});
   const [expandedPrayerId, setExpandedPrayerId] = useState<string | null>(initialPrayerId ?? null);
   const [expandedPeerId, setExpandedPeerId] = useState<string | null>(null);
@@ -121,11 +232,11 @@ export function ProfileActivitySection({
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [reportConnectTarget, setReportConnectTarget] = useState<ConnectionItem | null>(null);
 
-  const { bookmarks } = useDiscoverBookmarks();
+  const { bookmarks, hydrated: bookmarksHydrated } = useDiscoverBookmarks();
   const { isHidden, hideItem } = useHiddenItems(userId, isFirebase);
 
   useEffect(() => {
-    if (initialTab) setActiveTab(initialTab);
+    if (initialTab) setActiveTab(normalizeHomeTab(initialTab));
   }, [initialTab]);
 
   useEffect(() => {
@@ -143,13 +254,13 @@ export function ProfileActivitySection({
   const fetchConnections = useServerFn(listMyConnections);
   const prayAgainFn = useServerFn(offerPrayer);
   const uncommitFn = useServerFn(removePrayerOffered);
-  const decideRespFn = useServerFn(decideResponse);
   const respondConnectFn = useServerFn(respondToConnect);
   const cancelConnectFn = useServerFn(cancelConnectRequest);
   const removeConnectFn = useServerFn(removeConnection);
   const sendMsgFn = useServerFn(sendConnectionMessage);
   const markAnsweredFn = useServerFn(markPrayerAnswered);
 
+  // Supabase queries
   const activityQuery = useQuery({
     queryKey: ["my-prayer-activity", userId],
     enabled: Boolean(userId) && !isFirebase,
@@ -161,6 +272,31 @@ export function ProfileActivitySection({
     queryKey: ["my-connections", userId],
     enabled: Boolean(userId) && !isFirebase,
     queryFn: () => fetchConnections(),
+    staleTime: 20_000,
+  });
+
+  // Firebase queries (commitments, own prayers, and incoming/matched connects on own prayers)
+  const firebaseCommitmentsQuery = useQuery({
+    queryKey: ["firebase-prayer-commitments", userId],
+    enabled: Boolean(userId) && isFirebase,
+    queryFn: () => listFirebasePrayerCommitments(userId),
+    staleTime: 20_000,
+  });
+
+  const firebaseMyPrayersQuery = useQuery({
+    queryKey: ["firebase-my-prayers", userId],
+    enabled: Boolean(userId) && isFirebase,
+    queryFn: async () => {
+      const all = await listFirebasePrayers(userId);
+      return all.filter((p) => p.ownerId === userId);
+    },
+    staleTime: 20_000,
+  });
+
+  const firebaseConnectionsQuery = useQuery({
+    queryKey: ["firebase-my-connections", userId],
+    enabled: Boolean(userId) && isFirebase,
+    queryFn: () => fetchFirebaseOwnPrayerConnections(userId),
     staleTime: 20_000,
   });
 
@@ -181,7 +317,9 @@ export function ProfileActivitySection({
 
   const uncommitMut = useMutation({
     mutationFn: async (item: MergedCommitment) => {
-      if (!isFirebase && item.fromServer) {
+      if (isFirebase) {
+        await removeFirebasePrayerCommitment(userId, item.requestId);
+      } else if (item.fromServer) {
         await uncommitFn({ data: { requestId: item.requestId } });
       }
       return item.requestId;
@@ -190,31 +328,31 @@ export function ProfileActivitySection({
       setLocalCommitments(removeLocalCommitment(requestId));
       unmarkPrayingId(requestId);
       void qc.invalidateQueries({ queryKey: ["my-prayer-activity", userId] });
+      void qc.invalidateQueries({ queryKey: ["firebase-prayer-commitments", userId] });
       void qc.invalidateQueries({ queryKey: ["my-stats"] });
       toast.success("Removed from your prayer commitments.");
     },
     onError: (e) => toast.error((e as Error).message),
   });
 
-  const decideEncMut = useMutation({
-    mutationFn: (vars: { requestId: string; responseId: string; decision: "approved" | "declined" }) =>
-      decideRespFn({ data: vars }),
-    onSuccess: (_, vars) => {
-      void qc.invalidateQueries({ queryKey: ["my-prayer-activity", userId] });
-      void qc.invalidateQueries({ queryKey: ["prayers-received", vars.requestId] });
-      void qc.invalidateQueries({ queryKey: ["my-notifications"] });
-      toast.success(
-        vars.decision === "approved" ? "Encouragement kept." : "Declined quietly.",
-      );
-    },
-    onError: (e) => toast.error((e as Error).message),
-  });
-
   const respondConnMut = useMutation({
-    mutationFn: (vars: { connectId: string; decision: "accepted" | "declined" }) =>
-      respondConnectFn({ data: vars }),
+    mutationFn: async (vars: {
+      connectId: string;
+      requestId?: string | null;
+      decision: "accepted" | "declined";
+    }) => {
+      if (isFirebase) {
+        if (!vars.requestId) throw new Error("Prayer reference missing.");
+        await decideFirebaseConnectRequest(vars.requestId, vars.connectId, vars.decision);
+        return;
+      }
+      await respondConnectFn({
+        data: { connectId: vars.connectId, decision: vars.decision },
+      });
+    },
     onSuccess: (_, vars) => {
       void qc.invalidateQueries({ queryKey: ["my-connections", userId] });
+      void qc.invalidateQueries({ queryKey: ["firebase-my-connections", userId] });
       void qc.invalidateQueries({ queryKey: ["my-prayer-activity", userId] });
       void qc.invalidateQueries({ queryKey: ["my-notifications"] });
       toast.success(
@@ -257,9 +395,16 @@ export function ProfileActivitySection({
   });
 
   const markAnsweredMut = useMutation({
-    mutationFn: (id: string) => markAnsweredFn({ data: { id } }),
+    mutationFn: async (id: string) => {
+      if (isFirebase) {
+        await markFirebasePrayerAnswered(id);
+      } else {
+        await markAnsweredFn({ data: { id } });
+      }
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["my-prayer-activity", userId] });
+      void qc.invalidateQueries({ queryKey: ["firebase-my-prayers", userId] });
       void qc.invalidateQueries({ queryKey: ["my-stats"] });
       void qc.invalidateQueries({ queryKey: ["prayers"] });
       toast.success("Marked as answered — praise God.");
@@ -293,25 +438,46 @@ export function ProfileActivitySection({
     onError: (e) => toast.error((e as Error).message || "Couldn't submit your report."),
   });
 
+  // Merge active commitments (Supabase or Firebase + local 1d/3d/7d metadata)
   const mergedCommitments = useMemo<MergedCommitment[]>(() => {
     const byId = new Map<string, MergedCommitment>();
-    for (const row of activityQuery.data?.prayedFor ?? []) {
-      const local = localCommitments[row.requestId];
-      byId.set(row.requestId, {
-        requestId: row.requestId,
-        message: row.message,
-        category: row.category ?? local?.prayerCategory ?? null,
-        locationLabel:
-          local?.locationLabel ??
-          (row.lat !== null && row.lng !== null ? "Shared on Prayer Map" : null),
-        status: row.status,
-        createdAt: local?.createdAt ?? row.offeredAt,
-        lastPrayedAt: local?.lastPrayedAt ?? row.offeredAt,
-        days: local?.days ?? null,
-        dailyReminder: local?.dailyReminder ?? false,
-        fromServer: true,
-      });
+
+    if (isFirebase) {
+      for (const row of firebaseCommitmentsQuery.data ?? []) {
+        const local = localCommitments[row.prayerId];
+        byId.set(row.prayerId, {
+          requestId: row.prayerId,
+          message: row.prayerMessage || local?.prayerMessage || "Prayer commitment",
+          category: row.prayerCategory ?? local?.prayerCategory ?? null,
+          locationLabel: local?.locationLabel ?? null,
+          status: "open",
+          createdAt: row.createdAt,
+          lastPrayedAt: local?.lastPrayedAt ?? row.createdAt,
+          days: row.days,
+          dailyReminder: row.dailyReminder,
+          fromServer: true,
+        });
+      }
+    } else {
+      for (const row of activityQuery.data?.prayedFor ?? []) {
+        const local = localCommitments[row.requestId];
+        byId.set(row.requestId, {
+          requestId: row.requestId,
+          message: row.message,
+          category: row.category ?? local?.prayerCategory ?? null,
+          locationLabel:
+            local?.locationLabel ??
+            (row.lat !== null && row.lng !== null ? "Shared on Prayer Map" : null),
+          status: row.status,
+          createdAt: local?.createdAt ?? row.offeredAt,
+          lastPrayedAt: local?.lastPrayedAt ?? row.offeredAt,
+          days: local?.days ?? null,
+          dailyReminder: local?.dailyReminder ?? false,
+          fromServer: true,
+        });
+      }
     }
+
     for (const local of Object.values(localCommitments)) {
       if (!byId.has(local.prayerId)) {
         byId.set(local.prayerId, {
@@ -328,77 +494,134 @@ export function ProfileActivitySection({
         });
       }
     }
+
     return Array.from(byId.values()).sort(
       (a, b) => new Date(b.lastPrayedAt).getTime() - new Date(a.lastPrayedAt).getTime(),
     );
-  }, [activityQuery.data?.prayedFor, localCommitments]);
+  }, [isFirebase, firebaseCommitmentsQuery.data, activityQuery.data?.prayedFor, localCommitments]);
 
-  const visibleIncomingConnections = useMemo(
+  // Unified list of the user's own posted prayers
+  const myOwnPrayers = useMemo<UnifiedOwnPrayer[]>(() => {
+    if (isFirebase) {
+      return (firebaseMyPrayersQuery.data ?? []).map((p) => ({
+        id: p.id,
+        message: p.message,
+        category: p.category,
+        anonymous: p.anonymous,
+        status: p.status,
+        createdAt: p.created_at,
+        prayCount: p.prayCount,
+        waitingCount: 0,
+      }));
+    }
+    return (activityQuery.data?.myPrayers ?? []).map((p) => ({
+      id: p.id,
+      message: p.message,
+      category: p.category,
+      anonymous: p.anonymous,
+      status: p.status,
+      createdAt: p.createdAt,
+      prayCount: p.prayCount,
+      waitingCount: p.pendingEncouragements + p.pendingConnects,
+    }));
+  }, [isFirebase, firebaseMyPrayersQuery.data, activityQuery.data?.myPrayers]);
+
+  // Unified connections lists
+  const visibleIncomingConnections = useMemo(() => {
+    const raw = isFirebase
+      ? (firebaseConnectionsQuery.data?.incoming ?? [])
+      : (connectionsQuery.data?.incoming ?? []);
+    return raw.filter((c) => !isHidden("connect_request", c.id));
+  }, [isFirebase, firebaseConnectionsQuery.data?.incoming, connectionsQuery.data?.incoming, isHidden]);
+
+  const matchedConnections = useMemo(
     () =>
-      (connectionsQuery.data?.incoming ?? []).filter(
-        (c) => !isHidden("connect_request", c.id),
-      ),
-    [connectionsQuery.data?.incoming, isHidden],
+      isFirebase
+        ? (firebaseConnectionsQuery.data?.matched ?? [])
+        : (connectionsQuery.data?.connected ?? []),
+    [isFirebase, firebaseConnectionsQuery.data?.matched, connectionsQuery.data?.connected],
   );
+
+  const sentConnections = useMemo(
+    () => (isFirebase ? [] : (connectionsQuery.data?.sent ?? [])),
+    [isFirebase, connectionsQuery.data?.sent],
+  );
+
+  const savedCount = bookmarksHydrated ? bookmarks.length : 0;
   const incomingCount = visibleIncomingConnections.length;
-  const pendingEncouragementsCount =
-    activityQuery.data?.encouragementsReceived.filter((e) => e.status === "pending").length ?? 0;
+  const sentCount = sentConnections.length;
+  const matchedCount = matchedConnections.length;
+  const pendingConnectionsCount = incomingCount + sentCount;
+
+  useEffect(() => {
+    onCountsChange?.({
+      savedScripture: savedCount,
+      activeCommitments: mergedCommitments.length,
+      connectionsPending: pendingConnectionsCount,
+      connectionsMatched: matchedCount,
+    });
+  }, [onCountsChange, savedCount, mergedCommitments.length, pendingConnectionsCount, matchedCount]);
 
   // Keep noteTarget synced with refreshed messages
   const activeNoteTarget = useMemo(() => {
     if (!noteTarget) return null;
-    return (
-      connectionsQuery.data?.connected.find((c) => c.id === noteTarget.id) ?? noteTarget
-    );
-  }, [noteTarget, connectionsQuery.data?.connected]);
+    return matchedConnections.find((c) => c.id === noteTarget.id) ?? noteTarget;
+  }, [noteTarget, matchedConnections]);
 
-  function selectTab(next: ProfileActivityTab) {
+  function selectTab(next: HomeActivityTab) {
     setActiveTab(next);
     onTabChange?.(next);
   }
 
   const tabs: Array<{
-    id: ProfileActivityTab;
+    id: HomeActivityTab;
     label: string;
-    icon: typeof HandHeart;
+    icon: typeof Bookmark;
+    count?: number;
     hasDot?: boolean;
-    subtleCount?: number;
   }> = [
-    { id: "commitments", label: "Commitments", icon: HandHeart },
     {
-      id: "encouragements",
-      label: "Encouragements",
-      icon: MessageCircleHeart,
-      hasDot: pendingEncouragementsCount > 0,
+      id: "saved",
+      label: t.home.tabSavedScripture,
+      icon: Bookmark,
+      count: savedCount > 0 ? savedCount : undefined,
     },
-    { id: "prayers", label: "My Prayers", icon: Heart },
+    {
+      id: "prayers",
+      label: t.home.tabMyPrayerList,
+      icon: HandHeart,
+      count:
+        mergedCommitments.length + myOwnPrayers.length > 0
+          ? mergedCommitments.length + myOwnPrayers.length
+          : undefined,
+    },
     {
       id: "connections",
-      label: "Connections",
+      label: t.home.tabConnections,
       icon: Users,
+      count:
+        pendingConnectionsCount + matchedCount > 0
+          ? pendingConnectionsCount + matchedCount
+          : undefined,
       hasDot: incomingCount > 0,
-    },
-    {
-      id: "bookmarks",
-      label: "Bookmarks",
-      icon: Bookmark,
-      subtleCount: bookmarks.length > 0 ? bookmarks.length : undefined,
     },
   ];
 
-  return (
-    <section className="space-y-4" aria-label="Your prayer life and saved passages">
-      <div className="space-y-1">
-        <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-          Prayer &amp; Connections
-        </h2>
-      </div>
+  const prayersLoading = isFirebase
+    ? firebaseCommitmentsQuery.isLoading || firebaseMyPrayersQuery.isLoading
+    : activityQuery.isLoading;
 
-      {/* Scrollable, zero-overflow editorial tab bar */}
+  const connectionsLoading = isFirebase
+    ? firebaseConnectionsQuery.isLoading
+    : connectionsQuery.isLoading;
+
+  return (
+    <section className="space-y-5" aria-label="Your saved scripture, prayers, and connections">
+      {/* 3 clean, scannable tabs */}
       <div
         role="tablist"
-        aria-label="Profile activity sections"
-        className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        aria-label="Personal space sections"
+        className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -411,7 +634,7 @@ export function ProfileActivitySection({
               aria-selected={active}
               onClick={() => selectTab(tab.id)}
               className={cn(
-                "inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-xs font-medium transition active:scale-[0.98]",
+                "inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-medium transition active:scale-[0.98]",
                 active
                   ? "border-primary bg-primary text-primary-foreground shadow-2xs"
                   : "border-border/80 bg-card/85 text-foreground/80 hover:border-primary/40 hover:text-foreground",
@@ -419,19 +642,19 @@ export function ProfileActivitySection({
             >
               <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{tab.label}</span>
-              {tab.subtleCount !== undefined && (
+              {tab.count !== undefined && (
                 <span
                   className={cn(
-                    "tabular-nums text-[11px]",
+                    "font-mono tabular-nums text-[11px]",
                     active ? "text-primary-foreground/85" : "text-muted-foreground",
                   )}
                 >
-                  ({tab.subtleCount})
+                  ({tab.count})
                 </span>
               )}
               {tab.hasDot && (
                 <span
-                  aria-label="New items waiting"
+                  aria-label="Incoming connection requests"
                   className={cn(
                     "h-2 w-2 shrink-0 rounded-full",
                     active ? "bg-primary-foreground" : "bg-primary",
@@ -443,375 +666,294 @@ export function ProfileActivitySection({
         })}
       </div>
 
-      {/* TAB 1: COMMITMENTS */}
-      {activeTab === "commitments" && (
-        <div role="tabpanel" className="space-y-3">
-          {activityQuery.isLoading && mergedCommitments.length === 0 ? (
-            <div className="space-y-3">
-              <Skeleton className="h-28 w-full rounded-2xl" />
-              <Skeleton className="h-28 w-full rounded-2xl" />
-            </div>
-          ) : mergedCommitments.length === 0 ? (
-            <div className="selah-card px-5 py-9 text-center space-y-3">
-              <HandHeart className="mx-auto h-6 w-6 text-muted-foreground/60" aria-hidden="true" />
-              <div className="space-y-1 max-w-sm mx-auto">
-                <p className="text-sm font-medium text-foreground">
-                  No prayer commitments yet.
-                </p>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  When you pray for someone or commit to lift them up over several days, their request will stay here.
-                </p>
-              </div>
-              <div className="pt-1 flex flex-wrap justify-center gap-2">
-                <Link
-                  to="/prayer-search"
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gradient-cta px-5 py-2.5 text-xs font-medium text-primary-foreground shadow-soft"
-                >
-                  Visit Prayer Board
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <ul className="space-y-3">
-              {mergedCommitments.map((item) => (
-                <li key={item.requestId} className="selah-card p-4 sm:p-5 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      {item.category && (
-                        <span className="font-medium text-foreground/85">{item.category}</span>
-                      )}
-                      {item.locationLabel && (
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          {item.locationLabel}
-                        </span>
-                      )}
-                      {item.status === "answered" && (
-                        <span className="text-primary font-medium">Answered</span>
-                      )}
-                    </div>
-                    <span className="tabular-nums">
-                      Prayed {relativeTime(item.lastPrayedAt)}
-                    </span>
-                  </div>
-
-                  <p className="text-sm leading-relaxed text-foreground whitespace-pre-wrap break-words">
-                    {item.message}
-                  </p>
-
-                  {(item.days || item.dailyReminder) && (
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                      {item.days && (
-                        <span>
-                          Committed for {item.days} {item.days === 1 ? "day" : "days"}
-                        </span>
-                      )}
-                      {item.dailyReminder && (
-                        <span className="inline-flex items-center gap-1">
-                          <Bell className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          Daily quiet reminder
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      disabled={prayAgainMut.isPending}
-                      onClick={() => prayAgainMut.mutate(item.requestId)}
-                      className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/10 px-4 py-2 text-xs font-medium text-primary transition hover:bg-primary/15 disabled:opacity-50"
-                    >
-                      <HandHeart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>Prayed again</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={uncommitMut.isPending}
-                      onClick={() => uncommitMut.mutate(item)}
-                      className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:opacity-50"
-                    >
-                      <span>Uncommit</span>
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+      {/* TAB 1: SAVED SCRIPTURE */}
+      {activeTab === "saved" && (
+        <div role="tabpanel" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              {t.saved.subtitle}
+            </p>
+            <Link
+              to="/saved"
+              className="inline-flex min-h-9 items-center gap-1 whitespace-nowrap text-xs font-medium text-primary hover:underline underline-offset-4"
+            >
+              <span>{t.home.openSavedPage}</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </Link>
+          </div>
+          <SavedBookmarksList layout="grid" onOpenChapter={onOpenChapter} />
         </div>
       )}
 
-      {/* TAB 2: ENCOURAGEMENTS */}
-      {activeTab === "encouragements" && (
-        <div role="tabpanel" className="space-y-3">
-          <div className="inline-flex rounded-full border border-border/80 bg-card/85 p-1">
-            {(
-              [
-                {
-                  id: "received" as const,
-                  label: `Received (${activityQuery.data?.encouragementsReceived.length ?? 0})`,
-                },
-                {
-                  id: "sent" as const,
-                  label: `Sent (${activityQuery.data?.encouragementsSent.length ?? 0})`,
-                },
-              ] as const
-            ).map((sub) => (
-              <button
-                key={sub.id}
-                type="button"
-                onClick={() => setEncSubTab(sub.id)}
-                className={cn(
-                  "min-h-11 rounded-full px-4 py-1.5 text-xs font-medium transition",
-                  encSubTab === sub.id
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {sub.label}
-              </button>
-            ))}
-          </div>
+      {/* TAB 2: MY PRAYER LIST (ACTIVE COMMITMENTS + MY POSTED PRAYERS) */}
+      {activeTab === "prayers" && (
+        <div role="tabpanel" className="space-y-7">
+          {/* Active Commitments */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                {t.home.activeCommitmentsHeading}
+              </h3>
+              {mergedCommitments.length > 0 && (
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {mergedCommitments.length}
+                </span>
+              )}
+            </div>
 
-          {activityQuery.isLoading ? (
-            <Skeleton className="h-28 w-full rounded-2xl" />
-          ) : encSubTab === "received" ? (
-            (activityQuery.data?.encouragementsReceived.length ?? 0) === 0 ? (
-              <div className="selah-card px-5 py-9 text-center space-y-1">
-                <p className="text-sm font-medium text-foreground">
-                  No encouragement notes received yet.
-                </p>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  Notes from brothers and sisters praying for your requests will arrive quietly here.
-                </p>
+            {prayersLoading && mergedCommitments.length === 0 ? (
+              <div className="space-y-3">
+                <Skeleton className="h-28 w-full rounded-3xl" />
+                <Skeleton className="h-28 w-full rounded-3xl" />
+              </div>
+            ) : mergedCommitments.length === 0 ? (
+              <div className="rounded-3xl border border-border/80 bg-card/85 px-5 py-8 text-center shadow-soft space-y-3">
+                <HandHeart className="mx-auto h-6 w-6 text-muted-foreground/60" aria-hidden="true" />
+                <div className="space-y-1 max-w-sm mx-auto">
+                  <p className="text-sm font-medium text-foreground">
+                    No active prayer commitments yet.
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Tap Commit for 1d, 3d, or 7d on any prayer from the Prayer Board or Prayer Map to keep it here.
+                  </p>
+                </div>
+                <div className="pt-1 flex flex-wrap justify-center gap-2">
+                  <Link
+                    to="/prayer-search"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gradient-cta px-5 py-2.5 text-xs font-medium text-primary-foreground shadow-soft"
+                  >
+                    Visit Prayer Board
+                  </Link>
+                </div>
               </div>
             ) : (
               <ul className="space-y-3">
-                {activityQuery.data!.encouragementsReceived.map((enc) => (
-                  <li key={enc.id} className="selah-card p-4 sm:p-5 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <span className="font-medium text-foreground/85">
-                        {enc.from ?? "A quiet friend"}
+                {mergedCommitments.map((item) => (
+                  <li
+                    key={item.requestId}
+                    className="rounded-3xl border border-border/80 bg-card/85 p-4 sm:p-5 shadow-soft space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        {item.category && (
+                          <span className="font-medium text-foreground/85">{item.category}</span>
+                        )}
+                        {item.locationLabel && (
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            {item.locationLabel}
+                          </span>
+                        )}
+                        {item.status === "answered" && (
+                          <span className="text-primary font-medium">Answered</span>
+                        )}
+                      </div>
+                      <span className="tabular-nums">
+                        Prayed {relativeTime(item.lastPrayedAt)}
                       </span>
-                      <span className="tabular-nums">{shortDate(enc.createdAt)}</span>
                     </div>
+
                     <p className="text-sm leading-relaxed text-foreground whitespace-pre-wrap break-words">
-                      “{enc.body}”
+                      {item.message}
                     </p>
-                    {enc.prayerMessage && (
-                      <p className="rounded-xl bg-secondary/40 px-3 py-2 text-xs text-muted-foreground line-clamp-2">
-                        On your prayer: {enc.prayerMessage}
-                      </p>
-                    )}
-                    {enc.status === "pending" && (
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          disabled={decideEncMut.isPending}
-                          onClick={() =>
-                            decideEncMut.mutate({
-                              requestId: enc.requestId,
-                              responseId: enc.id,
-                              decision: "approved",
-                            })
-                          }
-                          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gradient-cta px-4 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50"
-                        >
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Approve</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={decideEncMut.isPending}
-                          onClick={() =>
-                            decideEncMut.mutate({
-                              requestId: enc.requestId,
-                              responseId: enc.id,
-                              decision: "declined",
-                            })
-                          }
-                          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-muted-foreground hover:bg-secondary disabled:opacity-50"
-                        >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Decline</span>
-                        </button>
+
+                    {(item.days || item.dailyReminder) && (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        {item.days && (
+                          <span>
+                            Committed for {item.days} {item.days === 1 ? "day" : "days"}
+                          </span>
+                        )}
+                        {item.dailyReminder && (
+                          <span className="inline-flex items-center gap-1">
+                            <Bell className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            Daily quiet reminder
+                          </span>
+                        )}
                       </div>
                     )}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        disabled={prayAgainMut.isPending}
+                        onClick={() => prayAgainMut.mutate(item.requestId)}
+                        className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/10 px-4 py-2 text-xs font-medium text-primary transition hover:bg-primary/15 disabled:opacity-50"
+                      >
+                        <HandHeart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Prayed again</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={uncommitMut.isPending}
+                        onClick={() => uncommitMut.mutate(item)}
+                        className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:opacity-50"
+                      >
+                        <span>Uncommit</span>
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
-            )
-          ) : (activityQuery.data?.encouragementsSent.length ?? 0) === 0 ? (
-            <div className="selah-card px-5 py-9 text-center space-y-1">
-              <p className="text-sm font-medium text-foreground">
-                You haven&apos;t sent an encouragement note yet.
-              </p>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Send a short Scripture or word of peace from the Prayer Board or Prayer Map.
-              </p>
+            )}
+          </div>
+
+          {/* My Posted Prayers */}
+          <div className="space-y-3 border-t border-border/60 pt-6">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                {t.home.myPostedPrayersHeading}
+              </h3>
+              {myOwnPrayers.length > 0 && (
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {myOwnPrayers.length}
+                </span>
+              )}
             </div>
-          ) : (
-            <ul className="space-y-3">
-              {activityQuery.data!.encouragementsSent.map((enc) => (
-                <li key={enc.id} className="selah-card p-4 sm:p-5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span>
-                      {enc.status === "approved"
-                        ? "Received & kept"
-                        : enc.status === "pending"
-                          ? "Sent quietly"
-                          : "Archived"}
-                    </span>
-                    <span className="tabular-nums">{shortDate(enc.createdAt)}</span>
-                  </div>
-                  <p className="text-sm leading-relaxed text-foreground whitespace-pre-wrap break-words">
-                    “{enc.body}”
+
+            {prayersLoading && myOwnPrayers.length === 0 ? (
+              <Skeleton className="h-32 w-full rounded-3xl" />
+            ) : myOwnPrayers.length === 0 ? (
+              <div className="rounded-3xl border border-border/80 bg-card/85 px-5 py-8 text-center shadow-soft space-y-3">
+                <Heart className="mx-auto h-6 w-6 text-muted-foreground/60" aria-hidden="true" />
+                <div className="space-y-1 max-w-sm mx-auto">
+                  <p className="text-sm font-medium text-foreground">
+                    You haven&apos;t shared a prayer request yet.
                   </p>
-                  {enc.prayerMessage && (
-                    <p className="rounded-xl bg-secondary/40 px-3 py-2 text-xs text-muted-foreground line-clamp-2">
-                      For prayer: {enc.prayerMessage}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {/* TAB 3: MY PRAYERS (POSTED & PRAYERS RECEIVED) */}
-      {activeTab === "prayers" && (
-        <div role="tabpanel" className="space-y-3">
-          {activityQuery.isLoading ? (
-            <Skeleton className="h-32 w-full rounded-2xl" />
-          ) : (activityQuery.data?.myPrayers.length ?? 0) === 0 ? (
-            <div className="selah-card px-5 py-9 text-center space-y-3">
-              <Heart className="mx-auto h-6 w-6 text-muted-foreground/60" aria-hidden="true" />
-              <div className="space-y-1 max-w-sm mx-auto">
-                <p className="text-sm font-medium text-foreground">
-                  You haven&apos;t shared a prayer request yet.
-                </p>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  Share what is on your heart on the Prayer Board — anonymously or with your name.
-                </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Share what is on your heart on the Prayer Board — anonymously or with your name.
+                  </p>
+                </div>
+                <div className="pt-1">
+                  <Link
+                    to="/prayer-search"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gradient-cta px-5 py-2.5 text-xs font-medium text-primary-foreground shadow-soft"
+                  >
+                    Share a prayer
+                  </Link>
+                </div>
               </div>
-              <div className="pt-1">
-                <Link
-                  to="/prayer-search"
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gradient-cta px-5 py-2.5 text-xs font-medium text-primary-foreground shadow-soft"
-                >
-                  Share a prayer
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <ul className="space-y-3">
-              {activityQuery.data!.myPrayers.map((p) => {
-                const expanded = expandedPrayerId === p.id;
-                const waitingCount = p.pendingEncouragements + p.pendingConnects;
-                return (
-                  <li key={p.id} className="selah-card p-4 sm:p-5 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {p.category && (
-                          <span className="font-medium text-foreground/85">{p.category}</span>
-                        )}
-                        {p.anonymous && <span>Anonymous</span>}
-                        {p.status === "answered" && (
-                          <span className="font-medium text-primary">Answered</span>
-                        )}
+            ) : (
+              <ul className="space-y-3">
+                {myOwnPrayers.map((p) => {
+                  const expanded = expandedPrayerId === p.id;
+                  return (
+                    <li
+                      key={p.id}
+                      className="rounded-3xl border border-border/80 bg-card/85 p-4 sm:p-5 shadow-soft space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {p.category && (
+                            <span className="font-medium text-foreground/85">{p.category}</span>
+                          )}
+                          {p.anonymous && <span>Anonymous</span>}
+                          {p.status === "answered" && (
+                            <span className="font-medium text-primary">Answered</span>
+                          )}
+                        </div>
+                        <span className="tabular-nums">{shortDate(p.createdAt)}</span>
                       </div>
-                      <span className="tabular-nums">{shortDate(p.createdAt)}</span>
-                    </div>
 
-                    <p className="text-sm leading-relaxed text-foreground whitespace-pre-wrap break-words">
-                      {p.message}
-                    </p>
+                      <p className="text-sm leading-relaxed text-foreground whitespace-pre-wrap break-words">
+                        {p.message}
+                      </p>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/60">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedPrayerId(expanded ? null : p.id)}
-                        className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-primary hover:underline underline-offset-4"
-                      >
-                        <span>
-                          {p.prayCount > 0
-                            ? `${p.prayCount} ${p.prayCount === 1 ? "prayer" : "prayers"} lifted`
-                            : "View prayers received"}
-                          {waitingCount > 0 ? ` · ${waitingCount} waiting` : ""}
-                        </span>
-                        {expanded ? (
-                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : (
-                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                      </button>
-
-                      {p.status === "open" && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/60">
                         <button
                           type="button"
-                          disabled={markAnsweredMut.isPending}
-                          onClick={() => markAnsweredMut.mutate(p.id)}
-                          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground hover:bg-secondary disabled:opacity-50"
+                          onClick={() => setExpandedPrayerId(expanded ? null : p.id)}
+                          className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-primary hover:underline underline-offset-4"
                         >
-                          <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                          <span>Mark answered</span>
+                          <span>
+                            {p.prayCount > 0
+                              ? `${p.prayCount} ${p.prayCount === 1 ? "prayer" : "prayers"} lifted`
+                              : "View prayers & notes received"}
+                            {p.waitingCount > 0 ? ` · ${p.waitingCount} waiting` : ""}
+                          </span>
+                          {expanded ? (
+                            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
                         </button>
-                      )}
-                    </div>
 
-                    {expanded && (
-                      <div className="pt-2 border-t border-border/60">
-                        <PrayersReceived requestId={p.id} />
+                        {p.status === "open" && (
+                          <button
+                            type="button"
+                            disabled={markAnsweredMut.isPending}
+                            onClick={() => markAnsweredMut.mutate(p.id)}
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground hover:bg-secondary disabled:opacity-50"
+                          >
+                            <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                            <span>Mark answered</span>
+                          </button>
+                        )}
                       </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+
+                      {expanded && (
+                        <div className="pt-2 border-t border-border/60">
+                          <PrayersReceived requestId={p.id} />
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         </div>
       )}
 
-      {/* TAB 4: CONNECTIONS */}
+      {/* TAB 3: CONNECTIONS (INCOMING / SENT / MATCHED) */}
       {activeTab === "connections" && (
         <div role="tabpanel" className="space-y-5">
-          {connectionsQuery.isLoading ? (
+          <div className="flex items-start gap-2.5 rounded-2xl border border-border/70 bg-secondary/35 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+            <span>{t.home.connectionsPrivacyNote}</span>
+          </div>
+
+          {connectionsLoading ? (
             <div className="space-y-3">
-              <Skeleton className="h-28 w-full rounded-2xl" />
-              <Skeleton className="h-28 w-full rounded-2xl" />
+              <Skeleton className="h-28 w-full rounded-3xl" />
+              <Skeleton className="h-28 w-full rounded-3xl" />
             </div>
           ) : (
             <>
-              {/* 1. Incoming Requests */}
+              {/* 1. Incoming */}
               <div className="space-y-2.5">
-                <h3 className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
-                  Incoming requests
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                    {t.home.incomingHeading}
+                  </h3>
+                  {visibleIncomingConnections.length > 0 && (
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {visibleIncomingConnections.length}
+                    </span>
+                  )}
+                </div>
                 {visibleIncomingConnections.length === 0 ? (
-                  <p className="selah-card px-4 py-4 text-xs text-muted-foreground">
-                    No pending requests right now.
+                  <p className="rounded-3xl border border-border/80 bg-card/85 px-4 py-4 text-xs text-muted-foreground shadow-2xs">
+                    No incoming connection requests right now.
                   </p>
                 ) : (
                   <ul className="space-y-3">
                     {visibleIncomingConnections.map((conn) => (
-                      <li key={conn.id} className="selah-card p-4 sm:p-5 space-y-3">
+                      <li
+                        key={conn.id}
+                        className="rounded-3xl border border-border/80 bg-card/85 p-4 sm:p-5 shadow-soft space-y-3"
+                      >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2.5 min-w-0">
                             <Avatar className="h-9 w-9 shrink-0">
-                              {conn.peerAvatarUrl && (
-                                <AvatarImage src={conn.peerAvatarUrl} alt="" />
-                              )}
-                              <AvatarFallback className="text-xs">
-                                {conn.peerName.slice(0, 1).toUpperCase()}
-                              </AvatarFallback>
+                              <AvatarFallback className="text-xs">?</AvatarFallback>
                             </Avatar>
                             <div className="min-w-0">
                               <p className="text-sm font-medium text-foreground truncate">
-                                {conn.peerName}
+                                A fellow believer
                               </p>
                               <p className="text-xs text-muted-foreground">
-                                Open to connect · {relativeTime(conn.createdAt)}
+                                Open to connect · {relativeTime(conn.createdAt)} · stays anonymous until accepted
                               </p>
                             </div>
                           </div>
@@ -846,6 +988,7 @@ export function ProfileActivitySection({
                             onClick={() =>
                               respondConnMut.mutate({
                                 connectId: conn.id,
+                                requestId: conn.requestId,
                                 decision: "accepted",
                               })
                             }
@@ -860,6 +1003,7 @@ export function ProfileActivitySection({
                             onClick={() =>
                               respondConnMut.mutate({
                                 connectId: conn.id,
+                                requestId: conn.requestId,
                                 decision: "declined",
                               })
                             }
@@ -875,22 +1019,86 @@ export function ProfileActivitySection({
                 )}
               </div>
 
-              {/* 2. Connected */}
+              {/* 2. Sent */}
               <div className="space-y-2.5">
-                <h3 className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
-                  Connected
-                </h3>
-                {(connectionsQuery.data?.connected.length ?? 0) === 0 ? (
-                  <p className="selah-card px-4 py-5 text-xs leading-relaxed text-muted-foreground">
-                    When you connect over a prayer, they&apos;ll appear here quietly.
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                    {t.home.sentHeading}
+                  </h3>
+                  {sentConnections.length > 0 && (
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {sentConnections.length}
+                    </span>
+                  )}
+                </div>
+                {sentConnections.length === 0 ? (
+                  <p className="rounded-3xl border border-border/80 bg-card/85 px-4 py-4 text-xs leading-relaxed text-muted-foreground shadow-2xs">
+                    {isFirebase
+                      ? "Requests you send on another person's prayer stay anonymous until they opt in."
+                      : "No pending sent requests right now."}
                   </p>
                 ) : (
                   <ul className="space-y-3">
-                    {connectionsQuery.data!.connected.map((conn) => {
+                    {sentConnections.map((conn) => (
+                      <li
+                        key={conn.id}
+                        className="rounded-3xl border border-border/80 bg-card/85 p-4 shadow-soft space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-foreground truncate">
+                              A fellow believer
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              Pending mutual opt-in · Sent {relativeTime(conn.createdAt)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={cancelConnMut.isPending}
+                            onClick={() => cancelConnMut.mutate(conn.id)}
+                            className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-border bg-background px-3.5 py-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50"
+                          >
+                            Withdraw
+                          </button>
+                        </div>
+                        {conn.prayerMessage && (
+                          <p className="text-xs leading-relaxed text-muted-foreground line-clamp-2">
+                            Over prayer: {conn.prayerMessage}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* 3. Matched */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                    {t.home.matchedHeading}
+                  </h3>
+                  {matchedConnections.length > 0 && (
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {matchedConnections.length}
+                    </span>
+                  )}
+                </div>
+                {matchedConnections.length === 0 ? (
+                  <p className="rounded-3xl border border-border/80 bg-card/85 px-4 py-5 text-xs leading-relaxed text-muted-foreground shadow-2xs">
+                    When both sides opt in over a prayer, your matched connection will appear here quietly.
+                  </p>
+                ) : (
+                  <ul className="space-y-3">
+                    {matchedConnections.map((conn) => {
                       const showPrayers = expandedPeerId === conn.id;
                       const confirmingRemove = confirmRemoveId === conn.id;
                       return (
-                        <li key={conn.id} className="selah-card p-4 sm:p-5 space-y-3">
+                        <li
+                          key={conn.id}
+                          className="rounded-3xl border border-border/80 bg-card/85 p-4 sm:p-5 shadow-soft space-y-3"
+                        >
                           <div className="flex items-center justify-between gap-3">
                             <div className="flex items-center gap-2.5 min-w-0">
                               <Avatar className="h-9 w-9 shrink-0">
@@ -910,7 +1118,7 @@ export function ProfileActivitySection({
                                   />
                                 </p>
                                 <p className="text-xs text-muted-foreground">
-                                  Connected {shortDate(conn.createdAt)}
+                                  Matched {shortDate(conn.createdAt)}
                                 </p>
                               </div>
                             </div>
@@ -925,65 +1133,70 @@ export function ProfileActivitySection({
                             </div>
                           )}
 
-                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                            <button
-                              type="button"
-                              onClick={() => setNoteTarget(conn)}
-                              className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/10 px-4 py-2 text-xs font-medium text-primary hover:bg-primary/15"
-                            >
-                              <MessageCircleHeart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              <span>
-                                {conn.messages.length > 0
-                                  ? `Notes (${conn.messages.length})`
-                                  : "Send encouragement"}
-                              </span>
-                            </button>
-
-                            {conn.peerActivePrayers.length > 0 && (
+                          {!isFirebase && (
+                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setExpandedPeerId(showPrayers ? null : conn.id)
-                                }
-                                className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground hover:bg-secondary"
+                                onClick={() => setNoteTarget(conn)}
+                                className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/10 px-4 py-2 text-xs font-medium text-primary hover:bg-primary/15"
                               >
-                                <span>Open prayers ({conn.peerActivePrayers.length})</span>
-                                {showPrayers ? (
-                                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                                ) : (
-                                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                                )}
+                                <MessageCircleHeart
+                                  className="h-3.5 w-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {conn.messages.length > 0
+                                    ? `Notes (${conn.messages.length})`
+                                    : "Send encouragement"}
+                                </span>
                               </button>
-                            )}
 
-                            {!confirmingRemove ? (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmRemoveId(conn.id)}
-                                className="ml-auto inline-flex min-h-11 items-center px-3 py-2 text-xs text-muted-foreground hover:text-destructive"
-                              >
-                                Remove
-                              </button>
-                            ) : (
-                              <div className="ml-auto flex items-center gap-1.5">
+                              {conn.peerActivePrayers.length > 0 && (
                                 <button
                                   type="button"
-                                  onClick={() => setConfirmRemoveId(null)}
-                                  className="min-h-11 rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground"
+                                  onClick={() =>
+                                    setExpandedPeerId(showPrayers ? null : conn.id)
+                                  }
+                                  className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground hover:bg-secondary"
                                 >
-                                  Keep
+                                  <span>Open prayers ({conn.peerActivePrayers.length})</span>
+                                  {showPrayers ? (
+                                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                  ) : (
+                                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                  )}
                                 </button>
+                              )}
+
+                              {!confirmingRemove ? (
                                 <button
                                   type="button"
-                                  disabled={removeConnMut.isPending}
-                                  onClick={() => removeConnMut.mutate(conn.id)}
-                                  className="min-h-11 rounded-full bg-destructive px-3.5 py-1.5 text-xs font-medium text-destructive-foreground disabled:opacity-50"
+                                  onClick={() => setConfirmRemoveId(conn.id)}
+                                  className="ml-auto inline-flex min-h-11 items-center px-3 py-2 text-xs text-muted-foreground hover:text-destructive"
                                 >
-                                  Confirm
+                                  Remove
                                 </button>
-                              </div>
-                            )}
-                          </div>
+                              ) : (
+                                <div className="ml-auto flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmRemoveId(null)}
+                                    className="min-h-11 rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground"
+                                  >
+                                    Keep
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={removeConnMut.isPending}
+                                    onClick={() => removeConnMut.mutate(conn.id)}
+                                    className="min-h-11 rounded-full bg-destructive px-3.5 py-1.5 text-xs font-medium text-destructive-foreground disabled:opacity-50"
+                                  >
+                                    Confirm
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
 
                           {showPrayers && conn.peerActivePrayers.length > 0 && (
                             <ul className="space-y-2 border-t border-border/60 pt-3">
@@ -1009,58 +1222,13 @@ export function ProfileActivitySection({
                   </ul>
                 )}
               </div>
-
-              {/* 3. Sent Requests */}
-              {(connectionsQuery.data?.sent.length ?? 0) > 0 && (
-                <div className="space-y-2.5">
-                  <h3 className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
-                    Sent requests
-                  </h3>
-                  <ul className="space-y-3">
-                    {connectionsQuery.data!.sent.map((conn) => (
-                      <li key={conn.id} className="selah-card p-4 space-y-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-foreground truncate">
-                              {conn.peerName}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              Pending · Sent {relativeTime(conn.createdAt)}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={cancelConnMut.isPending}
-                            onClick={() => cancelConnMut.mutate(conn.id)}
-                            className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-border bg-background px-3.5 py-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50"
-                          >
-                            Withdraw
-                          </button>
-                        </div>
-                        {conn.prayerMessage && (
-                          <p className="text-xs leading-relaxed text-muted-foreground line-clamp-2">
-                            Over prayer: {conn.prayerMessage}
-                          </p>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
             </>
           )}
         </div>
       )}
 
-      {/* TAB 5: BOOKMARKS */}
-      {activeTab === "bookmarks" && (
-        <div role="tabpanel">
-          <SavedBookmarksList />
-        </div>
-      )}
-
-      {/* Quiet Encouragement Note Sheet for Connected Users */}
-      {activeNoteTarget && (
+      {/* Quiet Encouragement Note Sheet for Matched Connections */}
+      {activeNoteTarget && !isFirebase && (
         <ConnectionNoteSheet
           connection={activeNoteTarget}
           sending={sendMsgMut.isPending}
@@ -1077,8 +1245,7 @@ export function ProfileActivitySection({
         targetType="connect_request"
         preview={
           reportConnectTarget
-            ? reportConnectTarget.introNote ||
-              `${reportConnectTarget.peerName} would like to connect`
+            ? reportConnectTarget.introNote || "A connection request on your prayer"
             : undefined
         }
         onClose={() => setReportConnectTarget(null)}

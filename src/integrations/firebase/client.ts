@@ -11,6 +11,7 @@ import {
   getFirestore,
   increment,
   limit,
+  onSnapshot,
   orderBy,
   query,
   runTransaction,
@@ -165,6 +166,22 @@ export type FirebasePrayerCommitment = {
   prayerMessage: string;
   prayerCategory: string | null;
   createdAt: string;
+};
+
+export type FirebaseSavedBookmark = {
+  id: string;
+  reference: string;
+  book: string;
+  bookName: string;
+  chapter: number;
+  startVerse: number;
+  endVerse: number;
+  text: string;
+  translationId: string;
+  translationName: string;
+  savedAt: string;
+  contextNote?: string;
+  searchQuery?: string;
 };
 
 const TRUSTED_AVATAR_URL_RE =
@@ -914,6 +931,188 @@ export async function removeFirebasePrayerCommitment(
   const path = `users/${uid}/prayer_commitments/${prayerId}`;
   try {
     await deleteDoc(doc(db, "users", uid, "prayer_commitments", prayerId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+/**
+ * Deterministically maps a DiscoverBookmark ID (which may contain colons such as
+ * `web:PSA:23:1-6`) to a Firestore-safe document ID matching `^[a-zA-Z0-9_-]{1,128}$`.
+ */
+export function toFirestoreBookmarkDocId(rawId: string): string {
+  const encoded = rawId
+    .trim()
+    .replace(/:/g, "__")
+    .replace(/[^a-zA-Z0-9_-]/g, "_")
+    .slice(0, 128);
+  return encoded || "bookmark";
+}
+
+export function fromFirestoreBookmarkDocId(docId: string): string {
+  return docId.replace(/__/g, ":");
+}
+
+function mapBookmarkDoc(
+  docId: string,
+  data: Record<string, unknown>,
+): FirebaseSavedBookmark | null {
+  const reference = typeof data.reference === "string" ? data.reference : "";
+  const text = typeof data.text === "string" ? data.text : "";
+  const translationId = typeof data.translationId === "string" ? data.translationId : "";
+  if (!reference || !text || !translationId) return null;
+
+  const book = typeof data.book === "string" && data.book ? data.book : "bible";
+  const bookName = typeof data.bookName === "string" && data.bookName ? data.bookName : book;
+  const chapter =
+    typeof data.chapter === "number" && Number.isFinite(data.chapter)
+      ? Math.min(200, Math.max(1, Math.trunc(data.chapter)))
+      : 1;
+  const startVerse =
+    typeof data.startVerse === "number" && Number.isFinite(data.startVerse)
+      ? Math.min(200, Math.max(1, Math.trunc(data.startVerse)))
+      : 1;
+  const endVerse =
+    typeof data.endVerse === "number" && Number.isFinite(data.endVerse)
+      ? Math.min(200, Math.max(startVerse, Math.trunc(data.endVerse)))
+      : startVerse;
+  const translationName =
+    typeof data.translationName === "string" && data.translationName
+      ? data.translationName
+      : translationId.toUpperCase();
+  const savedAtTs = data.savedAt as Timestamp | undefined;
+  const savedAt = savedAtTs?.toDate ? savedAtTs.toDate().toISOString() : new Date().toISOString();
+  const contextNote =
+    typeof data.contextNote === "string" && data.contextNote.trim()
+      ? data.contextNote.trim()
+      : undefined;
+  const searchQuery =
+    typeof data.searchQuery === "string" && data.searchQuery.trim()
+      ? data.searchQuery.trim()
+      : undefined;
+
+  return {
+    id: fromFirestoreBookmarkDocId(docId),
+    reference,
+    book,
+    bookName,
+    chapter,
+    startVerse,
+    endVerse,
+    text,
+    translationId,
+    translationName,
+    savedAt,
+    ...(contextNote ? { contextNote } : {}),
+    ...(searchQuery ? { searchQuery } : {}),
+  };
+}
+
+export async function listFirebaseBookmarks(uid: string): Promise<FirebaseSavedBookmark[]> {
+  const db = getFirebaseDb();
+  if (!db) return [];
+  const path = `users/${uid}/bookmarks`;
+  try {
+    const snap = await getDocs(
+      query(collection(db, "users", uid, "bookmarks"), where("userId", "==", uid), limit(200)),
+    );
+    return snap.docs
+      .map((d) => mapBookmarkDoc(d.id, d.data() as Record<string, unknown>))
+      .filter((item): item is FirebaseSavedBookmark => item !== null)
+      .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export function subscribeFirebaseBookmarks(
+  uid: string,
+  onData: (items: FirebaseSavedBookmark[]) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  const db = getFirebaseDb();
+  if (!db) return () => undefined;
+  const path = `users/${uid}/bookmarks`;
+  const q = query(
+    collection(db, "users", uid, "bookmarks"),
+    where("userId", "==", uid),
+    limit(200),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => mapBookmarkDoc(d.id, d.data() as Record<string, unknown>))
+        .filter((item): item is FirebaseSavedBookmark => item !== null)
+        .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+      onData(items);
+    },
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError?.(wrapped);
+      }
+    },
+  );
+}
+
+export async function saveFirebaseBookmark(
+  uid: string,
+  bookmark: FirebaseSavedBookmark,
+): Promise<void> {
+  const db = getFirebaseDb();
+  if (!db) throw new Error("Firebase is not initialized.");
+  const docId = toFirestoreBookmarkDocId(bookmark.id);
+  const path = `users/${uid}/bookmarks/${docId}`;
+  const ref = doc(db, "users", uid, "bookmarks", docId);
+  try {
+    // Bookmarks are create-only in firestore.rules (allow update: if false).
+    const existing = await getDoc(ref);
+    if (existing.exists()) return;
+
+    const reference = sanitizeSingleLineString(bookmark.reference, 120) || "Scripture";
+    const book = sanitizeSingleLineString(bookmark.book, 64) || "bible";
+    const bookName = sanitizeSingleLineString(bookmark.bookName, 64) || book;
+    const chapter = Math.min(200, Math.max(1, Math.trunc(bookmark.chapter) || 1));
+    const startVerse = Math.min(200, Math.max(1, Math.trunc(bookmark.startVerse) || 1));
+    const endVerse = Math.min(200, Math.max(startVerse, Math.trunc(bookmark.endVerse) || startVerse));
+    const text = sanitizeString(bookmark.text, 4000) || reference;
+    const translationId = sanitizeSingleLineString(bookmark.translationId, 32) || "web";
+    const translationName =
+      sanitizeSingleLineString(bookmark.translationName, 120) || translationId.toUpperCase();
+    const contextNote = sanitizeString(bookmark.contextNote, 1000);
+    const searchQuery = sanitizeSingleLineString(bookmark.searchQuery, 200);
+
+    const payload: Record<string, unknown> = {
+      userId: uid,
+      reference,
+      book,
+      bookName,
+      chapter,
+      startVerse,
+      endVerse,
+      text,
+      translationId,
+      translationName,
+      savedAt: serverTimestamp(),
+    };
+    if (contextNote) payload.contextNote = contextNote;
+    if (searchQuery) payload.searchQuery = searchQuery;
+
+    await setDoc(ref, payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteFirebaseBookmark(uid: string, bookmarkId: string): Promise<void> {
+  const db = getFirebaseDb();
+  if (!db) throw new Error("Firebase is not initialized.");
+  const docId = toFirestoreBookmarkDocId(bookmarkId);
+  const path = `users/${uid}/bookmarks/${docId}`;
+  try {
+    await deleteDoc(doc(db, "users", uid, "bookmarks", docId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }

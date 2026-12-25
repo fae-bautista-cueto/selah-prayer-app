@@ -1,4 +1,5 @@
 import { GUEST_KEY, ONBOARDED_KEY } from "@/components/onboarding/OnboardingLayout";
+import { clearBookmarksFromIndexedDB } from "@/lib/offline-cache";
 import { resetTrial } from "@/lib/trial";
 
 /**
@@ -32,6 +33,7 @@ export function markSignedInState() {
 
 const PRIVATE_LOCAL_KEYS = [
   "selah:discover-bookmarks:v1",
+  "selah:discover-bookmarks-pending:v1",
   "selah:praying-ids:v1",
   "selah:prayer-commitments:v1",
   "selah:connect-sent:v1",
@@ -71,6 +73,7 @@ export function clearPrivateLocalUserState() {
   } catch {
     // Ignore restricted storage in private tabs
   }
+  void clearBookmarksFromIndexedDB();
 }
 
 /**

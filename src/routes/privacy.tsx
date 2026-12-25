@@ -18,8 +18,8 @@ function PrivacyPage() {
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-10 pb-12 space-y-5 sm:space-y-6 animate-fade-in">
       <MobileBackBar
-        label={user ? "Back to profile" : "Back to Selah"}
-        fallbackTo={user ? "/profile" : "/truth"}
+        label={user ? "Back to settings" : "Back to Selah"}
+        fallbackTo={user ? "/settings" : "/truth"}
       />
 
       <header className="space-y-2.5">

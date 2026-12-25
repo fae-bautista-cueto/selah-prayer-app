@@ -10,13 +10,14 @@ import {
   FileText,
   Globe2,
   HelpCircle,
+  Home,
   Languages,
   LogIn,
   LogOut,
   Menu,
   Search,
+  Settings,
   Sparkles,
-  User,
   Users,
   X,
 } from "lucide-react";
@@ -85,6 +86,13 @@ function useDisplayName() {
 function buildNavItems(t: Dictionary) {
   return [
     {
+      to: "/home",
+      icon: Home,
+      label: t.nav.home,
+      shortLabel: t.nav.homeShort,
+      desc: t.nav.homeDesc,
+    },
+    {
       to: "/truth",
       icon: Sparkles,
       label: t.nav.truth,
@@ -120,11 +128,11 @@ function buildNavItems(t: Dictionary) {
       desc: t.nav.prayerBoardDesc,
     },
     {
-      to: "/profile",
-      icon: User,
-      label: t.nav.profile,
-      shortLabel: t.nav.profileShort,
-      desc: t.nav.profileDesc,
+      to: "/settings",
+      icon: Settings,
+      label: t.nav.settings,
+      shortLabel: t.nav.settingsShort,
+      desc: t.nav.settingsDesc,
     },
   ] as const;
 }
@@ -134,12 +142,13 @@ function isActive(path: string, to: string) {
 }
 
 function getSectionLabel(path: string, t: Dictionary): string {
+  if (path.startsWith("/home") || path.startsWith("/profile")) return t.nav.home;
   if (path.startsWith("/truth")) return t.nav.truth;
   if (path.startsWith("/bible")) return t.nav.bible;
   if (path.startsWith("/saved")) return t.nav.saved;
   if (path.startsWith("/prayer-map")) return t.nav.prayerMap;
   if (path.startsWith("/prayer-search")) return t.nav.prayerBoard;
-  if (path.startsWith("/profile")) return t.nav.profile;
+  if (path.startsWith("/settings")) return t.nav.settings;
   if (path.startsWith("/guidelines")) return t.nav.guidelines;
   if (path.startsWith("/privacy")) return t.nav.privacy;
   if (path.startsWith("/help")) return t.nav.help;
@@ -216,7 +225,7 @@ export function MobileTopBar() {
     return () => window.removeEventListener("keydown", onKey);
   }, [menuOpen]);
 
-  const isOnTruthHome = path === "/truth";
+  const isOnPrimaryHome = path === "/truth" || path === "/home";
   const sectionLabel = getSectionLabel(path, t);
   const first = (name ?? "").split(" ")[0] || null;
 
@@ -245,7 +254,7 @@ export function MobileTopBar() {
       <header className="sticky top-0 z-30 border-b border-border/80 bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur-lg md:hidden">
         <div className="flex h-14 items-center justify-between gap-2 px-4">
           <div className="flex min-w-0 items-center gap-1">
-            {!isOnTruthHome && (
+            {!isOnPrimaryHome && (
               <button
                 type="button"
                 onClick={handleBack}
@@ -395,7 +404,7 @@ export function MobileTopBar() {
                                   ({savedCount})
                                 </span>
                               )}
-                              {it.to === "/profile" && incomingConnections > 0 && (
+                              {it.to === "/home" && incomingConnections > 0 && (
                                 <span
                                   aria-label="Incoming connection requests"
                                   className="h-2 w-2 shrink-0 rounded-full bg-primary"
@@ -442,7 +451,7 @@ export function MobileTopBar() {
                     </li>
                     <li>
                       <Link
-                        to="/profile"
+                        to="/home"
                         search={{ tab: "connections" }}
                         onClick={() => setMenuOpen(false)}
                         className="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm text-foreground/85 hover:bg-secondary/70"
@@ -546,7 +555,7 @@ export function BottomNav() {
   const { bookmarks, hydrated: bookmarksHydrated } = useDiscoverBookmarks();
   const savedCount = bookmarksHydrated ? bookmarks.length : 0;
   const { t } = useAppLanguage();
-  const items = buildNavItems(t);
+  const items = buildNavItems(t).filter((it) => it.to !== "/settings");
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 bg-gradient-to-t from-background via-background/85 to-transparent px-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-3 md:hidden">
@@ -555,7 +564,7 @@ export function BottomNav() {
           {items.map((it) => {
             const active = isActive(path, it.to);
             const Icon = it.icon;
-            const showDot = it.to === "/profile" && incomingConnections > 0;
+            const showDot = it.to === "/home" && incomingConnections > 0;
             const showSavedCount = it.to === "/saved" && savedCount > 0;
             return (
               <li key={it.to} className="min-w-0">
@@ -651,7 +660,7 @@ export function DesktopSidebar() {
       <NotificationCenterSheet open={notifOpen} onClose={() => setNotifOpen(false)} />
       {first && (
         <Link
-          to="/profile"
+          to="/home"
           className="mb-6 mx-1 flex items-center gap-3 rounded-2xl px-2 py-2 hover:bg-background/60 transition"
         >
           <Avatar className="h-9 w-9">
@@ -668,7 +677,7 @@ export function DesktopSidebar() {
         {items.map((it) => {
           const active = isActive(path, it.to);
           const Icon = it.icon;
-          const showDot = it.to === "/profile" && incomingConnections > 0;
+          const showDot = it.to === "/home" && incomingConnections > 0;
           const showSavedCount = it.to === "/saved" && savedCount > 0;
           return (
             <li key={it.to}>

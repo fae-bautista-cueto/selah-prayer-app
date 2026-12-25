@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+@import "leaflet/dist/leaflet.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -210,6 +211,30 @@
   }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+
+  .leaflet-container {
+    background: #f4f1ec;
+    font-family: var(--font-sans);
+  }
+  .selah-leaflet-pin,
+  .selah-leaflet-cluster,
+  .selah-leaflet-placed-pin {
+    background: transparent;
+    border: none;
+  }
+  .leaflet-control-attribution {
+    background: color-mix(in oklab, var(--background) 82%, transparent) !important;
+    backdrop-filter: blur(6px);
+    color: var(--muted-foreground) !important;
+    font-size: 10px !important;
+    border-top-right-radius: 10px;
+    padding: 2px 7px !important;
+  }
+  .leaflet-control-attribution a {
+    color: var(--muted-foreground) !important;
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   @media (prefers-reduced-motion: reduce) {

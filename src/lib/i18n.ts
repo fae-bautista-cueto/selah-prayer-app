@@ -47,6 +47,9 @@ export const APP_LANGUAGE_OPTIONS: Array<{
 export type Dictionary = {
   categories: Record<PrayerCategoryKey, string>;
   nav: {
+    home: string;
+    homeShort: string;
+    homeDesc: string;
     truth: string;
     truthShort: string;
     truthDesc: string;
@@ -62,6 +65,9 @@ export type Dictionary = {
     prayerBoard: string;
     prayerBoardShort: string;
     prayerBoardDesc: string;
+    settings: string;
+    settingsShort: string;
+    settingsDesc: string;
     profile: string;
     profileShort: string;
     profileDesc: string;
@@ -414,6 +420,32 @@ export type Dictionary = {
     sending: string;
     feedbackPlaceholder: string;
   };
+  home: {
+    eyebrow: string;
+    greetingNamed: string;
+    greetingDefault: string;
+    whereToGo: string;
+    quickLaunchLabel: string;
+    myJourney: string;
+    statSavedScripture: string;
+    statActiveCommitments: string;
+    statConnections: string;
+    tabSavedScripture: string;
+    tabMyPrayerList: string;
+    tabConnections: string;
+    openSavedPage: string;
+    activeCommitmentsHeading: string;
+    myPostedPrayersHeading: string;
+    incomingHeading: string;
+    matchedHeading: string;
+    sentHeading: string;
+    connectionsPrivacyNote: string;
+  };
+  settings: {
+    eyebrow: string;
+    heading: string;
+    subtitle: string;
+  };
 };
 
 export function translateCategory(t: Dictionary, category?: string | null): string {
@@ -433,6 +465,9 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       Direction: "Direction",
     },
     nav: {
+      home: "Home",
+      homeShort: "Home",
+      homeDesc: "Your journey, saved verses & prayer list",
       truth: "Truth",
       truthShort: "Truth",
       truthDesc: "Scripture for what you're going through",
@@ -448,6 +483,9 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       prayerBoard: "Prayer Board",
       prayerBoardShort: "Prayers",
       prayerBoardDesc: "Pray, encourage & commit to requests",
+      settings: "Settings",
+      settingsShort: "Settings",
+      settingsDesc: "Account, language & notifications",
       profile: "Profile",
       profileShort: "Profile",
       profileDesc: "Account, stats & preferences",
@@ -564,7 +602,7 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       findTruthCta: "Find truth",
       emptyTitle: "Passages you bookmark will stay here for quiet days.",
       emptyBody: "Tap the bookmark icon on any verse in Truth to keep it close.",
-      deviceNote: "Saved on this device",
+      deviceNote: "Your saved Scripture passages from Truth",
       toastSaved: "Saved to bookmarks",
       toastView: "View",
     },
@@ -834,6 +872,33 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       sending: "Sending…",
       feedbackPlaceholder: "Tell us what's on your mind…",
     },
+    home: {
+      eyebrow: "Your Space",
+      greetingNamed: "Hello,",
+      greetingDefault: "Welcome back.",
+      whereToGo: "Where do you want to go?",
+      quickLaunchLabel: "Quick launch",
+      myJourney: "My Journey",
+      statSavedScripture: "Saved Scripture",
+      statActiveCommitments: "Active commitments",
+      statConnections: "Connections",
+      tabSavedScripture: "Saved Scripture",
+      tabMyPrayerList: "My Prayer List",
+      tabConnections: "Connections",
+      openSavedPage: "Open all Saved",
+      activeCommitmentsHeading: "Active commitments",
+      myPostedPrayersHeading: "My posted prayers",
+      incomingHeading: "Incoming",
+      matchedHeading: "Matched",
+      sentHeading: "Sent",
+      connectionsPrivacyNote:
+        "Mutual opt-in only — both sides stay anonymous until you both choose to connect.",
+    },
+    settings: {
+      eyebrow: "Account & Preferences",
+      heading: "Settings",
+      subtitle: "Manage your profile, language, quiet notifications, and account.",
+    },
   },
 
   fi: {
@@ -846,6 +911,9 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       Direction: "Suunta",
     },
     nav: {
+      home: "Koti",
+      homeShort: "Koti",
+      homeDesc: "Matkasi, tallennetut jakeet ja rukouslista",
       truth: "Totuus",
       truthShort: "Totuus",
       truthDesc: "Raamatun sanaa elämäntilanteeseesi",
@@ -861,6 +929,9 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       prayerBoard: "Rukousseinä",
       prayerBoardShort: "Rukoukset",
       prayerBoardDesc: "Rukoile, rohkaise ja sitoudu rukoukseen",
+      settings: "Asetukset",
+      settingsShort: "Asetukset",
+      settingsDesc: "Tili, kieli ja ilmoitukset",
       profile: "Profiili",
       profileShort: "Profiili",
       profileDesc: "Tili, tilastot ja kieliasetukset",
@@ -977,7 +1048,7 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       findTruthCta: "Etsi totuutta",
       emptyTitle: "Tallennetut jakeet odottavat sinua täällä hiljaisia päiviä varten.",
       emptyBody: "Napauta kirjanmerkkiä minkä tahansa jakeen kohdalla Totuus-osiossa.",
-      deviceNote: "Tallennettu tälle laitteelle",
+      deviceNote: "Tallennetut raamatunkohtasi Totuus-hausta",
       toastSaved: "Tallennettu kirjanmerkkeihin",
       toastView: "Näytä",
     },
@@ -1246,6 +1317,33 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       sending: "Lähetetään…",
       feedbackPlaceholder: "Kerro mitä mielessäsi on…",
     },
+    home: {
+      eyebrow: "Oma tilasi",
+      greetingNamed: "Hei,",
+      greetingDefault: "Tervetuloa takaisin.",
+      whereToGo: "Mihin haluat mennä?",
+      quickLaunchLabel: "Pikavalinnat",
+      myJourney: "Matkani",
+      statSavedScripture: "Tallennetut jakeet",
+      statActiveCommitments: "Aktiiviset sitoumukset",
+      statConnections: "Yhteydet",
+      tabSavedScripture: "Tallennetut jakeet",
+      tabMyPrayerList: "Oma rukouslistani",
+      tabConnections: "Yhteydet",
+      openSavedPage: "Avaa kaikki tallennetut",
+      activeCommitmentsHeading: "Aktiiviset sitoumukset",
+      myPostedPrayersHeading: "Omat rukouspyyntöni",
+      incomingHeading: "Saapuneet",
+      matchedHeading: "Yhdistetyt",
+      sentHeading: "Lähetetyt",
+      connectionsPrivacyNote:
+        "Vain molemminpuolisella suostumuksella — pysytte nimettöminä, kunnes molemmat hyväksyvät.",
+    },
+    settings: {
+      eyebrow: "Tili ja asetukset",
+      heading: "Asetukset",
+      subtitle: "Hallitse profiiliasi, kieltä, hiljaisia ilmoituksia ja tiliäsi.",
+    },
   },
 
   tl: {
@@ -1258,6 +1356,9 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       Direction: "Patnubay",
     },
     nav: {
+      home: "Home",
+      homeShort: "Home",
+      homeDesc: "Iyong paglalakbay, naka-save at mga dasal",
       truth: "Katotohanan",
       truthShort: "Truth",
       truthDesc: "Salita ng Diyos para sa pinagdadaanan mo",
@@ -1273,6 +1374,9 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       prayerBoard: "Panalangin",
       prayerBoardShort: "Dasal",
       prayerBoardDesc: "Manalangin, magpalakas ng loob at magbahagi",
+      settings: "Settings",
+      settingsShort: "Settings",
+      settingsDesc: "Account, wika at mga abiso",
       profile: "Profile",
       profileShort: "Profile",
       profileDesc: "Account, stats at wika ng app",
@@ -1389,7 +1493,7 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       findTruthCta: "Hanapin ang katotohanan",
       emptyTitle: "Ang mga talatang nai-save mo ay mananatili rito para sa tahimik na araw.",
       emptyBody: "Pindutin ang bookmark sa anumang talata sa Katotohanan upang itago ito rito.",
-      deviceNote: "Naka-save sa device na ito",
+      deviceNote: "Mga naka-save mong talata mula sa Katotohanan",
       toastSaved: "Na-save sa mga bookmark",
       toastView: "Tingnan",
     },
@@ -1657,6 +1761,33 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       send: "Ipadala",
       sending: "Ipinapadala…",
       feedbackPlaceholder: "Sabihin sa amin ang nasa isip mo…",
+    },
+    home: {
+      eyebrow: "Iyong Espasyo",
+      greetingNamed: "Kumusta,",
+      greetingDefault: "Maligayang pagbabalik.",
+      whereToGo: "Saan mo gustong pumunta?",
+      quickLaunchLabel: "Mabilisang punta",
+      myJourney: "Aking Paglalakbay",
+      statSavedScripture: "Naka-save na Talata",
+      statActiveCommitments: "Aktibong pangako",
+      statConnections: "Mga Koneksyon",
+      tabSavedScripture: "Naka-save na Talata",
+      tabMyPrayerList: "Aking Listahan ng Dasal",
+      tabConnections: "Mga Koneksyon",
+      openSavedPage: "Buksan lahat ng Naka-save",
+      activeCommitmentsHeading: "Mga aktibong pangako sa dasal",
+      myPostedPrayersHeading: "Aking mga ibinahaging dasal",
+      incomingHeading: "Dumarating",
+      matchedHeading: "Konektado",
+      sentHeading: "Naipadala",
+      connectionsPrivacyNote:
+        "Mutual opt-in lamang — mananatiling anonymous ang dalawang panig hanggang parehong sumang-ayon.",
+    },
+    settings: {
+      eyebrow: "Account at Mga Setting",
+      heading: "Settings",
+      subtitle: "Ayusin ang iyong profile, wika ng app, mga abiso, at account.",
     },
   },
 };

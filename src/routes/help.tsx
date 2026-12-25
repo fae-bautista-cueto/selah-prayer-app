@@ -16,7 +16,7 @@ export const Route = createFileRoute("/help")({
 const FAQ = [
   { q: "What is Selah?", a: "A quiet place for honest faith — search Scripture for what you're going through, read the Bible, and pray with others." },
   { q: "Is my data private?", a: "Your highlights and account details are visible only to you. Prayer requests can be shared anonymously or with your name." },
-  { q: "Can I delete my account?", a: "Yes. Open Profile → Delete account. This permanently removes your sessions, highlights, prayers, and preferences." },
+  { q: "Can I delete my account?", a: "Yes. Open Settings → Delete account. This permanently removes your sessions, highlights, prayers, and preferences." },
   { q: "Why are there limits on prayers?", a: "To keep Selah a safe, healthy space we cap daily prayer requests (5/day)." },
   { q: "How do I report something harmful?", a: "Tap the three-dot menu on any prayer and choose Report. Three reports in 30 days place an account in a limited state." },
 ];
@@ -26,8 +26,8 @@ function HelpPage() {
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-10 pb-12 space-y-5 sm:space-y-6 animate-fade-in">
       <MobileBackBar
-        label={user ? "Back to profile" : "Back to Selah"}
-        fallbackTo={user ? "/profile" : "/truth"}
+        label={user ? "Back to settings" : "Back to Selah"}
+        fallbackTo={user ? "/settings" : "/truth"}
       />
 
       <header className="space-y-2.5">

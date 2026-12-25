@@ -75,13 +75,17 @@ import {
   X,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
-import { PrayerGoogleMap, type MapPin as MapPinType } from "@/components/prayer/PrayerGoogleMap";
+import {
+  PrayerLeafletMap,
+  type MapFlyTo,
+  type MapPin as MapPinType,
+} from "@/components/prayer/PrayerLeafletMap";
 import { countryAtLatLng } from "@/components/prayer/PrayerWorldMap";
 import { LocationPickerSheet } from "@/components/prayer/LocationPickerSheet";
 import { guessCountry, type Region } from "@/lib/regions";
 import { useCountries } from "@/hooks/use-countries";
 import { LoadingScreen } from "@/components/LoadingScreen";
-import { categoryColor } from "@/lib/mapStyle";
+import { categoryColor, fuzzApproximateCoords } from "@/lib/mapStyle";
 import { cn } from "@/lib/utils";
 import { translateCategory } from "@/lib/i18n";
 import { PrayersReceived } from "@/components/prayer/PrayersReceived";
@@ -98,8 +102,6 @@ import {
 export const Route = createFileRoute("/_authenticated/prayer-map")({
   component: PrayerMapPage,
 });
-
-const GOOGLE_MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? "";
 
 type MapPrayerRow = PrayerRequestRow & {
   prayCount?: number;
@@ -141,12 +143,7 @@ function PrayerMapPage() {
   const [filter, setFilter] = useState<string | null>(null);
   const [selectedCountry, setSelectedCountry] = useState<SelectedCountryFocus | null>(null);
   const [placeMode, setPlaceMode] = useState(false);
-  const [flyTo, setFlyTo] = useState<{
-    lat: number;
-    lng: number;
-    scale?: number;
-    token: number;
-  } | null>(null);
+  const [flyTo, setFlyTo] = useState<MapFlyTo | null>(null);
 
   // Share prayer bottom sheet state
   const [shareOpen, setShareOpen] = useState(false);
@@ -333,8 +330,8 @@ function PrayerMapPage() {
 
   const byId = useMemo(() => new Map(items.map((r) => [r.id, r])), [items]);
 
-  const flyMapTo = useCallback((lat: number, lng: number, scale = 2.8) => {
-    setFlyTo({ lat, lng, scale, token: Date.now() });
+  const flyMapTo = useCallback((lat: number, lng: number, scale = 2.8, zoom?: number) => {
+    setFlyTo({ lat, lng, scale, zoom, token: Date.now() });
   }, []);
 
   const prayMut = useMutation({
@@ -562,14 +559,16 @@ function PrayerMapPage() {
 
   const submitMut = useMutation({
     mutationFn: async () => {
+      // Public privacy safeguard: always fuzz coordinates to approximate area (~1.5–2.5 km)
+      const safeCoords = pin ? fuzzApproximateCoords(pin.lat, pin.lng) : null;
       if (isFirebase && user) {
         await createFirebasePrayer(user.id, {
           message: msg.trim(),
           anonymous: anon,
           openToConnect: anon ? false : openToConnect,
           category: cat || undefined,
-          lat: pin?.lat,
-          lng: pin?.lng,
+          lat: safeCoords?.lat,
+          lng: safeCoords?.lng,
         });
         return;
       }
@@ -578,8 +577,8 @@ function PrayerMapPage() {
           message: msg.trim(),
           anonymous: anon,
           category: cat || undefined,
-          lat: pin?.lat,
-          lng: pin?.lng,
+          lat: safeCoords?.lat,
+          lng: safeCoords?.lng,
         },
       });
     },
@@ -593,7 +592,7 @@ function PrayerMapPage() {
       setShareOpen(false);
       if (savedPin) {
         setSelectedCountry({ name: savedPin.label, lat: savedPin.lat, lng: savedPin.lng });
-        flyMapTo(savedPin.lat, savedPin.lng, 2.8);
+        flyMapTo(savedPin.lat, savedPin.lng, 2.8, 10);
       }
       qc.invalidateQueries({ queryKey: ["prayer-requests"] });
       qc.invalidateQueries({ queryKey: ["my-prayer-activity"] });
@@ -626,14 +625,14 @@ function PrayerMapPage() {
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const lat = Math.round(pos.coords.latitude * 100) / 100;
-        const lng = Math.round(pos.coords.longitude * 100) / 100;
-        const label = resolvePrayerCountry(lat, lng);
-        setPin({ lat, lng, label });
+        const approx = fuzzApproximateCoords(pos.coords.latitude, pos.coords.longitude);
+        const label = resolvePrayerCountry(approx.lat, approx.lng);
+        setPin({ lat: approx.lat, lng: approx.lng, label });
         setLocating(false);
         setLocationPickerOpen(false);
-        flyMapTo(lat, lng, 2.9);
-        toast.success(`Location set to ${label}.`);
+        // Zoom tiles to neighborhood/city level so user can orient themselves while pin stays fuzzed
+        flyMapTo(approx.lat, approx.lng, 3.2, 12);
+        toast.success(`Approximate area set to ${label} (exact street is never shared).`);
       },
       () => {
         setLocating(false);
@@ -645,7 +644,7 @@ function PrayerMapPage() {
 
   function handleSelectRegionFromPicker(region: Region) {
     setPin({ lat: region.lat, lng: region.lng, label: region.name });
-    flyMapTo(region.lat, region.lng, 2.8);
+    flyMapTo(region.lat, region.lng, 2.8, 6);
   }
 
   function startDropPinMode() {
@@ -653,7 +652,7 @@ function PrayerMapPage() {
     setLocationPickerOpen(false);
     setPlaceMode(true);
     mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    toast.message("Tap any country on the map to place your prayer.");
+    toast.message("Zoom in to your city or area and tap to drop an approximate pin.");
   }
 
   function openShareForCountry(country: SelectedCountryFocus) {
@@ -664,7 +663,7 @@ function PrayerMapPage() {
 
   function focusCountryAndScroll(country: SelectedCountryFocus, shouldFly = true) {
     setSelectedCountry(country);
-    if (shouldFly) flyMapTo(country.lat, country.lng, 2.85);
+    if (shouldFly) flyMapTo(country.lat, country.lng, 2.85, 6);
   }
 
   return (
@@ -749,9 +748,8 @@ function PrayerMapPage() {
 
       {/* Interactive World Map Card */}
       <div ref={mapSectionRef} className="selah-card relative overflow-hidden p-3 md:p-5 space-y-3">
-        <PrayerGoogleMap
+        <PrayerLeafletMap
           pins={mapPins}
-          apiKey={GOOGLE_MAPS_KEY}
           selectedCountry={selectedCountry?.name ?? null}
           placeMode={placeMode}
           placedPin={pin}
@@ -774,8 +772,9 @@ function PrayerMapPage() {
             setSelectedCountry({ name: country.name, lat: country.lat, lng: country.lng });
           }}
           onPlace={(lat, lng, detectedName) => {
-            const label = detectedName || resolvePrayerCountry(lat, lng);
-            setPin({ lat, lng, label });
+            const approx = fuzzApproximateCoords(lat, lng);
+            const label = detectedName || resolvePrayerCountry(approx.lat, approx.lng);
+            setPin({ lat: approx.lat, lng: approx.lng, label });
             setPlaceMode(false);
             setShareOpen(true);
           }}

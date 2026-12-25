@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useNotifications, type NotificationFeedItem } from "@/hooks/use-notifications";
+import { normalizeHomeTab } from "@/components/profile/ProfileActivitySection";
 import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
 import { cn } from "@/lib/utils";
 
@@ -82,13 +83,19 @@ export function NotificationCenterSheet({
     if (item.target.to === "/truth") {
       void navigate({ to: "/truth" });
     } else {
-      void navigate({ to: "/profile", search: item.target.search });
+      const nextSearch: { tab: ReturnType<typeof normalizeHomeTab>; prayerId?: string } = {
+        tab: normalizeHomeTab(item.target.search.tab),
+      };
+      if ("prayerId" in item.target.search && item.target.search.prayerId) {
+        nextSearch.prayerId = item.target.search.prayerId;
+      }
+      void navigate({ to: "/home", search: nextSearch });
     }
   }
 
   function handleOpenSettings() {
     onClose();
-    void navigate({ to: "/profile", hash: "notifications" });
+    void navigate({ to: "/settings", hash: "notifications" });
   }
 
   return (

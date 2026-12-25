@@ -407,6 +407,19 @@ export async function mirrorBookmarksToIndexedDB(bookmarks: DiscoverBookmark[]):
   }
 }
 
+export async function clearBookmarksFromIndexedDB(): Promise<void> {
+  const db = await openOfflineDb();
+  if (!db) return;
+  try {
+    const tx = db.transaction(IDB_BOOKMARKS_STORE, "readwrite");
+    tx.objectStore(IDB_BOOKMARKS_STORE).clear();
+  } catch {
+    // Ignore IndexedDB errors
+  } finally {
+    db.close();
+  }
+}
+
 export async function readBookmarksFromIndexedDB(): Promise<DiscoverBookmark[]> {
   const db = await openOfflineDb();
   if (!db) return [];

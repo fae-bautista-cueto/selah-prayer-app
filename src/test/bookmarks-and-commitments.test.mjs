@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
   BOOKMARKS_KEY,
+  mergeBookmarks,
   removeStoredBookmark,
   resolveBookSlugForBookmark,
   safeReadBookmarks,
   toggleStoredBookmark,
 } from "../lib/discover-bookmarks";
+import {
+  fromFirestoreBookmarkDocId,
+  toFirestoreBookmarkDocId,
+} from "../integrations/firebase/client";
 import {
   loadConnectSentIds,
   loadLocalCommitments,
@@ -95,6 +100,65 @@ describe("discover-bookmarks store", () => {
     expect(resolveBookSlugForBookmark("SNG", "Song of Songs")).toBe("song-of-solomon");
     expect(resolveBookSlugForBookmark("ROM", "Romans")).toBe("romans");
     expect(resolveBookSlugForBookmark("UNKNOWN", "Not A Book")).toBeNull();
+  });
+
+  test("maps colon-delimited Truth bookmark IDs to valid Firestore doc IDs and back", () => {
+    const validIdRe = /^[a-zA-Z0-9_-]{1,128}$/;
+    const truthId = "web:PSA:23:1-6";
+    const finnishId = "fin_pr:ROM:8:28-28";
+
+    const docId1 = toFirestoreBookmarkDocId(truthId);
+    const docId2 = toFirestoreBookmarkDocId(finnishId);
+
+    expect(validIdRe.test(docId1)).toBe(true);
+    expect(validIdRe.test(docId2)).toBe(true);
+    expect(fromFirestoreBookmarkDocId(docId1)).toBe(truthId);
+    expect(fromFirestoreBookmarkDocId(docId2)).toBe(finnishId);
+  });
+
+  test("mergeBookmarks merges remote and guest bookmarks without duplicates and honors pending deletes", () => {
+    const cloudOlder = {
+      ...samplePassage,
+      id: "web:PSA:23:1-1",
+      book: "PSA",
+      savedAt: "2026-01-01T10:00:00.000Z",
+    };
+    const cloudDeletedOffline = {
+      ...samplePassage,
+      id: "web:JHN:14:27-27",
+      reference: "John 14:27",
+      book: "JHN",
+      bookName: "John",
+      chapter: 14,
+      startVerse: 27,
+      endVerse: 27,
+      savedAt: "2026-01-02T10:00:00.000Z",
+    };
+    const guestDuplicate = {
+      ...cloudOlder,
+      savedAt: "2026-01-04T10:00:00.000Z",
+    };
+    const guestNew = {
+      ...samplePassage,
+      id: "web:PHP:4:6-7",
+      reference: "Philippians 4:6-7",
+      book: "PHP",
+      bookName: "Philippians",
+      chapter: 4,
+      startVerse: 6,
+      endVerse: 7,
+      savedAt: "2026-01-05T10:00:00.000Z",
+    };
+
+    const pendingDeletes = new Set([toFirestoreBookmarkDocId(cloudDeletedOffline.id)]);
+    const { merged, toUpload } = mergeBookmarks(
+      [cloudOlder, cloudDeletedOffline],
+      [guestDuplicate, guestNew],
+      pendingDeletes,
+    );
+
+    expect(merged.map((b) => b.id)).toEqual(["web:PHP:4:6-7", "web:PSA:23:1-1"]);
+    expect(toUpload.map((b) => b.id)).toEqual(["web:PHP:4:6-7"]);
   });
 });
 
