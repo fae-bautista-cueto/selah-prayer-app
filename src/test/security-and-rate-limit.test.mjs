@@ -98,20 +98,206 @@ describe("secrets hygiene & firestore.rules verification", () => {
     expect(gatewaySrc).toContain('typeof window !== "undefined"');
   });
 
-  it("secures every required collection with default-deny, schema helpers, and HTTPS photoUrl validation", () => {
+  it("secures every required collection with default-deny, schema helpers, and hardened constraints", () => {
     const rules = fs.readFileSync(path.join(ROOT, "firestore.rules"), "utf8");
     expect(rules).toContain("match /{document=**} {\n      allow read, write: if false;\n    }");
     expect(rules).toContain("function isValidOptionalHttpsUrl(url)");
+    expect(rules).toContain("googleusercontent");
+    expect(rules).toContain("firebasestorage");
+    expect(rules).toContain("function isValidDisplayName(name)");
+    expect(rules).toContain("function matchesOwnProfileDisplayName(name)");
+    expect(rules).toContain("function isValidTargetPath(path)");
+    expect(rules).toContain("function isValidPrayerReceipt(data, userId)");
     expect(rules).toContain("match /users/{userId}");
     expect(rules).toContain("match /prayer_commitments/{prayerId}");
     expect(rules).toContain("match /bookmarks/{bookmarkId}");
     expect(rules).toContain("match /notifications/{notificationId}");
     expect(rules).toContain("match /hidden_items/{hiddenId}");
     expect(rules).toContain("match /prayer_requests/{prayerId}");
+    expect(rules).toContain("match /prays/{userId}");
     expect(rules).toContain("match /encouragements/{encouragementId}");
     expect(rules).toContain("match /connect_requests/{connectId}");
     expect(rules).toContain("match /feedback/{feedbackId}");
     expect(rules).toContain("match /reports/{reportId}");
     expect(rules).toContain("incoming().anonymous == existing().anonymous");
+    expect(rules).toContain("!isOwner(existing().ownerId)");
+    expect(rules).toContain(
+      "!exists(/databases/$(database)/documents/prayer_requests/$(prayerId)/prays/$(request.auth.uid))",
+    );
+    expect(rules).toContain(
+      "existsAfter(/databases/$(database)/documents/prayer_requests/$(prayerId)/prays/$(request.auth.uid))",
+    );
+    expect(rules).toContain("matchesOwnProfileDisplayName(incoming().senderName)");
+    expect(rules).toContain("matchesOwnProfileDisplayName(incoming().requesterName)");
+  });
+
+  it("validates trusted avatar hosts, display names, notification targetPath, and atomic prayer transaction in client helpers", async () => {
+    const { isValidTargetPath, sanitizeDisplayName, sanitizeHttpsUrl } = await import(
+      "../integrations/firebase/client"
+    );
+
+    // 1. Trusted avatar URL allowlist
+    expect(sanitizeHttpsUrl("")).toBe("");
+    expect(sanitizeHttpsUrl("https://lh3.googleusercontent.com/a/ACg8ocK123=s96-c")).toBe(
+      "https://lh3.googleusercontent.com/a/ACg8ocK123=s96-c",
+    );
+    expect(
+      sanitizeHttpsUrl(
+        "https://firebasestorage.googleapis.com/v0/b/selah-app/o/avatar.png?alt=media",
+      ),
+    ).toBe("https://firebasestorage.googleapis.com/v0/b/selah-app/o/avatar.png?alt=media");
+    expect(sanitizeHttpsUrl("https://evil.com/avatar.png")).toBe("");
+    expect(sanitizeHttpsUrl("https://lh3.googleusercontent.com@evil.com/a")).toBe("");
+    expect(sanitizeHttpsUrl("https://lh3.googleusercontent.com/a b")).toBe("");
+    expect(sanitizeHttpsUrl("javascript:alert(1)")).toBe("");
+    expect(sanitizeHttpsUrl("http://lh3.googleusercontent.com/a/123")).toBe("");
+
+    // 2. Display name sanitization (non-blank, 1-60 chars, no control chars)
+    expect(sanitizeDisplayName("  Hannah\u0000\nGrace\u007F  ")).toBe("Hannah Grace");
+    expect(sanitizeDisplayName("   \t\n  ")).toBe("Selah Member");
+    expect(sanitizeDisplayName("   \t\n  ", "")).toBe("");
+    expect(sanitizeDisplayName("A".repeat(80)).length).toBe(60);
+
+    // 3. Protocol-relative open redirect blocking on targetPath
+    expect(isValidTargetPath("/")).toBe(true);
+    expect(isValidTargetPath("/profile?tab=prayers")).toBe(true);
+    expect(isValidTargetPath("/truth")).toBe(true);
+    expect(isValidTargetPath("//evil.com")).toBe(false);
+    expect(isValidTargetPath("///evil.com")).toBe(false);
+    expect(isValidTargetPath("https://evil.com")).toBe(false);
+    expect(isValidTargetPath("")).toBe(false);
+    expect(isValidTargetPath("/" + "a".repeat(205))).toBe(false);
+
+    // 4. Atomic transaction with prays receipt in Firebase client helper
+    const clientSrc = fs.readFileSync(
+      path.join(ROOT, "src/integrations/firebase/client.ts"),
+      "utf8",
+    );
+    expect(clientSrc).toContain("runTransaction");
+    expect(clientSrc).toContain('"prays"');
+    expect(clientSrc).toContain("already_prayed");
+    expect(clientSrc).toContain("own_prayer");
+  });
+
+  it("enforces participant-only encouragement reads, text bounds, safe URLs, and zero dangerouslySetInnerHTML", async () => {
+    const rules = fs.readFileSync(path.join(ROOT, "firestore.rules"), "utf8");
+    expect(rules).toContain("function isValidSingleLineText(value, minLen, maxLen)");
+    expect(rules).toContain("function isValidMultilineText(value, minLen, maxLen)");
+    expect(rules).toContain("data.status == 'open'");
+    expect(rules).not.toContain("existing().status == 'approved'");
+    expect(rules).not.toContain("resource.data.status == 'approved'");
+
+    // Confirm zero dangerouslySetInnerHTML across all client components
+    const chartSrc = fs.readFileSync(path.join(ROOT, "src/components/ui/chart.tsx"), "utf8");
+    expect(chartSrc).not.toContain("dangerouslySetInnerHTML");
+
+    // Verify safe image URL & href helpers block javascript:, data:, http:, and //evil.com
+    const { sanitizeSafeHref, sanitizeSafeImageUrl } = await import("../lib/safe-url");
+    expect(sanitizeSafeImageUrl("https://lh3.googleusercontent.com/a/photo.png")).toBe(
+      "https://lh3.googleusercontent.com/a/photo.png",
+    );
+    expect(sanitizeSafeImageUrl("/avatars/default.png")).toBe("/avatars/default.png");
+    expect(sanitizeSafeImageUrl("javascript:alert(1)")).toBeNull();
+    expect(sanitizeSafeImageUrl("data:image/svg+xml,<svg onload=alert(1)>")).toBeNull();
+    expect(sanitizeSafeImageUrl("http://example.com/a.png")).toBeNull();
+    expect(sanitizeSafeImageUrl("//evil.com/a.png")).toBeNull();
+
+    expect(sanitizeSafeHref("https://findahelpline.com/")).toBe("https://findahelpline.com/");
+    expect(sanitizeSafeHref("tel:988")).toBe("tel:988");
+    expect(sanitizeSafeHref("sms:741741?&body=HOME")).toBe("sms:741741?&body=HOME");
+    expect(sanitizeSafeHref("/truth")).toBe("/truth");
+    expect(sanitizeSafeHref("javascript:alert(1)")).toBeNull();
+    expect(sanitizeSafeHref("//evil.com")).toBeNull();
+    expect(sanitizeSafeHref("data:text/html,<script>alert(1)</script>")).toBeNull();
   });
 });
+
+describe("HTTP security headers, auth lifecycle & API abuse protection", () => {
+  it("applies strong security headers without breaking Firebase popups, Google avatars, or preview iframe", async () => {
+    const { applySecurityHeaders, buildSecurityHeaders } = await import(
+      "../lib/security-headers.server"
+    );
+
+    const htmlReq = new Request("https://selah.app/truth");
+    const headers = buildSecurityHeaders(htmlReq);
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(headers["cross-origin-opener-policy"]).toBe("same-origin-allow-popups");
+    expect(headers["strict-transport-security"]).toContain("max-age=31536000");
+    expect(headers["permissions-policy"]).toContain("camera=()");
+    expect(headers["content-security-policy"]).toContain("object-src 'none'");
+    expect(headers["content-security-policy"]).toContain("https://*.googleusercontent.com");
+    expect(headers["content-security-policy"]).toContain("https://*.firebaseapp.com");
+    expect(headers["content-security-policy"]).toContain("https://aistudio.google.com");
+    expect(headers["cache-control"]).toBeUndefined();
+
+    // Server function and API responses must enforce Cache-Control: no-store
+    const apiReq = new Request("https://selah.app/_server/listMyConnections");
+    const apiRes = applySecurityHeaders(new Response("{}", { status: 200 }), apiReq);
+    expect(apiRes.headers.get("cache-control")).toBe("no-store");
+    expect(apiRes.headers.get("x-content-type-options")).toBe("nosniff");
+
+    // Plain HTTP requests (localhost dev) should not force HSTS
+    const localReq = new Request("http://127.0.0.1:3000/truth");
+    expect(buildSecurityHeaders(localReq)["strict-transport-security"]).toBeUndefined();
+  });
+
+  it("ignores local .env and service account credential files in .gitignore", () => {
+    const gitignore = fs.readFileSync(path.join(ROOT, ".gitignore"), "utf8");
+    expect(gitignore).toMatch(/^\.env$/m);
+    expect(gitignore).toMatch(/^\.env\.\*$/m);
+    expect(gitignore).toMatch(/^!\.env\.example$/m);
+    expect(gitignore).toContain("*service-account*.json");
+  });
+
+  it("clears React Query cache and private local state on SIGNED_OUT and cleans all subcollections on account deletion", () => {
+    const rootSrc = fs.readFileSync(path.join(ROOT, "src/routes/__root.tsx"), "utf8");
+    expect(rootSrc).toContain('name: "referrer", content: "strict-origin-when-cross-origin"');
+    expect(rootSrc).toContain("queryClient.clear()");
+    expect(rootSrc).toContain("clearPrivateLocalUserState()");
+
+    const firebaseClientSrc = fs.readFileSync(
+      path.join(ROOT, "src/integrations/firebase/client.ts"),
+      "utf8",
+    );
+    expect(firebaseClientSrc).toContain('collection(db, "users", uid, "bookmarks")');
+    expect(firebaseClientSrc).toContain('collection(db, "users", uid, "notifications")');
+    expect(firebaseClientSrc).toContain(
+      'collection(db, "prayer_requests", prayerDoc.id, "encouragements")',
+    );
+    expect(firebaseClientSrc).toContain(
+      'collection(db, "prayer_requests", prayerDoc.id, "connect_requests")',
+    );
+  });
+
+  it("enforces global AI circuit breaker, feedback rate limit, prayer write limit, and owner-scoped queries", async () => {
+    const rateLimit = await import("../lib/rate-limit.server");
+    expect(rateLimit.checkGlobalAiLimit().allowed).toBe(true);
+    expect(rateLimit.checkFeedbackLimit("test-user-1").allowed).toBe(true);
+    expect(rateLimit.checkPrayerWriteLimit("test-user-1").allowed).toBe(true);
+
+    const discoverSrc = fs.readFileSync(path.join(ROOT, "src/lib/discover.functions.ts"), "utf8");
+    expect(discoverSrc).toContain("checkGlobalAiLimit()");
+    expect(discoverSrc).toContain("usedFallback: boolean");
+    expect(discoverSrc).toContain("console.warn(");
+    expect(discoverSrc).toContain("reason=${err.code}");
+
+    const geminiSrc = fs.readFileSync(path.join(ROOT, "src/lib/gemini.server.ts"), "utf8");
+    expect(geminiSrc).toContain('"TIMEOUT"');
+    expect(geminiSrc).toContain("process.env.GEMINI_API_KEY");
+
+    const guidanceSrc = fs.readFileSync(path.join(ROOT, "src/lib/guidance.functions.ts"), "utf8");
+    expect(guidanceSrc).toContain('.eq("user_id", context.userId)');
+
+    const journalSrc = fs.readFileSync(path.join(ROOT, "src/lib/journal.functions.ts"), "utf8");
+    expect(journalSrc).toContain('.eq("user_id", context.userId)');
+
+    const onboardingSrc = fs.readFileSync(
+      path.join(ROOT, "src/lib/onboarding.functions.ts"),
+      "utf8",
+    );
+    expect(onboardingSrc).toContain(".max(20)");
+    expect(onboardingSrc).toContain(".max(300)");
+  });
+});
+

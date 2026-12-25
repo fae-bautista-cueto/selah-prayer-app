@@ -30,6 +30,49 @@ export function markSignedInState() {
   resetTrial();
 }
 
+const PRIVATE_LOCAL_KEYS = [
+  "selah:discover-bookmarks:v1",
+  "selah:praying-ids:v1",
+  "selah:prayer-commitments:v1",
+  "selah:connect-sent:v1",
+  "selah:offline-highlights:v1",
+  "selah:oauth-pending-name",
+] as const;
+
+const PRIVATE_LOCAL_PREFIXES = [
+  "selah:hidden-items:",
+  "selah:notif-read:",
+  "selah:notif-settings:",
+] as const;
+
+/**
+ * Purges user-private local caches (bookmarks, prayer commitments, hidden items,
+ * notification state) when signing out or deleting an account so another person
+ * using the same browser cannot see prior user state. Non-sensitive device
+ * preferences (app language, Bible translation, cached public Bible chapters)
+ * remain intact.
+ */
+export function clearPrivateLocalUserState() {
+  if (typeof window === "undefined") return;
+  try {
+    for (const key of PRIVATE_LOCAL_KEYS) {
+      localStorage.removeItem(key);
+    }
+    const keysToDelete: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && PRIVATE_LOCAL_PREFIXES.some((prefix) => k.startsWith(prefix))) {
+        keysToDelete.push(k);
+      }
+    }
+    for (const key of keysToDelete) {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore restricted storage in private tabs
+  }
+}
+
 /**
  * Returns true if the current browser has already completed onboarding before.
  */

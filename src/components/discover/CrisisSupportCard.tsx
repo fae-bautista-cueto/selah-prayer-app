@@ -4,6 +4,7 @@ import {
   REGIONAL_CRISIS_HELPLINES,
   type CrisisDetectionResult,
 } from "@/lib/safety";
+import { sanitizeSafeHref } from "@/lib/safe-url";
 
 export function CrisisSupportCard({
   category,
@@ -51,13 +52,15 @@ export function CrisisSupportCard({
 
       <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
         {PRIMARY_CRISIS_HELPLINES.map((line) => {
+          const safeHref = sanitizeSafeHref(line.href);
+          if (!safeHref) return null;
           const isExternal = Boolean(line.external);
-          const isText = line.href.startsWith("sms:");
+          const isText = safeHref.startsWith("sms:");
           const Icon = isExternal ? ExternalLink : isText ? MessageSquare : Phone;
           return (
             <a
               key={line.id}
-              href={line.href}
+              href={safeHref}
               target={isExternal ? "_blank" : undefined}
               rel={isExternal ? "noopener noreferrer" : undefined}
               className="group flex min-h-11 flex-col justify-between rounded-2xl border border-border/80 bg-card/95 p-3.5 transition-colors hover:border-amber-500/45 hover:bg-card"
@@ -79,18 +82,22 @@ export function CrisisSupportCard({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/60 pt-3.5 text-xs text-muted-foreground">
-        {REGIONAL_CRISIS_HELPLINES.map((line) => (
-          <a
-            key={line.id}
-            href={line.href}
-            className="inline-flex min-h-11 items-center gap-1.5 py-1 text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <span className="font-medium text-foreground">{line.region}:</span>
-            <span>
-              {line.name} ({line.actionLabel})
-            </span>
-          </a>
-        ))}
+        {REGIONAL_CRISIS_HELPLINES.map((line) => {
+          const safeHref = sanitizeSafeHref(line.href);
+          if (!safeHref) return null;
+          return (
+            <a
+              key={line.id}
+              href={safeHref}
+              className="inline-flex min-h-11 items-center gap-1.5 py-1 text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <span className="font-medium text-foreground">{line.region}:</span>
+              <span>
+                {line.name} ({line.actionLabel})
+              </span>
+            </a>
+          );
+        })}
       </div>
 
       <p className="mt-2 text-xs leading-relaxed text-muted-foreground/90">

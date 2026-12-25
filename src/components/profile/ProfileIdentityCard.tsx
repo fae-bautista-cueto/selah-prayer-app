@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   getFirebaseUserProfile,
+  sanitizeDisplayName,
   updateFirebaseUserIdentity,
 } from "@/integrations/firebase/client";
 import { Camera, Loader2 } from "lucide-react";
@@ -76,15 +77,23 @@ export function ProfileIdentityCard({
   }, [userId, provider, initialDisplayName, initialAvatarUrl]);
 
   async function saveName() {
-    if (name.trim() === (profile?.display_name ?? "")) return;
-    setSaving(true);
+    const trimmed = name.trim();
+    if (trimmed === (profile?.display_name ?? "")) return;
     if (provider === "firebase") {
+      const cleaned = sanitizeDisplayName(trimmed, "");
+      if (!cleaned) {
+        setName(profile?.display_name ?? initialDisplayName ?? "");
+        toast.error("Please enter a display name.");
+        return;
+      }
+      setSaving(true);
       try {
-        await updateFirebaseUserIdentity(userId, { displayName: name.trim() });
+        await updateFirebaseUserIdentity(userId, { displayName: cleaned });
+        setName(cleaned);
         setProfile((p) =>
           p
-            ? { ...p, display_name: name.trim() || null }
-            : { id: userId, display_name: name.trim() || null, avatar_url: initialAvatarUrl ?? null },
+            ? { ...p, display_name: cleaned }
+            : { id: userId, display_name: cleaned, avatar_url: initialAvatarUrl ?? null },
         );
         qc.invalidateQueries({ queryKey: ["profile-identity"] });
         toast.success("Saved.");
@@ -95,6 +104,8 @@ export function ProfileIdentityCard({
       }
       return;
     }
+
+    setSaving(true);
 
     const { error } = await supabase
       .from("profiles")

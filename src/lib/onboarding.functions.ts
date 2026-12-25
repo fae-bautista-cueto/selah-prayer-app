@@ -64,11 +64,11 @@ export const upsertOnboardingProfile = createServerFn({ method: "POST" })
     intentions?: string[];
   }) =>
     z.object({
-      carrying: z.array(z.string()).optional(),
-      carrying_other: z.string().nullable().optional(),
-      engage: z.array(z.string()).optional(),
-      denomination: z.string().nullable().optional(),
-      intentions: z.array(z.string()).optional(),
+      carrying: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
+      carrying_other: z.string().trim().max(300).nullable().optional(),
+      engage: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
+      denomination: z.string().trim().max(120).nullable().optional(),
+      intentions: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
     }).parse(data),
   )
   .handler(async ({ data, context }) => {
@@ -83,7 +83,10 @@ export const upsertOnboardingProfile = createServerFn({ method: "POST" })
     const { error } = await context.supabase
       .from("onboarding_profiles")
       .upsert(payload, { onConflict: "user_id" });
-    if (error) throw new Error(`Couldn't save your preferences: ${error.message}`);
+    if (error) {
+      console.error("[upsertOnboardingProfile] supabase error:", error);
+      throw new Error("Couldn't save your preferences. Please try again.");
+    }
     return { ok: true };
   });
 
@@ -146,6 +149,9 @@ export const upsertNotificationPreferences = createServerFn({ method: "POST" })
     const { error } = await context.supabase
       .from("notification_preferences" as never)
       .upsert({ user_id: context.userId, ...data } as never, { onConflict: "user_id" });
-    if (error) throw new Error(`Couldn't save preferences: ${error.message}`);
+    if (error) {
+      console.error("[upsertNotificationPreferences] supabase error:", error);
+      throw new Error("Couldn't save notification preferences. Please try again.");
+    }
     return { ok: true };
   });

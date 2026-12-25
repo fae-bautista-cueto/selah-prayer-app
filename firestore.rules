@@ -34,7 +34,67 @@ service cloud.firestore {
     function isValidOptionalHttpsUrl(url) {
       return url is string
         && url.size() <= 500
-        && (url == '' || url.matches('^https://.*$'));
+        && (
+          url == '' ||
+          url.matches('^https://(lh[a-zA-Z0-9_-]*\\.googleusercontent\\.com|firebasestorage\\.googleapis\\.com)/[^\\s]+$')
+        );
+    }
+
+    function isValidDisplayName(name) {
+      return name is string
+        && name.size() >= 1
+        && name.size() <= 60
+        && name.trim().size() >= 1
+        && name.matches('^[^\\x00-\\x1F\\x7F]+$');
+    }
+
+    function matchesOwnProfileDisplayName(name) {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName == name;
+    }
+
+    function isValidTargetPath(path) {
+      return path is string
+        && path.size() >= 1
+        && path.size() <= 200
+        && (path == '/' || path.matches('^/[^/\\s\\x00-\\x1F\\x7F][^\\x00-\\x1F\\x7F]*$'));
+    }
+
+    function isValidSingleLineText(value, minLen, maxLen) {
+      return value is string
+        && value.size() >= minLen
+        && value.size() <= maxLen
+        && value.trim().size() >= minLen
+        && value.matches('^[^\\x00-\\x1F\\x7F]+$');
+    }
+
+    function isValidOptionalSingleLineText(value, maxLen) {
+      return value is string
+        && value.size() <= maxLen
+        && (value == '' || value.matches('^[^\\x00-\\x1F\\x7F]+$'));
+    }
+
+    function isValidMultilineText(value, minLen, maxLen) {
+      return value is string
+        && value.size() >= minLen
+        && value.size() <= maxLen
+        && value.trim().size() >= minLen
+        && value.matches('^[^\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]+$');
+    }
+
+    function isValidOptionalMultilineText(value, maxLen) {
+      return value is string
+        && value.size() <= maxLen
+        && (value == '' || value.matches('^[^\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]+$'));
+    }
+
+    function isValidPrayerReceipt(data, userId) {
+      return data.keys().hasAll(['userId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.createdAt is timestamp;
     }
 
     function isValidUserProfile(data) {
@@ -60,8 +120,7 @@ service cloud.firestore {
         ])
         && isValidId(data.uid)
         && data.uid == request.auth.uid
-        && data.displayName is string
-        && data.displayName.size() <= 60
+        && isValidDisplayName(data.displayName)
         && isValidOptionalHttpsUrl(data.photoUrl)
         && data.notifyPrayerCommitment is bool
         && data.notifyEncouragement is bool
@@ -112,11 +171,8 @@ service cloud.firestore {
           'updatedAt'
         ])
         && isValidId(data.ownerId)
-        && data.message is string
-        && data.message.size() >= 1
-        && data.message.size() <= 1000
-        && data.category is string
-        && data.category.size() <= 64
+        && isValidMultilineText(data.message, 1, 1000)
+        && isValidOptionalSingleLineText(data.category, 64)
         && data.anonymous is bool
         && isValidOpenToConnect(data)
         && (data.status == 'open' || data.status == 'answered')
@@ -153,11 +209,8 @@ service cloud.firestore {
         && data.prayerId == prayerId
         && isValidId(data.prayerOwnerId)
         && isValidId(data.senderId)
-        && data.senderName is string
-        && data.senderName.size() <= 60
-        && data.body is string
-        && data.body.size() >= 1
-        && data.body.size() <= 500
+        && isValidDisplayName(data.senderName)
+        && isValidMultilineText(data.body, 1, 500)
         && (data.status == 'pending' || data.status == 'approved' || data.status == 'declined')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -186,8 +239,7 @@ service cloud.firestore {
         && data.prayerId == prayerId
         && isValidId(data.prayerOwnerId)
         && isValidId(data.requesterId)
-        && data.requesterName is string
-        && data.requesterName.size() <= 60
+        && isValidDisplayName(data.requesterName)
         && (data.status == 'pending' || data.status == 'accepted' || data.status == 'declined')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -222,11 +274,8 @@ service cloud.firestore {
         && data.days is int
         && (data.days == 1 || data.days == 3 || data.days == 7)
         && data.dailyReminder is bool
-        && data.prayerMessage is string
-        && data.prayerMessage.size() >= 1
-        && data.prayerMessage.size() <= 1000
-        && data.prayerCategory is string
-        && data.prayerCategory.size() <= 64
+        && isValidMultilineText(data.prayerMessage, 1, 1000)
+        && isValidOptionalSingleLineText(data.prayerCategory, 64)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -263,15 +312,9 @@ service cloud.firestore {
         && isValidId(data.userId)
         && data.userId == userId
         && data.userId == request.auth.uid
-        && data.reference is string
-        && data.reference.size() >= 1
-        && data.reference.size() <= 120
-        && data.book is string
-        && data.book.size() >= 1
-        && data.book.size() <= 64
-        && data.bookName is string
-        && data.bookName.size() >= 1
-        && data.bookName.size() <= 64
+        && isValidSingleLineText(data.reference, 1, 120)
+        && isValidSingleLineText(data.book, 1, 64)
+        && isValidSingleLineText(data.bookName, 1, 64)
         && data.chapter is int
         && data.chapter >= 1
         && data.chapter <= 200
@@ -281,17 +324,11 @@ service cloud.firestore {
         && data.endVerse is int
         && data.endVerse >= data.startVerse
         && data.endVerse <= 200
-        && data.text is string
-        && data.text.size() >= 1
-        && data.text.size() <= 4000
-        && data.translationId is string
-        && data.translationId.size() >= 1
-        && data.translationId.size() <= 32
-        && data.translationName is string
-        && data.translationName.size() >= 1
-        && data.translationName.size() <= 120
-        && (!('contextNote' in data) || (data.contextNote is string && data.contextNote.size() <= 1000))
-        && (!('searchQuery' in data) || (data.searchQuery is string && data.searchQuery.size() <= 200))
+        && isValidMultilineText(data.text, 1, 4000)
+        && isValidSingleLineText(data.translationId, 1, 32)
+        && isValidSingleLineText(data.translationName, 1, 120)
+        && (!('contextNote' in data) || isValidOptionalMultilineText(data.contextNote, 1000))
+        && (!('searchQuery' in data) || isValidOptionalSingleLineText(data.searchQuery, 200))
         && data.savedAt is timestamp;
     }
 
@@ -325,12 +362,9 @@ service cloud.firestore {
           data.kind == 'connection_accepted' ||
           data.kind == 'daily_reminder'
         )
-        && data.title is string
-        && data.title.size() >= 1
-        && data.title.size() <= 200
-        && data.body is string
-        && data.body.size() <= 500
-        && (!('targetPath' in data) || (data.targetPath is string && data.targetPath.size() <= 200 && data.targetPath.matches('^/.*$')))
+        && isValidSingleLineText(data.title, 1, 200)
+        && isValidOptionalMultilineText(data.body, 500)
+        && (!('targetPath' in data) || isValidTargetPath(data.targetPath))
         && data.read is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -342,9 +376,7 @@ service cloud.firestore {
         && isValidId(data.userId)
         && data.userId == request.auth.uid
         && (data.category == 'bug' || data.category == 'feature' || data.category == 'content' || data.category == 'other')
-        && data.body is string
-        && data.body.size() >= 3
-        && data.body.size() <= 2000
+        && isValidMultilineText(data.body, 3, 2000)
         && data.createdAt is timestamp;
     }
 
@@ -375,8 +407,7 @@ service cloud.firestore {
           data.reason == 'safety' ||
           data.reason == 'other'
         )
-        && data.note is string
-        && data.note.size() <= 500
+        && isValidOptionalMultilineText(data.note, 500)
         && data.createdAt is timestamp;
     }
 
@@ -578,13 +609,35 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           ) ||
           (
-            incoming().prayCount == existing().prayCount + 1
+            !isOwner(existing().ownerId)
+            && incoming().prayCount == existing().prayCount + 1
             && incoming().diff(existing()).affectedKeys().hasOnly(['prayCount', 'updatedAt'])
+            && !exists(/databases/$(database)/documents/prayer_requests/$(prayerId)/prays/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/prayer_requests/$(prayerId)/prays/$(request.auth.uid))
           )
         );
       allow delete: if isVerifiedUser()
         && isValidId(prayerId)
         && isOwner(existing().ownerId);
+
+      match /prays/{userId} {
+        allow get: if isSignedIn()
+          && isValidId(prayerId)
+          && isValidId(userId)
+          && isOwner(userId);
+        allow list: if false;
+        allow create: if isVerifiedUser()
+          && isValidId(prayerId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && isValidPrayerReceipt(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/prayer_requests/$(prayerId))
+          && get(/databases/$(database)/documents/prayer_requests/$(prayerId)).data.ownerId != request.auth.uid
+          && get(/databases/$(database)/documents/prayer_requests/$(prayerId)).data.status == 'open';
+        allow update: if false;
+        allow delete: if false;
+      }
 
       match /encouragements/{encouragementId} {
         allow get: if isSignedIn()
@@ -592,21 +645,20 @@ service cloud.firestore {
           && isValidId(encouragementId)
           && (
             existing().prayerOwnerId == request.auth.uid ||
-            existing().senderId == request.auth.uid ||
-            existing().status == 'approved'
+            existing().senderId == request.auth.uid
           );
         allow list: if isSignedIn()
           && isValidId(prayerId)
           && (
             resource.data.prayerOwnerId == request.auth.uid ||
-            resource.data.senderId == request.auth.uid ||
-            resource.data.status == 'approved'
+            resource.data.senderId == request.auth.uid
           );
         allow create: if isVerifiedUser()
           && isValidId(prayerId)
           && isValidId(encouragementId)
           && isValidEncouragement(incoming(), prayerId)
           && incoming().senderId == request.auth.uid
+          && matchesOwnProfileDisplayName(incoming().senderName)
           && incoming().status == 'pending'
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
@@ -656,6 +708,7 @@ service cloud.firestore {
           && isValidId(connectId)
           && isValidConnectRequest(incoming(), prayerId)
           && incoming().requesterId == request.auth.uid
+          && matchesOwnProfileDisplayName(incoming().requesterName)
           && incoming().status == 'pending'
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time

@@ -14,16 +14,17 @@
         },
         "displayName": {
           "type": "string",
-          "description": "User-chosen display name.",
-          "minLength": 0,
-          "maxLength": 60
+          "description": "User-chosen display name (1-60 chars, no ASCII control characters).",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[^\\x00-\\x1F\\x7F]+$"
         },
         "photoUrl": {
           "type": "string",
-          "description": "Profile avatar URL (empty or HTTPS).",
+          "description": "Profile avatar URL (empty or HTTPS from trusted avatar hosts).",
           "minLength": 0,
           "maxLength": 500,
-          "pattern": "^(|https://.*)$"
+          "pattern": "^(|https://(lh[a-zA-Z0-9_-]*\\.googleusercontent\\.com|firebasestorage\\.googleapis\\.com)/[^\\s]+)$"
         },
         "notifyPrayerCommitment": {
           "type": "boolean",
@@ -155,8 +156,9 @@
         },
         "senderName": {
           "type": "string",
-          "minLength": 0,
-          "maxLength": 60
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[^\\x00-\\x1F\\x7F]+$"
         },
         "body": {
           "type": "string",
@@ -212,8 +214,9 @@
         },
         "requesterName": {
           "type": "string",
-          "minLength": 0,
-          "maxLength": 60
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[^\\x00-\\x1F\\x7F]+$"
         },
         "status": {
           "type": "string",
@@ -463,13 +466,31 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200,
-          "pattern": "^/.*$"
+          "pattern": "^(/|/[^/\\s\\x00-\\x1F\\x7F][^\\x00-\\x1F\\x7F]*)$"
         },
         "read": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "kind", "title", "body", "read", "createdAt", "updatedAt"]
+    },
+    "PrayerReceipt": {
+      "title": "PrayerReceipt",
+      "description": "Immutable per-user receipt proving a non-owner offered prayer once for a prayer request.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "createdAt"]
     }
   },
   "firestore": {
@@ -496,6 +517,10 @@
     "/prayer_requests/{prayerId}": {
       "schema": { "$ref": "#/entities/PrayerRequest" },
       "description": "Community prayer requests shared by authenticated users."
+    },
+    "/prayer_requests/{prayerId}/prays/{userId}": {
+      "schema": { "$ref": "#/entities/PrayerReceipt" },
+      "description": "Owner-readable, immutable per-user receipt gating atomic prayCount +1 increments."
     },
     "/prayer_requests/{prayerId}/encouragements/{encouragementId}": {
       "schema": { "$ref": "#/entities/PrayerEncouragement" },

@@ -13,6 +13,7 @@ import {
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -166,13 +167,43 @@ export type FirebasePrayerCommitment = {
   createdAt: string;
 };
 
+const TRUSTED_AVATAR_URL_RE =
+  /^https:\/\/(lh[a-zA-Z0-9_-]*\.googleusercontent\.com|firebasestorage\.googleapis\.com)\/[^\s]+$/;
+
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS_RE = /[\x00-\x1F\x7F]+/g;
+// eslint-disable-next-line no-control-regex
+const MULTILINE_CONTROL_CHARS_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/g;
+
 function sanitizeString(value: string | null | undefined, maxLen: number): string {
-  return (value ?? "").trim().slice(0, maxLen);
+  return (value ?? "").replace(MULTILINE_CONTROL_CHARS_RE, "").trim().slice(0, maxLen).trim();
+}
+
+function sanitizeSingleLineString(value: string | null | undefined, maxLen: number): string {
+  return (value ?? "").replace(CONTROL_CHARS_RE, " ").trim().slice(0, maxLen).trim();
+}
+
+export function sanitizeDisplayName(
+  value: string | null | undefined,
+  fallback = "Selah Member",
+): string {
+  const cleaned = (value ?? "").replace(CONTROL_CHARS_RE, " ").trim().slice(0, 60).trim();
+  if (cleaned.length >= 1) return cleaned;
+  return fallback;
+}
+
+export function isValidTargetPath(path: string | null | undefined): boolean {
+  if (typeof path !== "string") return false;
+  if (path.length < 1 || path.length > 200) return false;
+  // eslint-disable-next-line no-control-regex
+  return path === "/" || /^\/[^/\s\x00-\x1F\x7F][^\x00-\x1F\x7F]*$/.test(path);
 }
 
 export function sanitizeHttpsUrl(value: string | null | undefined, maxLen = 500): string {
   const clean = sanitizeString(value, maxLen);
   if (!clean) return "";
+  if (clean.length > maxLen || /\s/.test(clean)) return "";
+  if (!TRUSTED_AVATAR_URL_RE.test(clean)) return "";
   try {
     const parsed = new URL(clean);
     if (parsed.protocol !== "https:") return "";
@@ -185,6 +216,25 @@ export function sanitizeHttpsUrl(value: string | null | undefined, maxLen = 500)
 function coarseCoord(v: number | null | undefined): number | undefined {
   if (v === null || v === undefined || !Number.isFinite(v)) return undefined;
   return Math.round(v * 100) / 100;
+}
+
+async function resolveCanonicalSenderName(
+  db: Firestore,
+  uid: string,
+  fallbackName?: string | null,
+): Promise<string> {
+  try {
+    const snap = await getDoc(doc(db, "users", uid));
+    if (snap.exists()) {
+      const stored = snap.data()?.displayName;
+      if (typeof stored === "string" && sanitizeDisplayName(stored, "").length >= 1) {
+        return stored;
+      }
+    }
+  } catch {
+    // Fall back to sanitized input if profile lookup fails.
+  }
+  return sanitizeDisplayName(fallbackName, "Selah Member");
 }
 
 export async function ensureFirebaseUserProfile(
@@ -200,8 +250,12 @@ export async function ensureFirebaseUserProfile(
     const snap = await getDoc(ref);
     if (snap.exists()) {
       const data = snap.data();
-      const existingName = typeof data.displayName === "string" ? data.displayName : "";
-      const nextName = sanitizeString(preferredDisplayName, 60);
+      const existingName =
+        typeof data.displayName === "string" ? sanitizeDisplayName(data.displayName, "") : "";
+      const nextName = sanitizeDisplayName(
+        preferredDisplayName || fbUser.displayName || fbUser.email?.split("@")[0],
+        "Selah Member",
+      );
       if (nextName && !existingName) {
         try {
           await updateDoc(ref, {
@@ -230,7 +284,10 @@ export async function ensureFirebaseUserProfile(
       };
     }
 
-    const displayName = sanitizeString(preferredDisplayName || fbUser.displayName, 60);
+    const displayName = sanitizeDisplayName(
+      preferredDisplayName || fbUser.displayName || fbUser.email?.split("@")[0],
+      "Selah Member",
+    );
     const photoUrl = sanitizeHttpsUrl(fbUser.photoURL, 500);
     await setDoc(ref, {
       uid: fbUser.uid,
@@ -285,7 +342,11 @@ export async function updateFirebaseUserIdentity(
   const path = `users/${uid}`;
   const updateData: Record<string, unknown> = { updatedAt: serverTimestamp() };
   if (patch.displayName !== undefined) {
-    updateData.displayName = sanitizeString(patch.displayName, 60);
+    const cleanName = sanitizeDisplayName(patch.displayName, "");
+    if (!cleanName) {
+      throw new Error("Please enter a display name.");
+    }
+    updateData.displayName = cleanName;
   }
   if (patch.photoUrl !== undefined) {
     updateData.photoUrl = sanitizeHttpsUrl(patch.photoUrl, 500);
@@ -434,7 +495,7 @@ export async function createFirebasePrayer(
   const payload: Record<string, unknown> = {
     ownerId: uid,
     message,
-    category: sanitizeString(input.category, 64),
+    category: sanitizeSingleLineString(input.category, 64),
     anonymous,
     openToConnect: anonymous ? false : Boolean(input.openToConnect),
     status: "open",
@@ -479,7 +540,7 @@ export async function updateFirebasePrayer(
     updateData.message = clean;
   }
   if (patch.category !== undefined) {
-    updateData.category = sanitizeString(patch.category, 64);
+    updateData.category = sanitizeSingleLineString(patch.category, 64);
   }
   if (patch.openToConnect !== undefined) {
     updateData.openToConnect = Boolean(patch.openToConnect);
@@ -491,16 +552,75 @@ export async function updateFirebasePrayer(
   }
 }
 
-export async function offerFirebasePrayer(prayerId: string): Promise<void> {
+export type OfferFirebasePrayerResult = {
+  status: "prayed" | "already_prayed" | "own_prayer";
+};
+
+export async function offerFirebasePrayer(
+  prayerId: string,
+  uid?: string,
+): Promise<OfferFirebasePrayerResult> {
   const db = getFirebaseDb();
   if (!db) throw new Error("Firebase is not initialized.");
+  const currentUid = uid || getFirebaseAuth()?.currentUser?.uid;
+  if (!currentUid) throw new Error("Please sign in to offer a prayer.");
+
   const path = `prayer_requests/${prayerId}`;
+  const prayerRef = doc(db, "prayer_requests", prayerId);
+  const receiptRef = doc(db, "prayer_requests", prayerId, "prays", currentUid);
+
   try {
-    await updateDoc(doc(db, "prayer_requests", prayerId), {
-      prayCount: increment(1),
-      updatedAt: serverTimestamp(),
+    return await runTransaction<OfferFirebasePrayerResult>(db, async (tx) => {
+      const [prayerSnap, receiptSnap] = await Promise.all([
+        tx.get(prayerRef),
+        tx.get(receiptRef),
+      ]);
+
+      if (!prayerSnap.exists()) {
+        throw new Error("This prayer is no longer available.");
+      }
+
+      const prayerData = prayerSnap.data();
+      if (prayerData.ownerId === currentUid) {
+        return { status: "own_prayer" };
+      }
+
+      if (receiptSnap.exists()) {
+        return { status: "already_prayed" };
+      }
+
+      if (prayerData.status === "answered") {
+        throw new Error("This prayer has already been marked as answered.");
+      }
+
+      tx.set(receiptRef, {
+        userId: currentUid,
+        createdAt: serverTimestamp(),
+      });
+      tx.update(prayerRef, {
+        prayCount: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+
+      return { status: "prayed" };
     });
   } catch (err) {
+    // Handle race where a concurrent tab already created the pray receipt
+    try {
+      const receiptSnap = await getDoc(receiptRef);
+      if (receiptSnap.exists()) {
+        return { status: "already_prayed" };
+      }
+    } catch {
+      // Ignore secondary lookup failure and propagate the original error.
+    }
+    if (
+      err instanceof Error &&
+      (err.message === "This prayer is no longer available." ||
+        err.message === "This prayer has already been marked as answered.")
+    ) {
+      throw err;
+    }
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
@@ -541,13 +661,18 @@ export async function sendFirebaseEncouragement(input: {
   if (!db) throw new Error("Firebase is not initialized.");
   const cleanBody = sanitizeString(input.body, 500);
   if (!cleanBody) throw new Error("Please write or choose an encouragement.");
+  const canonicalSenderName = await resolveCanonicalSenderName(
+    db,
+    input.senderId,
+    input.senderName,
+  );
   const path = `prayer_requests/${input.prayerId}/encouragements`;
   try {
     const ref = await addDoc(collection(db, "prayer_requests", input.prayerId, "encouragements"), {
       prayerId: input.prayerId,
       prayerOwnerId: input.prayerOwnerId,
       senderId: input.senderId,
-      senderName: sanitizeString(input.senderName, 60),
+      senderName: canonicalSenderName,
       body: cleanBody,
       status: "pending",
       createdAt: serverTimestamp(),
@@ -585,13 +710,18 @@ export async function sendFirebaseConnectRequest(input: {
 }): Promise<string> {
   const db = getFirebaseDb();
   if (!db) throw new Error("Firebase is not initialized.");
+  const canonicalRequesterName = await resolveCanonicalSenderName(
+    db,
+    input.requesterId,
+    input.requesterName,
+  );
   const path = `prayer_requests/${input.prayerId}/connect_requests`;
   try {
     const ref = await addDoc(collection(db, "prayer_requests", input.prayerId, "connect_requests"), {
       prayerId: input.prayerId,
       prayerOwnerId: input.prayerOwnerId,
       requesterId: input.requesterId,
-      requesterName: sanitizeString(input.requesterName, 60),
+      requesterName: canonicalRequesterName,
       status: "pending",
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -765,7 +895,7 @@ export async function commitFirebasePrayer(
         days: input.days,
         dailyReminder: Boolean(input.dailyReminder),
         prayerMessage: sanitizeString(input.prayerMessage, 1000) || "Prayer request",
-        prayerCategory: sanitizeString(input.prayerCategory, 64),
+        prayerCategory: sanitizeSingleLineString(input.prayerCategory, 64),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -916,7 +1046,34 @@ export async function deleteFirebaseUserData(uid: string): Promise<void> {
         limit(200),
       ),
     );
-    await Promise.all(prayersSnap.docs.map((d) => deleteDoc(d.ref)));
+
+    // Firestore does not cascade-delete subcollections when a parent doc is deleted.
+    // Remove child encouragements and connect_requests owned by this prayer before deleting parent docs.
+    await Promise.all(
+      prayersSnap.docs.map(async (prayerDoc) => {
+        const [encSnap, connSnap] = await Promise.all([
+          getDocs(
+            query(
+              collection(db, "prayer_requests", prayerDoc.id, "encouragements"),
+              where("prayerOwnerId", "==", uid),
+              limit(200),
+            ),
+          ),
+          getDocs(
+            query(
+              collection(db, "prayer_requests", prayerDoc.id, "connect_requests"),
+              where("prayerOwnerId", "==", uid),
+              limit(200),
+            ),
+          ),
+        ]);
+        await Promise.all([
+          ...encSnap.docs.map((d) => deleteDoc(d.ref)),
+          ...connSnap.docs.map((d) => deleteDoc(d.ref)),
+        ]);
+        await deleteDoc(prayerDoc.ref);
+      }),
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, "prayer_requests");
   }
@@ -932,6 +1089,24 @@ export async function deleteFirebaseUserData(uid: string): Promise<void> {
     await Promise.all(commitSnap.docs.map((d) => deleteDoc(d.ref)));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `users/${uid}/prayer_commitments`);
+  }
+
+  try {
+    const bookmarksSnap = await getDocs(
+      query(collection(db, "users", uid, "bookmarks"), where("userId", "==", uid), limit(200)),
+    );
+    await Promise.all(bookmarksSnap.docs.map((d) => deleteDoc(d.ref)));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `users/${uid}/bookmarks`);
+  }
+
+  try {
+    const notifSnap = await getDocs(
+      query(collection(db, "users", uid, "notifications"), where("userId", "==", uid), limit(200)),
+    );
+    await Promise.all(notifSnap.docs.map((d) => deleteDoc(d.ref)));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `users/${uid}/notifications`);
   }
 
   try {

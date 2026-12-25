@@ -6,11 +6,65 @@
 // You can pass additional config via defineConfig({ vite: { ... } }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+const NITRO_EXTERNAL_PACKAGES = [
+  /^firebase(\/|$)/,
+  /^@firebase\//,
+  /^@google\/genai(\/|$)/,
+  /^ai(\/|$)/,
+  /^@ai-sdk\//,
+  /^@supabase\//,
+  /^@lovable\.dev\//,
+  /^@vis\.gl\//,
+  /^@googlemaps\//,
+  /^@radix-ui\//,
+  /^lucide-react(\/|$)/,
+  /^recharts(\/|$)/,
+  /^d3-/,
+  /^topojson-client(\/|$)/,
+  /^world-atlas(\/|$)/,
+  /^date-fns(\/|$)/,
+  /^zod(\/|$)/,
+  /^re2js(\/|$)/,
+  /^sonner(\/|$)/,
+  /^vaul(\/|$)/,
+  /^cmdk(\/|$)/,
+  /^react(\/|$)/,
+  /^react-dom(\/|$)/,
+];
+
+function appendNitroExternals(
+  existing: unknown,
+): (id: string, importer?: string, isResolved?: boolean) => boolean {
+  return (id, importer, isResolved) => {
+    if (NITRO_EXTERNAL_PACKAGES.some((re) => re.test(id))) {
+      return true;
+    }
+    if (typeof existing === "function") {
+      return Boolean(existing(id, importer, isResolved));
+    }
+    if (Array.isArray(existing)) {
+      return existing.some((entry) =>
+        entry instanceof RegExp ? entry.test(id) : entry === id,
+      );
+    }
+    if (existing instanceof RegExp) {
+      return existing.test(id);
+    }
+    if (typeof existing === "string") {
+      return existing === id;
+    }
+    return false;
+  };
+}
+
 // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
 // @cloudflare/vite-plugin builds from this — wrangler.jsonc main alone is insufficient.
 export default defineConfig({
   tanstackStart: {
     server: { entry: "server" },
+  },
+  nitro: {
+    preset: "node-server",
   },
   vite: {
     build: {
@@ -58,13 +112,16 @@ export default defineConfig({
       name: "compat-rolldown-to-rollup-options",
       apply: "build",
       enforce: "post",
-      configEnvironment(_name, config) {
+      configEnvironment(name, config) {
         const build = config.build as
           | {
               sourcemap?: boolean | "inline" | "hidden";
+              minify?: boolean | "terser" | "esbuild";
               reportCompressedSize?: boolean;
               rolldownOptions?: Record<string, unknown>;
               rollupOptions?: {
+                cache?: boolean;
+                external?: unknown;
                 maxParallelFileOps?: number;
                 onwarn?: (
                   warning: { code?: string; message?: string },
@@ -78,6 +135,9 @@ export default defineConfig({
 
         build.sourcemap = false;
         build.reportCompressedSize = false;
+        if (name === "nitro") {
+          build.minify = false;
+        }
 
         if (build.rolldownOptions) {
           const { platform: _platform, ...compatibleRolldownOptions } = build.rolldownOptions;
@@ -85,9 +145,12 @@ export default defineConfig({
         }
 
         const existingOnWarn = build.rollupOptions?.onwarn;
+        const existingExternal = build.rollupOptions?.external;
         build.rollupOptions = {
-          maxParallelFileOps: 4,
+          maxParallelFileOps: 8,
+          cache: false,
           ...build.rollupOptions,
+          ...(name === "nitro" ? { external: appendNitroExternals(existingExternal) } : {}),
           onwarn(warning, defaultHandler) {
             if (
               warning.code === "MODULE_LEVEL_DIRECTIVE" &&

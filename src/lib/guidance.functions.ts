@@ -343,6 +343,7 @@ export const getSession = createServerFn({ method: "GET" })
       .from("sessions")
       .select("*")
       .eq("id", data.id)
+      .eq("user_id", context.userId)
       .maybeSingle();
     if (error || !row) throw new Error("Session not found.");
     return row;

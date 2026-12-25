@@ -71,6 +71,8 @@ export type DiscoverSearchResponse =
       hasMore: boolean;
       /** Counts for transparency — never shows unverified references. */
       verifiedPassagesTotal: number;
+      /** True when Gemini was unavailable and direct Bible API fallback ran instead. */
+      usedFallback: boolean;
       emptyReason?: string;
     }
   | {
@@ -137,6 +139,7 @@ type CachedRanking = {
     topicTags: string[];
     highlightPhrases: string[];
   }>;
+  usedFallback: boolean;
   expiresAt: number;
 };
 
@@ -145,11 +148,13 @@ type CachedResolvedPool = {
   analysis: DiscoverAnalysis;
   subtopics: string[];
   items: DiscoverPassageItem[];
+  usedFallback: boolean;
   expiresAt: number;
 };
 
 const RANKING_CACHE_TTL_MS = 25 * 60 * 1000;
 const POOL_CACHE_TTL_MS = 15 * 60 * 1000;
+const FALLBACK_CACHE_TTL_MS = 2 * 60 * 1000;
 const MAX_CACHED_QUERIES = 120;
 
 const rankingCache = new Map<string, CachedRanking>();
@@ -600,6 +605,7 @@ function buildPaginatedResponse(params: {
   subtopic?: string;
   page: number;
   pageSize: number;
+  usedFallback: boolean;
   emptyReasonWhenZero: string;
 }): Extract<DiscoverSearchResponse, { ok: true }> {
   const subtopicCounts: Record<string, number> = {};
@@ -633,6 +639,7 @@ function buildPaginatedResponse(params: {
     total: filtered.length,
     hasMore: start + params.pageSize < filtered.length,
     verifiedPassagesTotal: params.allItems.length,
+    usedFallback: params.usedFallback,
     emptyReason: params.allItems.length === 0 ? params.emptyReasonWhenZero : undefined,
   };
 }
@@ -726,6 +733,7 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
           subtopic: requestedSubtopic,
           page,
           pageSize,
+          usedFallback: cachedPool.usedFallback,
           emptyReasonWhenZero:
             "No verified Bible passages closely matched this search. Try phrasing your question around a theme, emotion, or situation.",
         });
@@ -780,7 +788,9 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
           analysis,
           subtopics,
           items: validItems,
-          expiresAt: Date.now() + POOL_CACHE_TTL_MS,
+          usedFallback: cachedRank.usedFallback,
+          expiresAt:
+            Date.now() + (cachedRank.usedFallback ? FALLBACK_CACHE_TTL_MS : POOL_CACHE_TTL_MS),
         });
 
         return buildPaginatedResponse({
@@ -792,6 +802,7 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
           subtopic: requestedSubtopic,
           page,
           pageSize,
+          usedFallback: cachedRank.usedFallback,
           emptyReasonWhenZero: `None of the matched passages were available in ${translation.name}. Try another translation or search term.`,
         });
       }
@@ -808,6 +819,17 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
         };
       }
 
+      const globalAiGate = rateLimit.checkGlobalAiLimit();
+      if (!globalAiGate.allowed) {
+        return {
+          ok: false,
+          errorCode: "RATE_LIMITED",
+          errorMessage:
+            "Truth Search is resting for a brief moment due to high demand. Please try again shortly.",
+          retryAfterSeconds: globalAiGate.retryAfterSeconds,
+        };
+      }
+
       // =========================================================================
       // STEP 1 — Understand the user's natural-language search using Gemini
       // (Falls back cleanly to direct Bible API topic expansion if Gemini is unavailable)
@@ -819,6 +841,9 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
       } catch (err) {
         if (err instanceof GeminiApiError) {
           geminiAvailable = false;
+          console.warn(
+            `[discoverBibleTopics] Gemini analysis unavailable (reason=${err.code}); using direct Bible API fallback.`,
+          );
           analysis = buildFallbackTopicAnalysis(query);
         } else {
           throw err;
@@ -914,12 +939,14 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
       };
 
       if (candidates.length === 0) {
+        const usedFallback = !geminiAvailable;
         setBounded(resolvedPoolCache, poolKey, {
           translation,
           analysis: publicAnalysis,
           subtopics: [],
           items: [],
-          expiresAt: Date.now() + POOL_CACHE_TTL_MS,
+          usedFallback,
+          expiresAt: Date.now() + (usedFallback ? FALLBACK_CACHE_TTL_MS : POOL_CACHE_TTL_MS),
         });
         return buildPaginatedResponse({
           query,
@@ -930,6 +957,7 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
           subtopic: requestedSubtopic,
           page: 1,
           pageSize,
+          usedFallback,
           emptyReasonWhenZero: `No verified Bible passages were found for "${query}" in ${translation.name}. Try phrasing your search around a feeling, relationship, or biblical theme.`,
         });
       }
@@ -971,6 +999,9 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
         } catch (err) {
           if (err instanceof GeminiApiError) {
             geminiAvailable = false;
+            console.warn(
+              `[discoverBibleTopics] Gemini ranking unavailable (reason=${err.code}); falling back to direct Bible API ordering.`,
+            );
             rankings = [];
           } else {
             throw err;
@@ -1049,11 +1080,13 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
       }
 
       const subtopics = Array.from(new Set(items.map((it) => it.subtopic)));
+      const usedFallback = !geminiAvailable;
 
       setBounded(rankingCache, normalizedQuery, {
         analysis: { ...publicAnalysis, highlightTerms: analysis.highlightTerms },
         rankedRefs: rankedRefsForCache,
-        expiresAt: Date.now() + RANKING_CACHE_TTL_MS,
+        usedFallback,
+        expiresAt: Date.now() + (usedFallback ? FALLBACK_CACHE_TTL_MS : RANKING_CACHE_TTL_MS),
       });
 
       setBounded(resolvedPoolCache, poolKey, {
@@ -1061,7 +1094,8 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
         analysis: publicAnalysis,
         subtopics,
         items,
-        expiresAt: Date.now() + POOL_CACHE_TTL_MS,
+        usedFallback,
+        expiresAt: Date.now() + (usedFallback ? FALLBACK_CACHE_TTL_MS : POOL_CACHE_TTL_MS),
       });
 
       return buildPaginatedResponse({
@@ -1073,6 +1107,7 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
         subtopic: requestedSubtopic,
         page,
         pageSize,
+        usedFallback,
         emptyReasonWhenZero: `No verified passages in ${translation.name} closely addressed "${query}". Try searching with different words or exploring one of the suggested topics below.`,
       });
     } catch (err) {
@@ -1095,6 +1130,7 @@ export const discoverBibleTopics = createServerFn({ method: "POST" })
           NOT_CONFIGURED: "AI_NOT_CONFIGURED",
           AUTH_FAILED: "AI_AUTH_FAILED",
           RATE_LIMITED: "AI_RATE_LIMITED",
+          TIMEOUT: "AI_UNAVAILABLE",
           UNAVAILABLE: "AI_UNAVAILABLE",
         } as const;
         return {

@@ -11,6 +11,7 @@ export const listJournal = createServerFn({ method: "GET" })
     const { data, error } = await context.supabase
       .from("journal_entries")
       .select("id, kind, body, title, reference, verse_text, mood, tags, session_id, created_at, updated_at, is_draft")
+      .eq("user_id", context.userId)
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) throw new Error("Couldn't load your journal.");
@@ -63,7 +64,10 @@ export const createJournalEntry = createServerFn({ method: "POST" })
       })
       .select("id")
       .single();
-    if (error) throw new Error(error.message || "Couldn't save entry.");
+    if (error) {
+      console.error("[createJournalEntry] supabase error:", error);
+      throw new Error("Couldn't save entry.");
+    }
     return { id: row.id };
   });
 
@@ -102,7 +106,10 @@ export const updateJournalEntry = createServerFn({ method: "POST" })
     const { error } = await context.supabase
       .from("journal_entries").update(patch)
       .eq("id", data.id).eq("user_id", context.userId);
-    if (error) throw new Error(error.message || "Couldn't update entry.");
+    if (error) {
+      console.error("[updateJournalEntry] supabase error:", error);
+      throw new Error("Couldn't update entry.");
+    }
     return { ok: true };
   });
 

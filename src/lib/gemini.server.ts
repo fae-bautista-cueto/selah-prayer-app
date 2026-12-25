@@ -11,7 +11,12 @@ import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 
 const MODEL_NAME = "gemini-4-hydrogen";
 
-export type GeminiErrorCode = "NOT_CONFIGURED" | "AUTH_FAILED" | "RATE_LIMITED" | "UNAVAILABLE";
+export type GeminiErrorCode =
+  | "NOT_CONFIGURED"
+  | "AUTH_FAILED"
+  | "RATE_LIMITED"
+  | "TIMEOUT"
+  | "UNAVAILABLE";
 
 export class GeminiApiError extends Error {
   code: GeminiErrorCode;
@@ -105,6 +110,19 @@ function classifyGeminiError(err: unknown): GeminiApiError {
     return new GeminiApiError(
       "RATE_LIMITED",
       "AI search reached its temporary usage limit. Please wait a moment and try again.",
+    );
+  }
+  if (
+    lower.includes("timeout") ||
+    lower.includes("timed out") ||
+    lower.includes("deadline_exceeded") ||
+    lower.includes("etimedout") ||
+    lower.includes("aborted") ||
+    lower.includes("504")
+  ) {
+    return new GeminiApiError(
+      "TIMEOUT",
+      "AI topic analysis timed out. Please try again in a moment.",
     );
   }
   return new GeminiApiError(

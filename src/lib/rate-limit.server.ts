@@ -169,6 +169,21 @@ const truthSearchLimiter = createRateLimiter({
   windowMs: 5 * 60 * 1_000, // 30 local truth searches per 5 minutes per user
 });
 
+const globalAiCircuitLimiter = createRateLimiter({
+  maxRequests: 120,
+  windowMs: 5 * 60 * 1_000, // 120 uncached AI calls per 5 minutes across all callers
+});
+
+const feedbackLimiter = createRateLimiter({
+  maxRequests: 5,
+  windowMs: 10 * 60 * 1_000, // 5 feedback submissions per 10 minutes per user
+});
+
+const prayerWriteLimiter = createRateLimiter({
+  maxRequests: 20,
+  windowMs: 10 * 60 * 1_000, // 20 prayer/encouragement/connect/report writes per 10 minutes per user
+});
+
 export function checkDiscoverAiLimit(key: string): RateLimitDecision {
   return discoverAiLimiter.check(key);
 }
@@ -191,4 +206,16 @@ export function checkGuidanceLimit(userId: string): RateLimitDecision {
 
 export function checkTruthSearchLimit(userId: string): RateLimitDecision {
   return truthSearchLimiter.check(`user:${userId}`);
+}
+
+export function checkGlobalAiLimit(): RateLimitDecision {
+  return globalAiCircuitLimiter.check("global:ai");
+}
+
+export function checkFeedbackLimit(userId: string): RateLimitDecision {
+  return feedbackLimiter.check(`user:${userId}`);
+}
+
+export function checkPrayerWriteLimit(userId: string): RateLimitDecision {
+  return prayerWriteLimiter.check(`user:${userId}`);
 }

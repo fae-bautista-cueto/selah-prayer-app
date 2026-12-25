@@ -278,19 +278,27 @@ function PrayerSearchPage() {
     mutationFn: async (id: string) => {
       setPrayingBusyId(id);
       if (isFirebase) {
-        await offerFirebasePrayer(id);
-      } else {
-        await pray({ data: { requestId: id } });
+        const res = await offerFirebasePrayer(id, user?.id);
+        return { id, status: res.status };
       }
-      return id;
+      const res = await pray({ data: { requestId: id } });
+      return { id, status: res?.status ?? ("prayed" as const) };
     },
-    onSuccess: (id) => {
+    onSuccess: ({ id, status }) => {
+      if (status === "own_prayer") {
+        toast("This is your own prayer request.");
+        return;
+      }
       setPrayingIds(markPrayingId(id));
-      toast.success("You're praying for this request.");
+      if (status === "already_prayed") {
+        toast("You're already praying for this request.");
+      } else {
+        toast.success("You're praying for this request.");
+      }
       qc.invalidateQueries({ queryKey: ["prayer-requests"] });
       qc.invalidateQueries({ queryKey: ["my-stats"] });
     },
-    onError: () => toast.error("Couldn't record your prayer."),
+    onError: (e: Error) => toast.error(e.message || "Couldn't record your prayer."),
     onSettled: () => setPrayingBusyId(null),
   });
 
@@ -336,8 +344,9 @@ function PrayerSearchPage() {
           prayerMessage: target.message,
           prayerCategory: target.category,
         });
-        if (!prayingIds[target.id]) {
-          await offerFirebasePrayer(target.id).catch(() => {});
+        const isOwnTarget = target.ownerId === user.id || target.user_id === user.id;
+        if (!prayingIds[target.id] && !isOwnTarget) {
+          await offerFirebasePrayer(target.id, user.id).catch(() => {});
         }
       } else {
         await pray({ data: { requestId: target.id } }).catch(() => {});

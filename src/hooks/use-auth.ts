@@ -8,6 +8,8 @@ import {
   completeOAuthPopupIfNeeded,
   parseOAuthCallbackFromUrl,
 } from "@/lib/google-auth";
+import { sanitizeSafeImageUrl } from "@/lib/safe-url";
+import { clearPrivateLocalUserState } from "@/lib/auth-flow";
 
 export type AuthProviderKind = "supabase" | "firebase" | null;
 
@@ -27,10 +29,11 @@ function mapSupabaseUser(u: SupabaseUser): AppUser {
     (typeof meta.full_name === "string" && meta.full_name) ||
     (typeof meta.name === "string" && meta.name) ||
     null;
-  const avatarUrl =
+  const rawAvatarUrl =
     (typeof meta.avatar_url === "string" && meta.avatar_url) ||
     (typeof meta.picture === "string" && meta.picture) ||
     null;
+  const avatarUrl = sanitizeSafeImageUrl(rawAvatarUrl);
   return {
     id: u.id,
     email: u.email,
@@ -169,6 +172,7 @@ export function useAuth() {
   const loading = !supabaseReady;
 
   const signOut = useCallback(async () => {
+    clearPrivateLocalUserState();
     const fbAuth = getFirebaseAuth();
     await Promise.allSettled([
       supabase.auth.signOut(),

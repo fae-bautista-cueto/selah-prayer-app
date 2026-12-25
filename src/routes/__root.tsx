@@ -17,6 +17,7 @@ import { OfflineIndicator } from "@/components/pwa/OfflineIndicator";
 
 import appCss from "../styles.css?url";
 import { LoadingScreen } from "@/components/LoadingScreen";
+import { clearPrivateLocalUserState } from "@/lib/auth-flow";
 
 function NotFoundComponent() {
   const router = useRouter();
@@ -110,6 +111,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+      { name: "referrer", content: "strict-origin-when-cross-origin" },
       { title: "Selah — Truth and prayer in moments of need" },
       { name: "description", content: "A quiet space for biblical truth, prayer, and reflection." },
       { name: "theme-color", content: "#FAF8F4" },
@@ -172,8 +174,15 @@ function RootComponent() {
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+      if (event === "SIGNED_OUT") {
+        void queryClient.cancelQueries();
+        queryClient.clear();
+        clearPrivateLocalUserState();
+        router.invalidate();
+        return;
+      }
       router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+      queryClient.invalidateQueries();
     });
 
     return () => {

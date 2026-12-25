@@ -1,6 +1,7 @@
 import type { User } from "@supabase/supabase-js";
 import { lovable } from "@/integrations/lovable";
 import { supabase } from "@/integrations/supabase/client";
+import { sanitizeSafeImageUrl } from "@/lib/safe-url";
 import { hasCompletedLocalOnboarding, markSignedInState } from "@/lib/auth-flow";
 
 export type GoogleSignInResult = {
@@ -332,10 +333,11 @@ export async function syncGoogleUserProfile(
     (typeof meta.full_name === "string" && meta.full_name.trim()) ||
     (typeof meta.name === "string" && meta.name.trim()) ||
     "";
-  const googleAvatar =
+  const rawGoogleAvatar =
     (typeof meta.avatar_url === "string" && meta.avatar_url.trim()) ||
     (typeof meta.picture === "string" && meta.picture.trim()) ||
     null;
+  const googleAvatar = sanitizeSafeImageUrl(rawGoogleAvatar);
 
   const chosenName = explicitName || googleName;
 

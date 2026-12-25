@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError, isClientAbortError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { renderLoadingPage } from "./lib/loading-page";
+import { applySecurityHeaders } from "./lib/security-headers.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -151,18 +152,19 @@ export default {
       // Server entry hasn't warmed yet (or failed to import). Don't flash an
       // error screen on the very first request — show loading and retry.
       console.warn("Server entry not ready, serving loading screen", error);
-      return brandedLoadingResponse(request);
+      return applySecurityHeaders(brandedLoadingResponse(request), request);
     }
 
     try {
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response, request);
+      const normalized = await normalizeCatastrophicSsrResponse(response, request);
+      return applySecurityHeaders(normalized, request);
     } catch (error) {
       if (request.signal?.aborted || isClientAbortError(error)) {
         return clientClosedResponse();
       }
       console.error(error);
-      return brandedErrorResponse(request);
+      return applySecurityHeaders(brandedErrorResponse(request), request);
     }
   },
 };

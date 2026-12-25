@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { sanitizeSafeImageUrl } from "@/lib/safe-url";
 import { z } from "zod";
 
 export type PrayerRequestRow = {
@@ -38,7 +39,7 @@ export const listPrayerRequests = createServerFn({ method: "GET" })
       .limit(200);
     if (error) {
       console.error("[listPrayerRequests] supabase error:", error);
-      return { items: [], error: error.message };
+      return { items: [], error: "Couldn't load prayer requests right now." };
     }
     const items = (data ?? []).map((r) => ({
       ...r,
@@ -71,6 +72,11 @@ export const createPrayerRequest = createServerFn({ method: "POST" })
         .parse(data),
   )
   .handler(async ({ data, context }) => {
+    const { checkPrayerWriteLimit } = await import("./rate-limit.server");
+    const gate = checkPrayerWriteLimit(context.userId);
+    if (!gate.allowed) {
+      throw new Error("Please pause for a moment before sharing another prayer request.");
+    }
     const { error, data: row } = await context.supabase
       .from("prayer_requests")
       .insert({
@@ -85,7 +91,7 @@ export const createPrayerRequest = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error) {
       console.error("[createPrayerRequest] supabase error:", error);
-      throw new Error(`Couldn't share your request: ${error.message}`);
+      throw new Error("Couldn't share your request right now. Please try again.");
     }
     return { id: row?.id ?? null };
   });
@@ -110,7 +116,10 @@ export const updatePrayerRequest = createServerFn({ method: "POST" })
       .update(patch)
       .eq("id", data.id)
       .eq("user_id", context.userId);
-    if (error) throw new Error(`Couldn't update request: ${error.message}`);
+    if (error) {
+      console.error("[updatePrayerRequest] supabase error:", error);
+      throw new Error("Couldn't update request.");
+    }
     return { ok: true };
   });
 
@@ -123,7 +132,10 @@ export const markPrayerAnswered = createServerFn({ method: "POST" })
       .update({ status: "answered" })
       .eq("id", data.id)
       .eq("user_id", context.userId);
-    if (error) throw new Error(`Couldn't mark as answered: ${error.message}`);
+    if (error) {
+      console.error("[markPrayerAnswered] supabase error:", error);
+      throw new Error("Couldn't mark as answered.");
+    }
     return { ok: true };
   });
 
@@ -136,7 +148,10 @@ export const removePrayerRequest = createServerFn({ method: "POST" })
       .delete()
       .eq("id", data.id)
       .eq("user_id", context.userId);
-    if (error) throw new Error(`Couldn't remove request: ${error.message}`);
+    if (error) {
+      console.error("[removePrayerRequest] supabase error:", error);
+      throw new Error("Couldn't remove request.");
+    }
     return { ok: true };
   });
 
@@ -146,14 +161,29 @@ export const offerPrayer = createServerFn({ method: "POST" })
     z.object({ requestId: z.string().uuid() }).parse(data),
   )
   .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: req, error: lookupError } = await supabaseAdmin
+      .from("prayer_requests")
+      .select("user_id, status")
+      .eq("id", data.requestId)
+      .maybeSingle();
+    if (lookupError || !req) {
+      throw new Error("This prayer is no longer available.");
+    }
+    if (req.user_id === context.userId) {
+      return { ok: true, status: "own_prayer" as const };
+    }
     const { error } = await context.supabase
       .from("prayers_offered")
       .insert({ request_id: data.requestId, user_id: context.userId });
-    if (error && !error.message.toLowerCase().includes("duplicate")) {
+    if (error) {
+      if (error.message.toLowerCase().includes("duplicate")) {
+        return { ok: true, status: "already_prayed" as const };
+      }
       console.error("[offerPrayer] supabase error:", error);
       throw new Error("Couldn't record your prayer.");
     }
-    return { ok: true };
+    return { ok: true, status: "prayed" as const };
   });
 
 export const removePrayerOffered = createServerFn({ method: "POST" })
@@ -185,13 +215,21 @@ export const respondToRequest = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    const { checkPrayerWriteLimit } = await import("./rate-limit.server");
+    const gate = checkPrayerWriteLimit(context.userId);
+    if (!gate.allowed) {
+      throw new Error("Please pause for a moment before sending another encouragement.");
+    }
     const { error } = await context.supabase.from("prayer_responses").insert({
       request_id: data.requestId,
       responder_id: context.userId,
       body: data.body ?? null,
       status: "pending",
     });
-    if (error) throw new Error(`Couldn't send: ${error.message}`);
+    if (error) {
+      console.error("[respondToRequest] supabase error:", error);
+      throw new Error("Couldn't send encouragement right now.");
+    }
     return { ok: true };
   });
 
@@ -206,6 +244,11 @@ export const requestConnect = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    const { checkPrayerWriteLimit } = await import("./rate-limit.server");
+    const gate = checkPrayerWriteLimit(context.userId);
+    if (!gate.allowed) {
+      throw new Error("Please pause for a moment before sending another connection request.");
+    }
     // Resolve the recipient server-side; never trust a client-supplied user id.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: req, error: lookupError } = await supabaseAdmin
@@ -239,7 +282,10 @@ export const requestConnect = createServerFn({ method: "POST" })
       })
       .select("id, status")
       .maybeSingle();
-    if (error) throw new Error(`Couldn't connect: ${error.message}`);
+    if (error) {
+      console.error("[requestConnect] supabase error:", error);
+      throw new Error("Couldn't send connection request right now.");
+    }
 
     const connectId = inserted?.id ?? null;
     if (connectId && data.note && data.note.trim().length > 0) {
@@ -649,7 +695,7 @@ export const listMyConnections = createServerFn({ method: "GET" })
         prayerCategory: prayer?.category ?? null,
         prayerStatus: prayer?.status ?? null,
         peerName: peer?.display_name?.trim() || "Fellow believer",
-        peerAvatarUrl: peer?.avatar_url ?? null,
+        peerAvatarUrl: sanitizeSafeImageUrl(peer?.avatar_url),
         introNote: msgs[0]?.body ?? null,
         messages: msgs,
         peerActivePrayers: r.status === "accepted" ? (peerPrayersMap.get(peerId) ?? []) : [],
@@ -684,6 +730,11 @@ export const sendConnectionMessage = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    const { checkPrayerWriteLimit } = await import("./rate-limit.server");
+    const gate = checkPrayerWriteLimit(context.userId);
+    if (!gate.allowed) {
+      throw new Error("Please pause for a moment before sending another note.");
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error: fetchErr } = await supabaseAdmin
       .from("connect_requests")
@@ -956,12 +1007,20 @@ export const reportContent = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    const { checkPrayerWriteLimit } = await import("./rate-limit.server");
+    const gate = checkPrayerWriteLimit(context.userId);
+    if (!gate.allowed) {
+      throw new Error("Please wait a moment before sending another report.");
+    }
     const { error } = await context.supabase.from("reports").insert({
       subject_type: data.subjectType,
       subject_id: data.subjectId,
       reporter_id: context.userId,
       reason: data.reason ?? null,
     });
-    if (error) throw new Error(`Couldn't report: ${error.message}`);
+    if (error) {
+      console.error("[reportContent] supabase error:", error);
+      throw new Error("Couldn't submit report right now.");
+    }
     return { ok: true };
   });

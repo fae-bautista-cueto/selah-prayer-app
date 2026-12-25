@@ -11,9 +11,17 @@ export const submitFeedback = createServerFn({ method: "POST" })
     }).parse(d),
   )
   .handler(async ({ data, context }) => {
+    const { checkFeedbackLimit } = await import("./rate-limit.server");
+    const gate = checkFeedbackLimit(context.userId);
+    if (!gate.allowed) {
+      throw new Error("Please wait a moment before sending another note.");
+    }
     const { error } = await context.supabase
       .from("feedback")
       .insert({ user_id: context.userId, category: data.category, body: data.body });
-    if (error) throw new Error(`Couldn't submit: ${error.message}`);
+    if (error) {
+      console.error("[submitFeedback] supabase error:", error);
+      throw new Error("Couldn't send your feedback right now. Please try again.");
+    }
     return { ok: true };
   });
