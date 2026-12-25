@@ -3,6 +3,7 @@ import { getAuth, type Auth, type User as FirebaseUser } from "firebase/auth";
 import {
   addDoc,
   collection,
+  collectionGroup,
   deleteDoc,
   doc,
   getDoc,
@@ -157,6 +158,47 @@ export type FirebaseConnectItem = {
   created_at: string;
   status: "pending" | "accepted" | "declined";
   from: string | null;
+  introNote: string | null;
+};
+
+export type FirebaseConnectMessage = {
+  id: string;
+  connectId: string;
+  senderId: string;
+  body: string;
+  createdAt: string;
+  isMine: boolean;
+};
+
+export type FirebasePeerActivePrayer = {
+  id: string;
+  message: string;
+  category: string | null;
+  status: "open" | "answered" | "removed";
+  createdAt: string;
+};
+
+export type FirebaseConnectionItem = {
+  id: string;
+  status: "pending" | "accepted" | "declined";
+  direction: "incoming" | "sent";
+  createdAt: string;
+  requestId: string | null;
+  prayerMessage: string | null;
+  prayerCategory: string | null;
+  prayerStatus: "open" | "answered" | "removed" | null;
+  peerName: string;
+  peerAvatarUrl: string | null;
+  introNote: string | null;
+  messages: FirebaseConnectMessage[];
+  peerActivePrayers: FirebasePeerActivePrayer[];
+};
+
+export type FirebaseConnectionsResult = {
+  incoming: FirebaseConnectionItem[];
+  sent: FirebaseConnectionItem[];
+  connected: FirebaseConnectionItem[];
+  byPrayerId: Record<string, "pending" | "accepted">;
 };
 
 export type FirebasePrayerCommitment = {
@@ -235,23 +277,49 @@ function coarseCoord(v: number | null | undefined): number | undefined {
   return Math.round(v * 100) / 100;
 }
 
+async function resolveCanonicalSafeProfile(
+  db: Firestore,
+  uid: string,
+  fallbackName?: string | null,
+  fallbackAvatarUrl?: string | null,
+): Promise<{ displayName: string; photoUrl: string }> {
+  const authUser = getFirebaseAuth()?.currentUser;
+  const authPhoto = authUser?.uid === uid ? authUser.photoURL : null;
+  const authName =
+    authUser?.uid === uid
+      ? authUser.displayName || authUser.email?.split("@")[0] || null
+      : null;
+
+  try {
+    const snap = await getDoc(doc(db, "users", uid));
+    if (snap.exists()) {
+      const data = snap.data();
+      const storedName =
+        typeof data?.displayName === "string" ? sanitizeDisplayName(data.displayName, "") : "";
+      const storedPhoto =
+        typeof data?.photoUrl === "string" ? sanitizeHttpsUrl(data.photoUrl, 500) : "";
+      return {
+        displayName: storedName || sanitizeDisplayName(fallbackName || authName, "Selah Member"),
+        photoUrl: storedPhoto || sanitizeHttpsUrl(fallbackAvatarUrl || authPhoto, 500),
+      };
+    }
+  } catch {
+    // Fall back to sanitized input if profile lookup fails.
+  }
+
+  return {
+    displayName: sanitizeDisplayName(fallbackName || authName, "Selah Member"),
+    photoUrl: sanitizeHttpsUrl(fallbackAvatarUrl || authPhoto, 500),
+  };
+}
+
 async function resolveCanonicalSenderName(
   db: Firestore,
   uid: string,
   fallbackName?: string | null,
 ): Promise<string> {
-  try {
-    const snap = await getDoc(doc(db, "users", uid));
-    if (snap.exists()) {
-      const stored = snap.data()?.displayName;
-      if (typeof stored === "string" && sanitizeDisplayName(stored, "").length >= 1) {
-        return stored;
-      }
-    }
-  } catch {
-    // Fall back to sanitized input if profile lookup fails.
-  }
-  return sanitizeDisplayName(fallbackName, "Selah Member");
+  const profile = await resolveCanonicalSafeProfile(db, uid, fallbackName);
+  return profile.displayName;
 }
 
 export async function ensureFirebaseUserProfile(
@@ -414,7 +482,7 @@ export async function getFirebaseUserStats(uid: string) {
   }
   const path = "prayer_requests";
   try {
-    const [prayersSnap, commitmentsSnap] = await Promise.all([
+    const [prayersSnap, commitmentsSnap, bookmarksSnap] = await Promise.all([
       getDocs(
         query(
           collection(db, path),
@@ -430,6 +498,9 @@ export async function getFirebaseUserStats(uid: string) {
           limit(200),
         ),
       ).catch(() => null),
+      getDocs(
+        query(collection(db, "users", uid, "bookmarks"), where("userId", "==", uid), limit(200)),
+      ).catch(() => null),
     ]);
     let answered = 0;
     let prayedForMe = 0;
@@ -439,12 +510,13 @@ export async function getFirebaseUserStats(uid: string) {
       if (typeof data.prayCount === "number") prayedForMe += data.prayCount;
     }
     const committedCount = commitmentsSnap?.size ?? 0;
+    const bookmarksCount = bookmarksSnap?.size ?? 0;
     return {
       prayersRequested: prayersSnap.size,
       prayersAnswered: answered,
       prayersOffered: committedCount,
       journalEntries: 0,
-      versesSaved: 0,
+      versesSaved: bookmarksCount,
       circlesJoined: 0,
       prayedForOthers: committedCount,
       prayedForMe,
@@ -724,25 +796,39 @@ export async function sendFirebaseConnectRequest(input: {
   prayerOwnerId: string;
   requesterId: string;
   requesterName?: string | null;
+  requesterAvatarUrl?: string | null;
+  note?: string | null;
 }): Promise<string> {
   const db = getFirebaseDb();
   if (!db) throw new Error("Firebase is not initialized.");
-  const canonicalRequesterName = await resolveCanonicalSenderName(
+  const profile = await resolveCanonicalSafeProfile(
     db,
     input.requesterId,
     input.requesterName,
+    input.requesterAvatarUrl,
   );
+  const cleanNote = sanitizeString(input.note, 300);
   const path = `prayer_requests/${input.prayerId}/connect_requests`;
+  const payload: Record<string, unknown> = {
+    prayerId: input.prayerId,
+    prayerOwnerId: input.prayerOwnerId,
+    requesterId: input.requesterId,
+    requesterName: profile.displayName,
+    status: "pending",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (profile.photoUrl) {
+    payload.requesterAvatarUrl = profile.photoUrl;
+  }
+  if (cleanNote) {
+    payload.introNote = cleanNote;
+  }
   try {
-    const ref = await addDoc(collection(db, "prayer_requests", input.prayerId, "connect_requests"), {
-      prayerId: input.prayerId,
-      prayerOwnerId: input.prayerOwnerId,
-      requesterId: input.requesterId,
-      requesterName: canonicalRequesterName,
-      status: "pending",
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    const ref = await addDoc(
+      collection(db, "prayer_requests", input.prayerId, "connect_requests"),
+      payload,
+    );
     return ref.id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
@@ -753,18 +839,439 @@ export async function decideFirebaseConnectRequest(
   prayerId: string,
   connectId: string,
   decision: "accepted" | "declined",
+  ownerUid?: string,
 ): Promise<void> {
   const db = getFirebaseDb();
   if (!db) throw new Error("Firebase is not initialized.");
   const path = `prayer_requests/${prayerId}/connect_requests/${connectId}`;
   try {
+    if (decision === "accepted") {
+      const uid = ownerUid || getFirebaseAuth()?.currentUser?.uid;
+      if (!uid) throw new Error("Sign in to accept a connection.");
+      const ownerProfile = await resolveCanonicalSafeProfile(db, uid);
+      const patch: Record<string, unknown> = {
+        status: "accepted",
+        prayerOwnerName: ownerProfile.displayName,
+        updatedAt: serverTimestamp(),
+      };
+      if (ownerProfile.photoUrl) {
+        patch.prayerOwnerAvatarUrl = ownerProfile.photoUrl;
+      }
+      await updateDoc(doc(db, "prayer_requests", prayerId, "connect_requests", connectId), patch);
+      return;
+    }
+
     await updateDoc(doc(db, "prayer_requests", prayerId, "connect_requests", connectId), {
-      status: decision,
+      status: "declined",
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
+}
+
+async function deleteFirebaseConnectMessages(
+  db: Firestore,
+  prayerId: string,
+  connectId: string,
+): Promise<void> {
+  const msgSnap = await getDocs(
+    query(
+      collection(db, "prayer_requests", prayerId, "connect_requests", connectId, "messages"),
+      where("prayerId", "==", prayerId),
+      where("connectId", "==", connectId),
+      limit(200),
+    ),
+  );
+  if (msgSnap.empty) return;
+  await Promise.all(msgSnap.docs.map((d) => deleteDoc(d.ref)));
+}
+
+export async function withdrawFirebaseConnectRequest(
+  prayerId: string,
+  connectId: string,
+): Promise<{ requestId: string }> {
+  const db = getFirebaseDb();
+  if (!db) throw new Error("Firebase is not initialized.");
+  const path = `prayer_requests/${prayerId}/connect_requests/${connectId}`;
+  try {
+    await deleteDoc(doc(db, "prayer_requests", prayerId, "connect_requests", connectId));
+    return { requestId: prayerId };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function removeFirebaseConnection(
+  prayerId: string,
+  connectId: string,
+): Promise<{ requestId: string }> {
+  const db = getFirebaseDb();
+  if (!db) throw new Error("Firebase is not initialized.");
+  const path = `prayer_requests/${prayerId}/connect_requests/${connectId}`;
+  try {
+    await deleteFirebaseConnectMessages(db, prayerId, connectId).catch(() => {});
+    await deleteDoc(doc(db, "prayer_requests", prayerId, "connect_requests", connectId));
+    return { requestId: prayerId };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function listFirebaseConnectMessages(
+  prayerId: string,
+  connectId: string,
+  currentUid: string,
+): Promise<FirebaseConnectMessage[]> {
+  const db = getFirebaseDb();
+  if (!db) return [];
+  const path = `prayer_requests/${prayerId}/connect_requests/${connectId}/messages`;
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, "prayer_requests", prayerId, "connect_requests", connectId, "messages"),
+        where("prayerId", "==", prayerId),
+        where("connectId", "==", connectId),
+        limit(100),
+      ),
+    );
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        const created = data.createdAt as Timestamp | undefined;
+        const senderId = typeof data.senderId === "string" ? data.senderId : "";
+        return {
+          id: d.id,
+          connectId,
+          senderId,
+          body: typeof data.body === "string" ? data.body : "",
+          createdAt: created?.toDate ? created.toDate().toISOString() : new Date().toISOString(),
+          isMine: senderId === currentUid,
+        };
+      })
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function sendFirebaseConnectMessage(input: {
+  prayerId: string;
+  connectId: string;
+  senderId: string;
+  senderName?: string | null;
+  body: string;
+}): Promise<string> {
+  const db = getFirebaseDb();
+  if (!db) throw new Error("Firebase is not initialized.");
+  const cleanBody = sanitizeString(input.body, 500);
+  if (!cleanBody) throw new Error("Please write a short note first.");
+  const canonicalSenderName = await resolveCanonicalSenderName(
+    db,
+    input.senderId,
+    input.senderName,
+  );
+  const path = `prayer_requests/${input.prayerId}/connect_requests/${input.connectId}/messages`;
+  try {
+    const ref = await addDoc(
+      collection(
+        db,
+        "prayer_requests",
+        input.prayerId,
+        "connect_requests",
+        input.connectId,
+        "messages",
+      ),
+      {
+        prayerId: input.prayerId,
+        connectId: input.connectId,
+        senderId: input.senderId,
+        senderName: canonicalSenderName,
+        body: cleanBody,
+        createdAt: serverTimestamp(),
+      },
+    );
+    return ref.id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+type RawFirebaseConnectDoc = {
+  id: string;
+  prayerId: string;
+  prayerOwnerId: string;
+  requesterId: string;
+  requesterName: string;
+  requesterAvatarUrl: string | null;
+  prayerOwnerName: string | null;
+  prayerOwnerAvatarUrl: string | null;
+  introNote: string | null;
+  status: "pending" | "accepted" | "declined";
+  createdAt: string;
+};
+
+function parseRawConnectDoc(id: string, data: Record<string, unknown>): RawFirebaseConnectDoc | null {
+  const prayerId = typeof data.prayerId === "string" ? data.prayerId : "";
+  const prayerOwnerId = typeof data.prayerOwnerId === "string" ? data.prayerOwnerId : "";
+  const requesterId = typeof data.requesterId === "string" ? data.requesterId : "";
+  if (!prayerId || !prayerOwnerId || !requesterId) return null;
+
+  const created = data.createdAt as Timestamp | undefined;
+  const status =
+    data.status === "accepted" || data.status === "declined" ? data.status : "pending";
+  const reqAvatar =
+    typeof data.requesterAvatarUrl === "string"
+      ? sanitizeHttpsUrl(data.requesterAvatarUrl, 500) || null
+      : null;
+  const ownerAvatar =
+    typeof data.prayerOwnerAvatarUrl === "string"
+      ? sanitizeHttpsUrl(data.prayerOwnerAvatarUrl, 500) || null
+      : null;
+  const introNote =
+    typeof data.introNote === "string" && data.introNote.trim() ? data.introNote.trim() : null;
+
+  return {
+    id,
+    prayerId,
+    prayerOwnerId,
+    requesterId,
+    requesterName:
+      typeof data.requesterName === "string" && data.requesterName.trim()
+        ? data.requesterName.trim()
+        : "Fellow believer",
+    requesterAvatarUrl: reqAvatar,
+    prayerOwnerName:
+      typeof data.prayerOwnerName === "string" && data.prayerOwnerName.trim()
+        ? data.prayerOwnerName.trim()
+        : null,
+    prayerOwnerAvatarUrl: ownerAvatar,
+    introNote,
+    status,
+    createdAt: created?.toDate ? created.toDate().toISOString() : new Date().toISOString(),
+  };
+}
+
+export async function listFirebaseConnections(userId: string): Promise<FirebaseConnectionsResult> {
+  const db = getFirebaseDb();
+  if (!db) {
+    return { incoming: [], sent: [], connected: [], byPrayerId: {} };
+  }
+
+  const rawByKey = new Map<string, RawFirebaseConnectDoc>();
+
+  const [sentSnap, incomingSnap] = await Promise.all([
+    getDocs(
+      query(
+        collectionGroup(db, "connect_requests"),
+        where("requesterId", "==", userId),
+        limit(100),
+      ),
+    ).catch((err) => {
+      console.warn(
+        "[Selah] Firestore collectionGroup(connect_requests) query for requesterId failed (ensure firestore.indexes.json collection-group index is deployed):",
+        err instanceof Error ? err.message : String(err),
+      );
+      return null;
+    }),
+    getDocs(
+      query(
+        collectionGroup(db, "connect_requests"),
+        where("prayerOwnerId", "==", userId),
+        limit(100),
+      ),
+    ).catch((err) => {
+      console.warn(
+        "[Selah] Firestore collectionGroup(connect_requests) query for prayerOwnerId failed; falling back to per-prayer scan:",
+        err instanceof Error ? err.message : String(err),
+      );
+      return null;
+    }),
+  ]);
+
+  if (sentSnap) {
+    for (const d of sentSnap.docs) {
+      const parsed = parseRawConnectDoc(d.id, d.data());
+      if (parsed && parsed.status !== "declined") {
+        rawByKey.set(`${parsed.prayerId}/${parsed.id}`, parsed);
+      }
+    }
+  }
+
+  if (incomingSnap) {
+    for (const d of incomingSnap.docs) {
+      const parsed = parseRawConnectDoc(d.id, d.data());
+      if (parsed && parsed.status !== "declined") {
+        rawByKey.set(`${parsed.prayerId}/${parsed.id}`, parsed);
+      }
+    }
+  } else {
+    // Graceful fallback if collectionGroup index for prayerOwnerId is still building
+    const ownPrayers = (await listFirebasePrayers(userId).catch(() => []))
+      .filter((p) => p.ownerId === userId)
+      .slice(0, 25);
+    await Promise.all(
+      ownPrayers.map(async (prayer) => {
+        const snap = await getDocs(
+          query(
+            collection(db, "prayer_requests", prayer.id, "connect_requests"),
+            where("prayerOwnerId", "==", userId),
+            limit(50),
+          ),
+        ).catch(() => null);
+        if (!snap) return;
+        for (const d of snap.docs) {
+          const parsed = parseRawConnectDoc(d.id, d.data());
+          if (parsed && parsed.status !== "declined") {
+            rawByKey.set(`${parsed.prayerId}/${parsed.id}`, parsed);
+          }
+        }
+      }),
+    );
+  }
+
+  const rawRows = Array.from(rawByKey.values());
+  if (rawRows.length === 0) {
+    return { incoming: [], sent: [], connected: [], byPrayerId: {} };
+  }
+
+  // 1. Fetch parent prayer context for every unique prayerId
+  const uniquePrayerIds = Array.from(new Set(rawRows.map((r) => r.prayerId)));
+  const prayerMap = new Map<
+    string,
+    { message: string; category: string | null; status: "open" | "answered" | "removed" }
+  >();
+  await Promise.all(
+    uniquePrayerIds.map(async (pid) => {
+      const snap = await getDoc(doc(db, "prayer_requests", pid)).catch(() => null);
+      if (!snap?.exists()) return;
+      const data = snap.data();
+      prayerMap.set(pid, {
+        message: typeof data.message === "string" ? data.message : "",
+        category: typeof data.category === "string" && data.category ? data.category : null,
+        status: data.status === "answered" ? "answered" : "open",
+      });
+    }),
+  );
+
+  // 2. For accepted connections, load quiet notes & peer's open non-anonymous prayers
+  const acceptedRows = rawRows.filter((r) => r.status === "accepted");
+  const messagesByKey = new Map<string, FirebaseConnectMessage[]>();
+  const uniquePeerUids = new Set<string>();
+
+  await Promise.all(
+    acceptedRows.map(async (row) => {
+      const peerUid = row.prayerOwnerId === userId ? row.requesterId : row.prayerOwnerId;
+      uniquePeerUids.add(peerUid);
+      const msgs = await listFirebaseConnectMessages(row.prayerId, row.id, userId).catch(
+        () => [] as FirebaseConnectMessage[],
+      );
+      messagesByKey.set(`${row.prayerId}/${row.id}`, msgs);
+    }),
+  );
+
+  const peerPrayersByUid = new Map<string, FirebasePeerActivePrayer[]>();
+  await Promise.all(
+    Array.from(uniquePeerUids).map(async (peerUid) => {
+      const snap = await getDocs(
+        query(
+          collection(db, "prayer_requests"),
+          where("ownerId", "==", peerUid),
+          where("status", "==", "open"),
+          limit(20),
+        ),
+      ).catch(() => null);
+      if (!snap) {
+        peerPrayersByUid.set(peerUid, []);
+        return;
+      }
+      const active: FirebasePeerActivePrayer[] = snap.docs
+        .map((d): FirebasePeerActivePrayer | null => {
+          const data = d.data();
+          if (data.anonymous === true) return null;
+          const created = data.createdAt as Timestamp | undefined;
+          return {
+            id: d.id,
+            message: typeof data.message === "string" ? data.message : "",
+            category: typeof data.category === "string" && data.category ? data.category : null,
+            status: "open",
+            createdAt: created?.toDate ? created.toDate().toISOString() : new Date().toISOString(),
+          };
+        })
+        .filter((p): p is FirebasePeerActivePrayer => Boolean(p && p.message))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 5);
+      peerPrayersByUid.set(peerUid, active);
+    }),
+  );
+
+  // 3. Assemble incoming, sent, connected, and byPrayerId
+  const incoming: FirebaseConnectionItem[] = [];
+  const sent: FirebaseConnectionItem[] = [];
+  const connected: FirebaseConnectionItem[] = [];
+  const byPrayerId: Record<string, "pending" | "accepted"> = {};
+
+  for (const row of rawRows) {
+    const isIncoming = row.prayerOwnerId === userId;
+    const direction: "incoming" | "sent" = isIncoming ? "incoming" : "sent";
+    const peerUid = isIncoming ? row.requesterId : row.prayerOwnerId;
+    const prayer = prayerMap.get(row.prayerId);
+
+    if (row.status === "accepted") {
+      byPrayerId[row.prayerId] = "accepted";
+      const peerName = isIncoming
+        ? row.requesterName
+        : row.prayerOwnerName || "Fellow believer";
+      const peerAvatarUrl = isIncoming ? row.requesterAvatarUrl : row.prayerOwnerAvatarUrl;
+
+      connected.push({
+        id: row.id,
+        status: "accepted",
+        direction,
+        createdAt: row.createdAt,
+        requestId: row.prayerId,
+        prayerMessage: prayer?.message ?? null,
+        prayerCategory: prayer?.category ?? null,
+        prayerStatus: prayer?.status ?? null,
+        peerName,
+        peerAvatarUrl,
+        introNote: row.introNote,
+        messages: messagesByKey.get(`${row.prayerId}/${row.id}`) ?? [],
+        peerActivePrayers: peerPrayersByUid.get(peerUid) ?? [],
+      });
+    } else if (row.status === "pending") {
+      if (byPrayerId[row.prayerId] !== "accepted") {
+        byPrayerId[row.prayerId] = "pending";
+      }
+      // Keep anonymous-first privacy until both sides opt in
+      const pendingItem: FirebaseConnectionItem = {
+        id: row.id,
+        status: "pending",
+        direction,
+        createdAt: row.createdAt,
+        requestId: row.prayerId,
+        prayerMessage: prayer?.message ?? null,
+        prayerCategory: prayer?.category ?? null,
+        prayerStatus: prayer?.status ?? null,
+        peerName: "A fellow believer",
+        peerAvatarUrl: null,
+        introNote: row.introNote,
+        messages: [],
+        peerActivePrayers: [],
+      };
+      if (isIncoming) {
+        incoming.push(pendingItem);
+      } else {
+        sent.push(pendingItem);
+      }
+    }
+  }
+
+  incoming.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  sent.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  connected.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  return { incoming, sent, connected, byPrayerId };
 }
 
 export async function listFirebaseReceivedForPrayer(prayerId: string, ownerUid: string) {
@@ -830,6 +1337,10 @@ export async function listFirebaseReceivedForPrayer(prayerId: string, ownerUid: 
           from:
             typeof data.requesterName === "string" && data.requesterName
               ? data.requesterName
+              : null,
+          introNote:
+            typeof data.introNote === "string" && data.introNote.trim()
+              ? data.introNote.trim()
               : null,
         };
       })
@@ -1247,7 +1758,7 @@ export async function deleteFirebaseUserData(uid: string): Promise<void> {
     );
 
     // Firestore does not cascade-delete subcollections when a parent doc is deleted.
-    // Remove child encouragements and connect_requests owned by this prayer before deleting parent docs.
+    // Remove child encouragements, connect_requests (and their quiet notes), before deleting parent docs.
     await Promise.all(
       prayersSnap.docs.map(async (prayerDoc) => {
         const [encSnap, connSnap] = await Promise.all([
@@ -1268,11 +1779,34 @@ export async function deleteFirebaseUserData(uid: string): Promise<void> {
         ]);
         await Promise.all([
           ...encSnap.docs.map((d) => deleteDoc(d.ref)),
-          ...connSnap.docs.map((d) => deleteDoc(d.ref)),
+          ...connSnap.docs.map(async (d) => {
+            await deleteFirebaseConnectMessages(db, prayerDoc.id, d.id).catch(() => {});
+            await deleteDoc(d.ref);
+          }),
         ]);
         await deleteDoc(prayerDoc.ref);
       }),
     );
+
+    // Also clean up any connect_requests (and their quiet notes) initiated by this user on others' prayers.
+    const sentConnectSnap = await getDocs(
+      query(
+        collectionGroup(db, "connect_requests"),
+        where("requesterId", "==", uid),
+        limit(200),
+      ),
+    ).catch(() => null);
+    if (sentConnectSnap) {
+      await Promise.all(
+        sentConnectSnap.docs.map(async (d) => {
+          const pid = typeof d.data().prayerId === "string" ? d.data().prayerId : "";
+          if (pid) {
+            await deleteFirebaseConnectMessages(db, pid, d.id).catch(() => {});
+          }
+          await deleteDoc(d.ref);
+        }),
+      );
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, "prayer_requests");
   }

@@ -29,8 +29,8 @@ type ReceivedViewData = {
   lastPrayedAt: string | null;
   pending: Array<{ id: string; body: string | null; created_at: string; from: string | null }>;
   approved: Array<{ id: string; body: string | null; created_at: string; from: string | null }>;
-  connects: Array<{ id: string; created_at: string; from: string | null }>;
-  acceptedConnects: Array<{ id: string; created_at: string; from: string | null }>;
+  connects: Array<{ id: string; created_at: string; from: string | null; introNote?: string | null }>;
+  acceptedConnects: Array<{ id: string; created_at: string; from: string | null; introNote?: string | null }>;
 };
 
 /** Two-way inbox on a prayer you posted: prayers received, encouragements to approve, and mutual connection requests. */
@@ -87,7 +87,7 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
   const connectMut = useMutation({
     mutationFn: async (v: { connectId: string; decision: "accepted" | "declined" }) => {
       if (isFirebase) {
-        await decideFirebaseConnectRequest(requestId, v.connectId, v.decision);
+        await decideFirebaseConnectRequest(requestId, v.connectId, v.decision, user?.id);
         return;
       }
       await connect({ data: { requestId, ...v } });
@@ -241,7 +241,7 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
                     <p className="inline-flex items-center gap-1.5 text-sm text-foreground pt-1">
                       <Handshake className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                       <span>
-                        {c.from ?? t.prayerSheets.fellowBeliever} {t.prayerSheets.wouldLikeToConnect}
+                        {t.prayerSheets.fellowBeliever} {t.prayerSheets.wouldLikeToConnect}
                       </span>
                     </p>
                     <CalmOverflowMenu
@@ -254,6 +254,11 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
                       onReport={() => setReportConnectTarget({ id: c.id, from: c.from })}
                     />
                   </div>
+                  {c.introNote && (
+                    <p className="text-xs leading-relaxed text-foreground/85 whitespace-pre-wrap break-words">
+                      “{c.introNote}”
+                    </p>
+                  )}
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"

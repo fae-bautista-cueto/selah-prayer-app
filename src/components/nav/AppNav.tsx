@@ -27,7 +27,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { getFirebaseUserProfile } from "@/integrations/firebase/client";
+import { getFirebaseUserProfile, listFirebaseConnections } from "@/integrations/firebase/client";
 import { PWAInstallButton } from "@/components/pwa/PWAInstallButton";
 import { SIGN_IN_ROUTE } from "@/lib/auth-flow";
 import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
@@ -42,10 +42,11 @@ function useIncomingConnectionsCount(): number {
   const { user } = useAuth();
   const fetchConnections = useServerFn(listMyConnections);
   const { data } = useQuery({
-    queryKey: ["my-connections", user?.id],
-    enabled: Boolean(user?.id) && user?.provider !== "firebase",
+    queryKey: ["my-connections", user?.id, user?.provider],
+    enabled: Boolean(user?.id),
     staleTime: 30_000,
-    queryFn: () => fetchConnections(),
+    queryFn: () =>
+      user?.provider === "firebase" ? listFirebaseConnections(user.id) : fetchConnections(),
   });
   return data?.incoming.length ?? 0;
 }

@@ -35,11 +35,14 @@ import {
 } from "@/lib/prayer.functions";
 import {
   decideFirebaseConnectRequest,
+  listFirebaseConnections,
   listFirebasePrayerCommitments,
   listFirebasePrayers,
-  listFirebaseReceivedForPrayer,
   markFirebasePrayerAnswered,
+  removeFirebaseConnection,
   removeFirebasePrayerCommitment,
+  sendFirebaseConnectMessage,
+  withdrawFirebaseConnectRequest,
 } from "@/integrations/firebase/client";
 import {
   loadLocalCommitments,
@@ -136,73 +139,6 @@ export type HomeActivityCounts = {
   connectionsMatched: number;
 };
 
-/**
- * Shared Firebase incoming/matched connection loader for a user's own prayers.
- * Note: Firestore currently stores connect_requests under prayer_requests/{prayerId}/connect_requests,
- * so incoming and matched requests on the user's own prayers can be read here, while cross-prayer
- * sent requests require a collectionGroup query & rules addition.
- */
-export async function fetchFirebaseOwnPrayerConnections(userId: string): Promise<{
-  incoming: ConnectionItem[];
-  matched: ConnectionItem[];
-}> {
-  const prayers = await listFirebasePrayers(userId);
-  const mine = prayers.filter((p) => p.ownerId === userId).slice(0, 25);
-  if (mine.length === 0) return { incoming: [], matched: [] };
-
-  const receivedLists = await Promise.all(
-    mine.map(async (prayer) => {
-      const rec = await listFirebaseReceivedForPrayer(prayer.id, userId).catch(() => null);
-      return { prayer, rec };
-    }),
-  );
-
-  const incoming: ConnectionItem[] = [];
-  const matched: ConnectionItem[] = [];
-
-  for (const { prayer, rec } of receivedLists) {
-    if (!rec) continue;
-    for (const c of rec.connects) {
-      incoming.push({
-        id: c.id,
-        status: "pending",
-        direction: "incoming",
-        createdAt: c.created_at,
-        requestId: prayer.id,
-        prayerMessage: prayer.message,
-        prayerCategory: prayer.category,
-        prayerStatus: prayer.status,
-        peerName: c.from || "Fellow believer",
-        peerAvatarUrl: null,
-        introNote: null,
-        messages: [],
-        peerActivePrayers: [],
-      });
-    }
-    for (const c of rec.acceptedConnects) {
-      matched.push({
-        id: c.id,
-        status: "accepted",
-        direction: "incoming",
-        createdAt: c.created_at,
-        requestId: prayer.id,
-        prayerMessage: prayer.message,
-        prayerCategory: prayer.category,
-        prayerStatus: prayer.status,
-        peerName: c.from || "Fellow believer",
-        peerAvatarUrl: null,
-        introNote: null,
-        messages: [],
-        peerActivePrayers: [],
-      });
-    }
-  }
-
-  incoming.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  matched.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return { incoming, matched };
-}
-
 export function ProfileActivitySection({
   userId,
   isFirebase = false,
@@ -269,13 +205,13 @@ export function ProfileActivitySection({
   });
 
   const connectionsQuery = useQuery({
-    queryKey: ["my-connections", userId],
-    enabled: Boolean(userId) && !isFirebase,
-    queryFn: () => fetchConnections(),
+    queryKey: ["my-connections", userId, isFirebase ? "firebase" : "supabase"],
+    enabled: Boolean(userId),
+    queryFn: () => (isFirebase ? listFirebaseConnections(userId) : fetchConnections()),
     staleTime: 20_000,
   });
 
-  // Firebase queries (commitments, own prayers, and incoming/matched connects on own prayers)
+  // Firebase queries (commitments and own prayers)
   const firebaseCommitmentsQuery = useQuery({
     queryKey: ["firebase-prayer-commitments", userId],
     enabled: Boolean(userId) && isFirebase,
@@ -290,13 +226,6 @@ export function ProfileActivitySection({
       const all = await listFirebasePrayers(userId);
       return all.filter((p) => p.ownerId === userId);
     },
-    staleTime: 20_000,
-  });
-
-  const firebaseConnectionsQuery = useQuery({
-    queryKey: ["firebase-my-connections", userId],
-    enabled: Boolean(userId) && isFirebase,
-    queryFn: () => fetchFirebaseOwnPrayerConnections(userId),
     staleTime: 20_000,
   });
 
@@ -343,7 +272,7 @@ export function ProfileActivitySection({
     }) => {
       if (isFirebase) {
         if (!vars.requestId) throw new Error("Prayer reference missing.");
-        await decideFirebaseConnectRequest(vars.requestId, vars.connectId, vars.decision);
+        await decideFirebaseConnectRequest(vars.requestId, vars.connectId, vars.decision, userId);
         return;
       }
       await respondConnectFn({
@@ -351,8 +280,7 @@ export function ProfileActivitySection({
       });
     },
     onSuccess: (_, vars) => {
-      void qc.invalidateQueries({ queryKey: ["my-connections", userId] });
-      void qc.invalidateQueries({ queryKey: ["firebase-my-connections", userId] });
+      void qc.invalidateQueries({ queryKey: ["my-connections"] });
       void qc.invalidateQueries({ queryKey: ["my-prayer-activity", userId] });
       void qc.invalidateQueries({ queryKey: ["my-notifications"] });
       toast.success(
@@ -365,30 +293,54 @@ export function ProfileActivitySection({
   });
 
   const cancelConnMut = useMutation({
-    mutationFn: (connectId: string) => cancelConnectFn({ data: { connectId } }),
+    mutationFn: async (vars: { connectId: string; requestId?: string | null }) => {
+      if (isFirebase) {
+        if (!vars.requestId) throw new Error("Prayer reference missing.");
+        return withdrawFirebaseConnectRequest(vars.requestId, vars.connectId);
+      }
+      return cancelConnectFn({ data: { connectId: vars.connectId } });
+    },
     onSuccess: (res) => {
       if (res?.requestId) removeConnectSentId(res.requestId);
-      void qc.invalidateQueries({ queryKey: ["my-connections", userId] });
+      void qc.invalidateQueries({ queryKey: ["my-connections"] });
       toast.success("Connection request withdrawn.");
     },
     onError: (e) => toast.error((e as Error).message),
   });
 
   const removeConnMut = useMutation({
-    mutationFn: (connectId: string) => removeConnectFn({ data: { connectId } }),
+    mutationFn: async (vars: { connectId: string; requestId?: string | null }) => {
+      if (isFirebase) {
+        if (!vars.requestId) throw new Error("Prayer reference missing.");
+        return removeFirebaseConnection(vars.requestId, vars.connectId);
+      }
+      return removeConnectFn({ data: { connectId: vars.connectId } });
+    },
     onSuccess: (res) => {
       if (res?.requestId) removeConnectSentId(res.requestId);
       setConfirmRemoveId(null);
-      void qc.invalidateQueries({ queryKey: ["my-connections", userId] });
+      void qc.invalidateQueries({ queryKey: ["my-connections"] });
       toast.success("Connection removed quietly.");
     },
     onError: (e) => toast.error((e as Error).message),
   });
 
   const sendMsgMut = useMutation({
-    mutationFn: (vars: { connectId: string; body: string }) => sendMsgFn({ data: vars }),
+    mutationFn: async (vars: { connectId: string; requestId?: string | null; body: string }) => {
+      if (isFirebase) {
+        if (!vars.requestId) throw new Error("Prayer reference missing.");
+        await sendFirebaseConnectMessage({
+          prayerId: vars.requestId,
+          connectId: vars.connectId,
+          senderId: userId,
+          body: vars.body,
+        });
+        return;
+      }
+      await sendMsgFn({ data: { connectId: vars.connectId, body: vars.body } });
+    },
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["my-connections", userId] });
+      void qc.invalidateQueries({ queryKey: ["my-connections"] });
       toast.success("Encouragement sent.");
     },
     onError: (e) => toast.error((e as Error).message),
@@ -526,25 +478,20 @@ export function ProfileActivitySection({
     }));
   }, [isFirebase, firebaseMyPrayersQuery.data, activityQuery.data?.myPrayers]);
 
-  // Unified connections lists
+  // Unified connections lists (identical for Firebase and Supabase)
   const visibleIncomingConnections = useMemo(() => {
-    const raw = isFirebase
-      ? (firebaseConnectionsQuery.data?.incoming ?? [])
-      : (connectionsQuery.data?.incoming ?? []);
+    const raw = connectionsQuery.data?.incoming ?? [];
     return raw.filter((c) => !isHidden("connect_request", c.id));
-  }, [isFirebase, firebaseConnectionsQuery.data?.incoming, connectionsQuery.data?.incoming, isHidden]);
+  }, [connectionsQuery.data?.incoming, isHidden]);
 
   const matchedConnections = useMemo(
-    () =>
-      isFirebase
-        ? (firebaseConnectionsQuery.data?.matched ?? [])
-        : (connectionsQuery.data?.connected ?? []),
-    [isFirebase, firebaseConnectionsQuery.data?.matched, connectionsQuery.data?.connected],
+    () => connectionsQuery.data?.connected ?? [],
+    [connectionsQuery.data?.connected],
   );
 
   const sentConnections = useMemo(
-    () => (isFirebase ? [] : (connectionsQuery.data?.sent ?? [])),
-    [isFirebase, connectionsQuery.data?.sent],
+    () => connectionsQuery.data?.sent ?? [],
+    [connectionsQuery.data?.sent],
   );
 
   const savedCount = bookmarksHydrated ? bookmarks.length : 0;
@@ -611,9 +558,7 @@ export function ProfileActivitySection({
     ? firebaseCommitmentsQuery.isLoading || firebaseMyPrayersQuery.isLoading
     : activityQuery.isLoading;
 
-  const connectionsLoading = isFirebase
-    ? firebaseConnectionsQuery.isLoading
-    : connectionsQuery.isLoading;
+  const connectionsLoading = connectionsQuery.isLoading;
 
   return (
     <section className="space-y-5" aria-label="Your saved scripture, prayers, and connections">
@@ -1033,9 +978,7 @@ export function ProfileActivitySection({
                 </div>
                 {sentConnections.length === 0 ? (
                   <p className="rounded-3xl border border-border/80 bg-card/85 px-4 py-4 text-xs leading-relaxed text-muted-foreground shadow-2xs">
-                    {isFirebase
-                      ? "Requests you send on another person's prayer stay anonymous until they opt in."
-                      : "No pending sent requests right now."}
+                    No pending sent requests right now.
                   </p>
                 ) : (
                   <ul className="space-y-3">
@@ -1056,7 +999,12 @@ export function ProfileActivitySection({
                           <button
                             type="button"
                             disabled={cancelConnMut.isPending}
-                            onClick={() => cancelConnMut.mutate(conn.id)}
+                            onClick={() =>
+                              cancelConnMut.mutate({
+                                connectId: conn.id,
+                                requestId: conn.requestId,
+                              })
+                            }
                             className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-border bg-background px-3.5 py-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50"
                           >
                             Withdraw
@@ -1065,6 +1013,11 @@ export function ProfileActivitySection({
                         {conn.prayerMessage && (
                           <p className="text-xs leading-relaxed text-muted-foreground line-clamp-2">
                             Over prayer: {conn.prayerMessage}
+                          </p>
+                        )}
+                        {conn.introNote && (
+                          <p className="text-xs leading-relaxed text-foreground/85 whitespace-pre-wrap break-words">
+                            “{conn.introNote}”
                           </p>
                         )}
                       </li>
@@ -1133,70 +1086,73 @@ export function ProfileActivitySection({
                             </div>
                           )}
 
-                          {!isFirebase && (
-                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setNoteTarget(conn)}
+                              className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/10 px-4 py-2 text-xs font-medium text-primary hover:bg-primary/15"
+                            >
+                              <MessageCircleHeart
+                                className="h-3.5 w-3.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {conn.messages.length > 0
+                                  ? `Notes (${conn.messages.length})`
+                                  : "Send encouragement"}
+                              </span>
+                            </button>
+
+                            {conn.peerActivePrayers.length > 0 && (
                               <button
                                 type="button"
-                                onClick={() => setNoteTarget(conn)}
-                                className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/10 px-4 py-2 text-xs font-medium text-primary hover:bg-primary/15"
+                                onClick={() =>
+                                  setExpandedPeerId(showPrayers ? null : conn.id)
+                                }
+                                className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground hover:bg-secondary"
                               >
-                                <MessageCircleHeart
-                                  className="h-3.5 w-3.5 shrink-0"
-                                  aria-hidden="true"
-                                />
-                                <span>
-                                  {conn.messages.length > 0
-                                    ? `Notes (${conn.messages.length})`
-                                    : "Send encouragement"}
-                                </span>
+                                <span>Open prayers ({conn.peerActivePrayers.length})</span>
+                                {showPrayers ? (
+                                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                ) : (
+                                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                )}
                               </button>
+                            )}
 
-                              {conn.peerActivePrayers.length > 0 && (
+                            {!confirmingRemove ? (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveId(conn.id)}
+                                className="ml-auto inline-flex min-h-11 items-center px-3 py-2 text-xs text-muted-foreground hover:text-destructive"
+                              >
+                                Remove
+                              </button>
+                            ) : (
+                              <div className="ml-auto flex items-center gap-1.5">
                                 <button
                                   type="button"
+                                  onClick={() => setConfirmRemoveId(null)}
+                                  className="min-h-11 rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground"
+                                >
+                                  Keep
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={removeConnMut.isPending}
                                   onClick={() =>
-                                    setExpandedPeerId(showPrayers ? null : conn.id)
+                                    removeConnMut.mutate({
+                                      connectId: conn.id,
+                                      requestId: conn.requestId,
+                                    })
                                   }
-                                  className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground hover:bg-secondary"
+                                  className="min-h-11 rounded-full bg-destructive px-3.5 py-1.5 text-xs font-medium text-destructive-foreground disabled:opacity-50"
                                 >
-                                  <span>Open prayers ({conn.peerActivePrayers.length})</span>
-                                  {showPrayers ? (
-                                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                                  ) : (
-                                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                                  )}
+                                  Confirm
                                 </button>
-                              )}
-
-                              {!confirmingRemove ? (
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmRemoveId(conn.id)}
-                                  className="ml-auto inline-flex min-h-11 items-center px-3 py-2 text-xs text-muted-foreground hover:text-destructive"
-                                >
-                                  Remove
-                                </button>
-                              ) : (
-                                <div className="ml-auto flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmRemoveId(null)}
-                                    className="min-h-11 rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground"
-                                  >
-                                    Keep
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={removeConnMut.isPending}
-                                    onClick={() => removeConnMut.mutate(conn.id)}
-                                    className="min-h-11 rounded-full bg-destructive px-3.5 py-1.5 text-xs font-medium text-destructive-foreground disabled:opacity-50"
-                                  >
-                                    Confirm
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          )}
+                              </div>
+                            )}
+                          </div>
 
                           {showPrayers && conn.peerActivePrayers.length > 0 && (
                             <ul className="space-y-2 border-t border-border/60 pt-3">
@@ -1228,13 +1184,17 @@ export function ProfileActivitySection({
       )}
 
       {/* Quiet Encouragement Note Sheet for Matched Connections */}
-      {activeNoteTarget && !isFirebase && (
+      {activeNoteTarget && (
         <ConnectionNoteSheet
           connection={activeNoteTarget}
           sending={sendMsgMut.isPending}
           onClose={() => setNoteTarget(null)}
           onSend={async (body) => {
-            await sendMsgMut.mutateAsync({ connectId: activeNoteTarget.id, body });
+            await sendMsgMut.mutateAsync({
+              connectId: activeNoteTarget.id,
+              requestId: activeNoteTarget.requestId,
+              body,
+            });
           }}
         />
       )}

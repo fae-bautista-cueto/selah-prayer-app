@@ -231,6 +231,10 @@ service cloud.firestore {
           'prayerOwnerId',
           'requesterId',
           'requesterName',
+          'requesterAvatarUrl',
+          'introNote',
+          'prayerOwnerName',
+          'prayerOwnerAvatarUrl',
           'status',
           'createdAt',
           'updatedAt'
@@ -240,9 +244,40 @@ service cloud.firestore {
         && isValidId(data.prayerOwnerId)
         && isValidId(data.requesterId)
         && isValidDisplayName(data.requesterName)
+        && (!('requesterAvatarUrl' in data) || isValidOptionalHttpsUrl(data.requesterAvatarUrl))
+        && (!('introNote' in data) || isValidOptionalMultilineText(data.introNote, 300))
+        && (!('prayerOwnerName' in data) || isValidDisplayName(data.prayerOwnerName))
+        && (!('prayerOwnerAvatarUrl' in data) || isValidOptionalHttpsUrl(data.prayerOwnerAvatarUrl))
         && (data.status == 'pending' || data.status == 'accepted' || data.status == 'declined')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidConnectMessage(data, prayerId, connectId) {
+      return data.keys().hasAll([
+          'prayerId',
+          'connectId',
+          'senderId',
+          'senderName',
+          'body',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'prayerId',
+          'connectId',
+          'senderId',
+          'senderName',
+          'body',
+          'createdAt'
+        ])
+        && isValidId(data.prayerId)
+        && data.prayerId == prayerId
+        && isValidId(data.connectId)
+        && data.connectId == connectId
+        && isValidId(data.senderId)
+        && isValidDisplayName(data.senderName)
+        && isValidMultilineText(data.body, 1, 500)
+        && data.createdAt is timestamp;
     }
 
     function isValidPrayerCommitment(data, userId, prayerId) {
@@ -709,6 +744,8 @@ service cloud.firestore {
           && isValidConnectRequest(incoming(), prayerId)
           && incoming().requesterId == request.auth.uid
           && matchesOwnProfileDisplayName(incoming().requesterName)
+          && !('prayerOwnerName' in incoming())
+          && !('prayerOwnerAvatarUrl' in incoming())
           && incoming().status == 'pending'
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
@@ -723,14 +760,38 @@ service cloud.firestore {
           && isValidConnectRequest(incoming(), prayerId)
           && existing().prayerOwnerId == request.auth.uid
           && existing().status == 'pending'
-          && (incoming().status == 'accepted' || incoming().status == 'declined')
           && incoming().prayerId == existing().prayerId
           && incoming().prayerOwnerId == existing().prayerOwnerId
           && incoming().requesterId == existing().requesterId
           && incoming().requesterName == existing().requesterName
+          && incoming().get('requesterAvatarUrl', '') == existing().get('requesterAvatarUrl', '')
+          && incoming().get('introNote', '') == existing().get('introNote', '')
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+          && (
+            (
+              incoming().status == 'accepted'
+              && 'prayerOwnerName' in incoming()
+              && matchesOwnProfileDisplayName(incoming().prayerOwnerName)
+              && (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status',
+                  'prayerOwnerName',
+                  'prayerOwnerAvatarUrl',
+                  'updatedAt'
+                ]) ||
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status',
+                  'prayerOwnerName',
+                  'updatedAt'
+                ])
+              )
+            ) ||
+            (
+              incoming().status == 'declined'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
         allow delete: if isVerifiedUser()
           && isValidId(prayerId)
           && isValidId(connectId)
@@ -738,7 +799,70 @@ service cloud.firestore {
             existing().prayerOwnerId == request.auth.uid ||
             existing().requesterId == request.auth.uid
           );
+
+        match /messages/{messageId} {
+          allow get: if isSignedIn()
+            && isValidId(prayerId)
+            && isValidId(connectId)
+            && isValidId(messageId)
+            && exists(/databases/$(database)/documents/prayer_requests/$(prayerId)/connect_requests/$(connectId))
+            && (
+              get(/databases/$(database)/documents/prayer_requests/$(prayerId)/connect_requests/$(connectId)).data.prayerOwnerId == request.auth.uid ||
+              get(/databases/$(database)/documents/prayer_requests/$(prayerId)/connect_requests/$(connectId)).data.requesterId == request.auth.uid
+            )
+            && existing().prayerId == prayerId
+            && existing().connectId == connectId;
+          allow list: if isSignedIn()
+            && isValidId(prayerId)
+            && isValidId(connectId)
+            && exists(/databases/$(database)/documents/prayer_requests/$(prayerId)/connect_requests/$(connectId))
+            && (
+              get(/databases/$(database)/documents/prayer_requests/$(prayerId)/connect_requests/$(connectId)).data.prayerOwnerId == request.auth.uid ||
+              get(/databases/$(database)/documents/prayer_requests/$(prayerId)/connect_requests/$(connectId)).data.requesterId == request.auth.uid
+            )
+            && resource.data.prayerId == prayerId
+            && resource.data.connectId == connectId;
+          allow create: if isVerifiedUser()
+            && isValidId(prayerId)
+            && isValidId(connectId)
+            && isValidId(messageId)
+            && isValidConnectMessage(incoming(), prayerId, connectId)
+            && incoming().senderId == request.auth.uid
+            && matchesOwnProfileDisplayName(incoming().senderName)
+            && incoming().createdAt == request.time
+            && exists(/databases/$(database)/documents/prayer_requests/$(prayerId)/connect_requests/$(connectId))
+            && get(/databases/$(database)/documents/prayer_requests/$(prayerId)/connect_requests/$(connectId)).data.status == 'accepted'
+            && (
+              get(/databases/$(database)/documents/prayer_requests/$(prayerId)/connect_requests/$(connectId)).data.prayerOwnerId == request.auth.uid ||
+              get(/databases/$(database)/documents/prayer_requests/$(prayerId)/connect_requests/$(connectId)).data.requesterId == request.auth.uid
+            );
+          allow update: if false;
+          allow delete: if isVerifiedUser()
+            && isValidId(prayerId)
+            && isValidId(connectId)
+            && isValidId(messageId)
+            && exists(/databases/$(database)/documents/prayer_requests/$(prayerId)/connect_requests/$(connectId))
+            && (
+              get(/databases/$(database)/documents/prayer_requests/$(prayerId)/connect_requests/$(connectId)).data.prayerOwnerId == request.auth.uid ||
+              get(/databases/$(database)/documents/prayer_requests/$(prayerId)/connect_requests/$(connectId)).data.requesterId == request.auth.uid
+            );
+        }
       }
+    }
+
+    // Collection-group read rule so participants can query sent and received connect_requests across prayers
+    match /{path=**}/connect_requests/{connectId} {
+      allow get: if isSignedIn()
+        && isValidId(connectId)
+        && (
+          existing().prayerOwnerId == request.auth.uid ||
+          existing().requesterId == request.auth.uid
+        );
+      allow list: if isSignedIn()
+        && (
+          resource.data.prayerOwnerId == request.auth.uid ||
+          resource.data.requesterId == request.auth.uid
+        );
     }
 
     match /feedback/{feedbackId} {

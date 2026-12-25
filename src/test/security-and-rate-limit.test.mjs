@@ -331,5 +331,59 @@ describe("HTTP security headers, auth lifecycle & API abuse protection", () => {
     expect(prayerMapSrc).toContain("PrayerLeafletMap");
     expect(prayerMapSrc).not.toContain("VITE_GOOGLE_MAPS_API_KEY");
   });
+
+  it("wires cross-device Firestore Saved Scripture copy and full Firebase Connections rules, indexes, and helpers", () => {
+    const rules = fs.readFileSync(path.join(ROOT, "firestore.rules"), "utf8");
+    expect(rules).toContain("match /{path=**}/connect_requests/{connectId}");
+    expect(rules).toContain("function isValidConnectMessage(data, prayerId, connectId)");
+    expect(rules).toContain("match /messages/{messageId}");
+    expect(rules).toContain(".data.status == 'accepted'");
+    expect(rules).toContain("isValidOptionalMultilineText(data.introNote, 300)");
+    expect(rules).toContain("matchesOwnProfileDisplayName(incoming().prayerOwnerName)");
+    expect(rules).toContain("!('prayerOwnerName' in incoming())");
+    expect(rules).toContain("!('prayerOwnerAvatarUrl' in incoming())");
+    expect(rules).not.toContain("'email'");
+
+    const indexesJson = JSON.parse(
+      fs.readFileSync(path.join(ROOT, "firestore.indexes.json"), "utf8"),
+    );
+    const cgIndexes = indexesJson.indexes.filter(
+      (idx) => idx.collectionGroup === "connect_requests" && idx.queryScope === "COLLECTION_GROUP",
+    );
+    expect(cgIndexes.length).toBeGreaterThanOrEqual(2);
+    const overrides = indexesJson.fieldOverrides.filter(
+      (ov) => ov.collectionGroup === "connect_requests",
+    );
+    expect(overrides.map((o) => o.fieldPath)).toEqual(
+      expect.arrayContaining(["requesterId", "prayerOwnerId"]),
+    );
+
+    const blueprint = JSON.parse(
+      fs.readFileSync(path.join(ROOT, "firebase-blueprint.json"), "utf8"),
+    );
+    expect(blueprint.entities.ConnectMessage).toBeDefined();
+    expect(
+      blueprint.firestore["/prayer_requests/{prayerId}/connect_requests/{connectId}/messages/{messageId}"],
+    ).toBeDefined();
+    expect(blueprint.entities.PrayerConnectRequest.properties.introNote).toBeDefined();
+    expect(blueprint.entities.PrayerConnectRequest.properties.prayerOwnerName).toBeDefined();
+
+    const fbClientSrc = fs.readFileSync(
+      path.join(ROOT, "src/integrations/firebase/client.ts"),
+      "utf8",
+    );
+    expect(fbClientSrc).toContain("export async function listFirebaseConnections(");
+    expect(fbClientSrc).toContain("export async function withdrawFirebaseConnectRequest(");
+    expect(fbClientSrc).toContain("export async function removeFirebaseConnection(");
+    expect(fbClientSrc).toContain("export async function listFirebaseConnectMessages(");
+    expect(fbClientSrc).toContain("export async function sendFirebaseConnectMessage(");
+    expect(fbClientSrc).toContain('collectionGroup(db, "connect_requests")');
+
+    const i18nSrc = fs.readFileSync(path.join(ROOT, "src/lib/i18n.ts"), "utf8");
+    expect(i18nSrc).not.toContain("saved from Truth on this device");
+    expect(i18nSrc).not.toContain("Tälle laitteelle tallentamasi");
+    expect(i18nSrc).not.toContain("sa device na ito");
+  });
 });
+
 

@@ -218,6 +218,33 @@
           "maxLength": 60,
           "pattern": "^[^\\x00-\\x1F\\x7F]+$"
         },
+        "requesterAvatarUrl": {
+          "type": "string",
+          "description": "Optional trusted HTTPS avatar URL snapshot of the requester (shown only after mutual acceptance).",
+          "minLength": 0,
+          "maxLength": 500,
+          "pattern": "^(|https://(lh[a-zA-Z0-9_-]*\\.googleusercontent\\.com|firebasestorage\\.googleapis\\.com)/[^\\s]+)$"
+        },
+        "introNote": {
+          "type": "string",
+          "description": "Optional brief intro note sent with the connection request.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "prayerOwnerName": {
+          "type": "string",
+          "description": "Safe display name snapshot of the prayer owner recorded upon mutual acceptance.",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[^\\x00-\\x1F\\x7F]+$"
+        },
+        "prayerOwnerAvatarUrl": {
+          "type": "string",
+          "description": "Optional trusted HTTPS avatar URL snapshot of the prayer owner recorded upon mutual acceptance.",
+          "minLength": 0,
+          "maxLength": 500,
+          "pattern": "^(|https://(lh[a-zA-Z0-9_-]*\\.googleusercontent\\.com|firebasestorage\\.googleapis\\.com)/[^\\s]+)$"
+        },
         "status": {
           "type": "string",
           "enum": ["pending", "accepted", "declined"]
@@ -239,6 +266,54 @@
         "status",
         "createdAt",
         "updatedAt"
+      ]
+    },
+    "ConnectMessage": {
+      "title": "ConnectMessage",
+      "description": "Quiet encouragement note exchanged between two participants after a mutual connection is accepted.",
+      "type": "object",
+      "properties": {
+        "prayerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "connectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[^\\x00-\\x1F\\x7F]+$"
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "prayerId",
+        "connectId",
+        "senderId",
+        "senderName",
+        "body",
+        "createdAt"
       ]
     },
     "PrayerCommitment": {
@@ -528,7 +603,11 @@
     },
     "/prayer_requests/{prayerId}/connect_requests/{connectId}": {
       "schema": { "$ref": "#/entities/PrayerConnectRequest" },
-      "description": "Mutual opt-in connection requests for prayers marked open to connecting."
+      "description": "Mutual opt-in connection requests for prayers marked open to connecting (also queryable via collectionGroup by participants)."
+    },
+    "/prayer_requests/{prayerId}/connect_requests/{connectId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ConnectMessage" },
+      "description": "Participant-only quiet encouragement notes exchanged after a mutual connection is accepted."
     },
     "/feedback/{feedbackId}": {
       "schema": { "$ref": "#/entities/FeedbackSubmission" },

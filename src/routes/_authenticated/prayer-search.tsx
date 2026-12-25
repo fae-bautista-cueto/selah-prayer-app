@@ -39,6 +39,7 @@ import {
 import {
   commitFirebasePrayer,
   createFirebasePrayer,
+  listFirebaseConnections,
   listFirebasePrayerCommitments,
   listFirebasePrayers,
   markFirebasePrayerAnswered,
@@ -168,10 +169,11 @@ function PrayerSearchPage() {
   }, []);
 
   const { data: myConnections } = useQuery({
-    queryKey: ["my-connections", user?.id],
-    enabled: Boolean(user?.id) && !isFirebase,
+    queryKey: ["my-connections", user?.id, user?.provider],
+    enabled: Boolean(user?.id),
     staleTime: 30_000,
-    queryFn: () => getConnections(),
+    queryFn: () =>
+      isFirebase && user ? listFirebaseConnections(user.id) : getConnections(),
   });
 
   useEffect(() => {
@@ -414,6 +416,8 @@ function PrayerSearchPage() {
           prayerOwnerId: ownerId,
           requesterId: user.id,
           requesterName: user.displayName || user.email?.split("@")[0] || "",
+          requesterAvatarUrl: user.avatarUrl ?? null,
+          note,
         });
         return target.id;
       }
