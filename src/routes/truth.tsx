@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -42,7 +42,6 @@ import {
   TRIAL_LIMIT,
 } from "@/lib/trial";
 import { PassageResultCard } from "@/components/discover/PassageResultCard";
-import { SavedBookmarksList } from "@/components/discover/SavedBookmarksList";
 import { CrisisSupportCard } from "@/components/discover/CrisisSupportCard";
 import {
   ChapterReaderDrawer,
@@ -53,13 +52,6 @@ import {
   BibleVersionSheet,
 } from "@/components/bible/BibleVersionSheet";
 import { SoftSignupModal } from "@/components/SoftSignupModal";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { detectCrisisSupportNeed } from "@/lib/safety";
 import { cn } from "@/lib/utils";
 
@@ -136,9 +128,9 @@ function TruthPage() {
   const [remaining, setRemaining] = useState<number>(TRIAL_LIMIT);
   const [showTour, setShowTour] = useState(false);
   const [chapterTarget, setChapterTarget] = useState<ChapterReaderTarget | null>(null);
-  const [bookmarksOpen, setBookmarksOpen] = useState(false);
 
-  const { bookmarks, isBookmarked, toggleBookmark } = useDiscoverBookmarks();
+  const { bookmarks, hydrated: bookmarksHydrated, isBookmarked, toggleBookmark } =
+    useDiscoverBookmarks();
 
   const requestCounterRef = useRef(0);
   const resultsTopRef = useRef<HTMLDivElement | null>(null);
@@ -457,27 +449,10 @@ function TruthPage() {
     }
   }
 
-  function handleToggleBookmark(item: DiscoverPassageItem) {
-    const nowSaved = toggleBookmark(item, {
+  function handleToggleBookmark(item: DiscoverPassageItem): boolean {
+    return toggleBookmark(item, {
       searchQuery: activeQuery || queryInput.trim() || undefined,
     });
-    if (nowSaved) {
-      toast.success("Saved to your Bookmarks", {
-        description: `${item.reference} (${item.translationId.toUpperCase()})`,
-        action: {
-          label: "View",
-          onClick: () => {
-            if (user) {
-              void navigate({ to: "/profile", search: { tab: "bookmarks" } });
-            } else {
-              setBookmarksOpen(true);
-            }
-          },
-        },
-      });
-    } else {
-      toast.success(`Removed ${item.reference} from bookmarks`);
-    }
   }
 
   const visibleItems = useMemo(() => {
@@ -541,19 +516,18 @@ function TruthPage() {
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setBookmarksOpen(true)}
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card/90 px-3.5 py-2 text-xs font-medium text-foreground shadow-2xs backdrop-blur-sm transition hover:border-primary/40 hover:bg-secondary/60"
+            <Link
+              to="/saved"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border/80 bg-card/90 px-3.5 py-2 text-xs font-medium text-foreground shadow-2xs backdrop-blur-sm transition hover:border-primary/40 hover:bg-secondary/60"
             >
-              <Bookmark className="h-3.5 w-3.5 text-primary" />
+              <Bookmark className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               <span>{t.truth.saved}</span>
-              {bookmarks.length > 0 && (
+              {bookmarksHydrated && bookmarks.length > 0 && (
                 <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                   ({bookmarks.length})
                 </span>
               )}
-            </button>
+            </Link>
           </div>
         </div>
 
@@ -1121,30 +1095,6 @@ function TruthPage() {
         onClose={() => setChapterTarget(null)}
         onTranslationChange={handleTranslationChange}
       />
-
-      {/* Saved Bookmarks Dialog */}
-      <Dialog open={bookmarksOpen} onOpenChange={setBookmarksOpen}>
-        <DialogContent className="flex max-h-[88dvh] w-[calc(100vw-1rem)] max-w-xl flex-col gap-0 overflow-hidden rounded-2xl border border-border/80 bg-background p-0 shadow-2xl sm:w-full sm:rounded-3xl">
-          <DialogHeader className="border-b border-border/70 px-4 py-4 pr-14 text-left sm:px-6 sm:py-5">
-            <DialogTitle className="font-display text-xl font-medium">
-              {t.truth.savedVerses}
-            </DialogTitle>
-            <DialogDescription className="mt-1 text-xs text-muted-foreground">
-              {t.truth.savedVersesSub}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="flex-1 overflow-y-auto px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-5">
-            <SavedBookmarksList
-              onOpenChapter={(target) => {
-                setBookmarksOpen(false);
-                setChapterTarget(target);
-              }}
-              onNavigateAway={() => setBookmarksOpen(false)}
-            />
-          </div>
-        </DialogContent>
-      </Dialog>
 
       {/* Searchable Bible Version Sheet */}
       <BibleVersionSheet

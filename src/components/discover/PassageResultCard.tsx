@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
   Bookmark,
@@ -25,7 +26,7 @@ import { cn } from "@/lib/utils";
 type PassageResultCardProps = {
   item: DiscoverPassageItem;
   isBookmarked: boolean;
-  onToggleBookmark: (item: DiscoverPassageItem) => void;
+  onToggleBookmark: (item: DiscoverPassageItem) => boolean | void;
   onOpenChapter: (target: ChapterReaderTarget) => void;
   onSelectTopic: (topic: string) => void;
   onGoDeeper?: (item: DiscoverPassageItem) => void;
@@ -42,6 +43,7 @@ export function PassageResultCard({
   isDiving = false,
 }: PassageResultCardProps) {
   const { t } = useAppLanguage();
+  const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
 
   const [relatedOpen, setRelatedOpen] = useState(false);
@@ -67,6 +69,25 @@ export function PassageResultCard({
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       toast.error("Could not copy passage to clipboard.");
+    }
+  }
+
+  function handleBookmarkClick() {
+    const result = onToggleBookmark(item);
+    const nowSaved = typeof result === "boolean" ? result : !isBookmarked;
+    if (nowSaved) {
+      toast.success(t.saved.toastSaved, {
+        description: `${item.reference} (${cleanVersionTag})`,
+        duration: 4000,
+        action: {
+          label: t.saved.toastView,
+          onClick: () => {
+            void navigate({ to: "/saved" });
+          },
+        },
+      });
+    } else {
+      toast.success(`Removed ${item.reference} from bookmarks`, { duration: 2500 });
     }
   }
 
@@ -251,7 +272,7 @@ export function PassageResultCard({
 
           <button
             type="button"
-            onClick={() => onToggleBookmark(item)}
+            onClick={handleBookmarkClick}
             className={cn(
               "inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-xs font-medium transition",
               isBookmarked

@@ -397,8 +397,7 @@ function ChapterPage() {
 
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
             <Link
-              to="/bible"
-              search={{ tab: "bookmarks" }}
+              to="/saved"
               className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gradient-cta px-5 py-2.5 text-xs font-medium text-primary-foreground shadow-soft"
             >
               <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />

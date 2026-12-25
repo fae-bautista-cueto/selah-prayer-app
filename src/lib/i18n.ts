@@ -53,6 +53,9 @@ export type Dictionary = {
     bible: string;
     bibleShort: string;
     bibleDesc: string;
+    saved: string;
+    savedShort: string;
+    savedDesc: string;
     prayerMap: string;
     prayerMapShort: string;
     prayerMapDesc: string;
@@ -147,6 +150,18 @@ export type Dictionary = {
     chapterAbbr: string;
     loadingChapter: string;
     openInBibleReader: string;
+  };
+  saved: {
+    eyebrow: string;
+    heading: string;
+    subtitle: string;
+    backToSaved: string;
+    findTruthCta: string;
+    emptyTitle: string;
+    emptyBody: string;
+    deviceNote: string;
+    toastSaved: string;
+    toastView: string;
   };
   bible: {
     eyebrow: string;
@@ -424,6 +439,9 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       bible: "Bible",
       bibleShort: "Bible",
       bibleDesc: "Read all 66 books & highlight verses",
+      saved: "Saved",
+      savedShort: "Saved",
+      savedDesc: "Scripture passages you've bookmarked",
       prayerMap: "Prayer Map",
       prayerMapShort: "Map",
       prayerMapDesc: "Pray with believers around the world",
@@ -537,6 +555,18 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       chapterAbbr: "Ch.",
       loadingChapter: "Loading",
       openInBibleReader: "Open in Bible Reader",
+    },
+    saved: {
+      eyebrow: "Bookmarked Scripture",
+      heading: "Saved",
+      subtitle: "Scripture passages you've bookmarked to return to.",
+      backToSaved: "Back to Saved",
+      findTruthCta: "Find truth",
+      emptyTitle: "Passages you bookmark will stay here for quiet days.",
+      emptyBody: "Tap the bookmark icon on any verse in Truth to keep it close.",
+      deviceNote: "Saved on this device",
+      toastSaved: "Saved to bookmarks",
+      toastView: "View",
     },
     bible: {
       eyebrow: "Bible",
@@ -822,6 +852,9 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       bible: "Raamattu",
       bibleShort: "Raamattu",
       bibleDesc: "Lue kaikki 66 kirjaa ja korosta jakeita",
+      saved: "Tallennetut",
+      savedShort: "Tallennetut",
+      savedDesc: "Tallennetut Raamatun kohdat",
       prayerMap: "Rukouskartta",
       prayerMapShort: "Kartta",
       prayerMapDesc: "Rukoile uskovien kanssa ympäri maailmaa",
@@ -935,6 +968,18 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       chapterAbbr: "Luku",
       loadingChapter: "Ladataan",
       openInBibleReader: "Avaa Raamatussa",
+    },
+    saved: {
+      eyebrow: "Tallennetut raamatunkohdat",
+      heading: "Tallennetut",
+      subtitle: "Raamatun kohdat, jotka olet tallentanut palataksesi niihin.",
+      backToSaved: "Takaisin tallennettuihin",
+      findTruthCta: "Etsi totuutta",
+      emptyTitle: "Tallennetut jakeet odottavat sinua täällä hiljaisia päiviä varten.",
+      emptyBody: "Napauta kirjanmerkkiä minkä tahansa jakeen kohdalla Totuus-osiossa.",
+      deviceNote: "Tallennettu tälle laitteelle",
+      toastSaved: "Tallennettu kirjanmerkkeihin",
+      toastView: "Näytä",
     },
     bible: {
       eyebrow: "Raamattu",
@@ -1219,6 +1264,9 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       bible: "Bibliya",
       bibleShort: "Bibliya",
       bibleDesc: "Basahin ang 66 na aklat at i-highlight ang mga talata",
+      saved: "Naka-save",
+      savedShort: "Naka-save",
+      savedDesc: "Mga talatang na-bookmark mo",
       prayerMap: "Mapa ng Panalangin",
       prayerMapShort: "Mapa",
       prayerMapDesc: "Manalangin kasama ang mga kapatid sa buong mundo",
@@ -1332,6 +1380,18 @@ export const TRANSLATIONS: Record<AppLanguage, Dictionary> = {
       chapterAbbr: "Kab.",
       loadingChapter: "Kinukuha ang",
       openInBibleReader: "Buksan sa Bibliya",
+    },
+    saved: {
+      eyebrow: "Mga Naka-save na Talata",
+      heading: "Naka-save",
+      subtitle: "Mga talata sa Bibliya na na-bookmark mo upang balikan.",
+      backToSaved: "Bumalik sa Naka-save",
+      findTruthCta: "Hanapin ang katotohanan",
+      emptyTitle: "Ang mga talatang nai-save mo ay mananatili rito para sa tahimik na araw.",
+      emptyBody: "Pindutin ang bookmark sa anumang talata sa Katotohanan upang itago ito rito.",
+      deviceNote: "Naka-save sa device na ito",
+      toastSaved: "Na-save sa mga bookmark",
+      toastView: "Tingnan",
     },
     bible: {
       eyebrow: "Bibliya",

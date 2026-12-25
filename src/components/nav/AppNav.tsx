@@ -35,6 +35,7 @@ import { APP_LANGUAGE_OPTIONS, type Dictionary } from "@/lib/i18n";
 import { listMyConnections } from "@/lib/prayer.functions";
 import { useNotifications } from "@/hooks/use-notifications";
 import { NotificationCenterSheet } from "@/components/notifications/NotificationCenterSheet";
+import { useDiscoverBookmarks } from "@/lib/discover-bookmarks";
 
 function useIncomingConnectionsCount(): number {
   const { user } = useAuth();
@@ -98,6 +99,13 @@ function buildNavItems(t: Dictionary) {
       desc: t.nav.bibleDesc,
     },
     {
+      to: "/saved",
+      icon: Bookmark,
+      label: t.nav.saved,
+      shortLabel: t.nav.savedShort,
+      desc: t.nav.savedDesc,
+    },
+    {
       to: "/prayer-map",
       icon: Globe2,
       label: t.nav.prayerMap,
@@ -128,6 +136,7 @@ function isActive(path: string, to: string) {
 function getSectionLabel(path: string, t: Dictionary): string {
   if (path.startsWith("/truth")) return t.nav.truth;
   if (path.startsWith("/bible")) return t.nav.bible;
+  if (path.startsWith("/saved")) return t.nav.saved;
   if (path.startsWith("/prayer-map")) return t.nav.prayerMap;
   if (path.startsWith("/prayer-search")) return t.nav.prayerBoard;
   if (path.startsWith("/profile")) return t.nav.profile;
@@ -183,6 +192,8 @@ export function MobileTopBar() {
   const { user, signOut } = useAuth();
   const { name, avatar } = useDisplayName();
   const incomingConnections = useIncomingConnectionsCount();
+  const { bookmarks, hydrated: bookmarksHydrated } = useDiscoverBookmarks();
+  const savedCount = bookmarksHydrated ? bookmarks.length : 0;
   const { hasUnread } = useNotifications();
   const { t } = useAppLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -379,6 +390,11 @@ export function MobileTopBar() {
                           <div className="min-w-0 flex-1">
                             <p className="inline-flex items-center gap-1.5 text-sm font-semibold leading-tight">
                               <span>{it.label}</span>
+                              {it.to === "/saved" && savedCount > 0 && (
+                                <span className="font-mono text-xs font-medium tabular-nums text-muted-foreground">
+                                  ({savedCount})
+                                </span>
+                              )}
                               {it.to === "/profile" && incomingConnections > 0 && (
                                 <span
                                   aria-label="Incoming connection requests"
@@ -441,17 +457,6 @@ export function MobileTopBar() {
                             className="h-2 w-2 shrink-0 rounded-full bg-primary"
                           />
                         )}
-                      </Link>
-                    </li>
-                    <li>
-                      <Link
-                        to="/profile"
-                        search={{ tab: "bookmarks" }}
-                        onClick={() => setMenuOpen(false)}
-                        className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm text-foreground/85 hover:bg-secondary/70"
-                      >
-                        <Bookmark className="h-4 w-4 text-muted-foreground" />
-                        <span>Saved Bookmarks</span>
                       </Link>
                     </li>
                   </ul>
@@ -538,22 +543,25 @@ export function MobileTopBar() {
 export function BottomNav() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const incomingConnections = useIncomingConnectionsCount();
+  const { bookmarks, hydrated: bookmarksHydrated } = useDiscoverBookmarks();
+  const savedCount = bookmarksHydrated ? bookmarks.length : 0;
   const { t } = useAppLanguage();
   const items = buildNavItems(t);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 bg-gradient-to-t from-background via-background/85 to-transparent px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-3 md:hidden">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 bg-gradient-to-t from-background via-background/85 to-transparent px-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-3 md:hidden">
       <nav aria-label="Primary navigation" className="pointer-events-auto mx-auto max-w-lg">
-        <ul className="grid w-full grid-cols-5 items-center gap-0.5 rounded-full border border-border/90 bg-background/95 px-1.5 py-1.5 shadow-lg backdrop-blur-xl">
+        <ul className="grid w-full grid-cols-6 items-center gap-0.5 rounded-full border border-border/90 bg-background/95 px-1.5 py-1.5 shadow-lg backdrop-blur-xl">
           {items.map((it) => {
             const active = isActive(path, it.to);
             const Icon = it.icon;
             const showDot = it.to === "/profile" && incomingConnections > 0;
+            const showSavedCount = it.to === "/saved" && savedCount > 0;
             return (
               <li key={it.to} className="min-w-0">
                 <Link
                   to={it.to}
-                  aria-label={it.label}
+                  aria-label={showSavedCount ? `${it.label} (${savedCount})` : it.label}
                   className={cn(
                     "flex min-h-[48px] w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 transition-all active:scale-95",
                     active
@@ -571,6 +579,19 @@ export function BottomNav() {
                           active ? "bg-primary-foreground" : "bg-primary",
                         )}
                       />
+                    )}
+                    {showSavedCount && (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "absolute -right-2 -top-1 flex h-[15px] min-w-[15px] items-center justify-center rounded-full px-1 text-[9px] font-semibold leading-none tabular-nums",
+                          active
+                            ? "bg-primary-foreground text-primary"
+                            : "bg-primary text-primary-foreground",
+                        )}
+                      >
+                        {savedCount > 99 ? "99+" : savedCount}
+                      </span>
                     )}
                   </span>
                   <span
@@ -596,6 +617,8 @@ export function DesktopSidebar() {
   const { user } = useAuth();
   const { name, avatar, email } = useDisplayName();
   const incomingConnections = useIncomingConnectionsCount();
+  const { bookmarks, hydrated: bookmarksHydrated } = useDiscoverBookmarks();
+  const savedCount = bookmarksHydrated ? bookmarks.length : 0;
   const { hasUnread } = useNotifications();
   const { t } = useAppLanguage();
   const [notifOpen, setNotifOpen] = useState(false);
@@ -646,6 +669,7 @@ export function DesktopSidebar() {
           const active = isActive(path, it.to);
           const Icon = it.icon;
           const showDot = it.to === "/profile" && incomingConnections > 0;
+          const showSavedCount = it.to === "/saved" && savedCount > 0;
           return (
             <li key={it.to}>
               <Link
@@ -657,10 +681,20 @@ export function DesktopSidebar() {
                     : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
                 )}
               >
-                <span className="flex items-center gap-3">
-                  <Icon className="h-4 w-4" />
-                  {it.label}
+                <span className="flex min-w-0 items-center gap-3">
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{it.label}</span>
                 </span>
+                {showSavedCount && (
+                  <span
+                    className={cn(
+                      "shrink-0 font-mono text-[11px] tabular-nums",
+                      active ? "text-primary-foreground/85" : "text-muted-foreground",
+                    )}
+                  >
+                    ({savedCount})
+                  </span>
+                )}
                 {showDot && (
                   <span
                     aria-label="Incoming connection requests"
