@@ -878,7 +878,12 @@ export const listMyPrayerActivity = createServerFn({ method: "GET" })
             .from("prayer_requests")
             .select("id, message, category, status, lat, lng, hidden_by_reports")
             .in("id", referencedPrayerIds)
+            // Same visibility rule as the public prayer list: the IDs come from
+            // rows the caller can write, so never return a prayer they could
+            // not already see there.
             .neq("status", "removed")
+            .eq("hidden_by_reports", false)
+            .eq("pending_review", false)
         : Promise.resolve({ data: [] }),
     ]);
 
