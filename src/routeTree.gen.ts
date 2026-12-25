@@ -17,11 +17,14 @@ import { Route as GuidelinesRouteImport } from './routes/guidelines'
 import { Route as HelpRouteImport } from './routes/help'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as SavedRouteImport } from './routes/saved'
 import { Route as TruthRouteImport } from './routes/truth'
+import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/home'
 import { Route as AuthenticatedJournalRouteImport } from './routes/_authenticated/journal'
 import { Route as AuthenticatedPrayerMapRouteImport } from './routes/_authenticated/prayer-map'
 import { Route as AuthenticatedPrayerSearchRouteImport } from './routes/_authenticated/prayer-search'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
+import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding.index'
 import { Route as OnboardingAccountRouteImport } from './routes/onboarding.account'
 import { Route as OnboardingBackgroundRouteImport } from './routes/onboarding.background'
@@ -78,10 +81,20 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
   path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SavedRoute = SavedRouteImport.update({
+  id: '/saved',
+  path: '/saved',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TruthRoute = TruthRouteImport.update({
   id: '/truth',
   path: '/truth',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedHomeRoute = AuthenticatedHomeRouteImport.update({
+  id: '/home',
+  path: '/home',
+  getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedJournalRoute = AuthenticatedJournalRouteImport.update({
   id: '/journal',
@@ -102,6 +115,11 @@ const AuthenticatedPrayerSearchRoute =
 const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const OnboardingIndexRoute = OnboardingIndexRouteImport.update({
@@ -196,11 +214,14 @@ export interface FileRoutesByFullPath {
   '/help': typeof HelpRoute
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/saved': typeof SavedRoute
   '/truth': typeof TruthRoute
+  '/home': typeof AuthenticatedHomeRoute
   '/journal': typeof AuthenticatedJournalRoute
   '/prayer-map': typeof AuthenticatedPrayerMapRoute
   '/prayer-search': typeof AuthenticatedPrayerSearchRoute
   '/profile': typeof AuthenticatedProfileRoute
+  '/settings': typeof AuthenticatedSettingsRoute
   '/onboarding/account': typeof OnboardingAccountRoute
   '/onboarding/background': typeof OnboardingBackgroundRoute
   '/onboarding/carrying': typeof OnboardingCarryingRoute
@@ -226,11 +247,14 @@ export interface FileRoutesByTo {
   '/help': typeof HelpRoute
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/saved': typeof SavedRoute
   '/truth': typeof TruthRoute
+  '/home': typeof AuthenticatedHomeRoute
   '/journal': typeof AuthenticatedJournalRoute
   '/prayer-map': typeof AuthenticatedPrayerMapRoute
   '/prayer-search': typeof AuthenticatedPrayerSearchRoute
   '/profile': typeof AuthenticatedProfileRoute
+  '/settings': typeof AuthenticatedSettingsRoute
   '/onboarding/account': typeof OnboardingAccountRoute
   '/onboarding/background': typeof OnboardingBackgroundRoute
   '/onboarding/carrying': typeof OnboardingCarryingRoute
@@ -257,11 +281,14 @@ export interface FileRoutesById {
   '/help': typeof HelpRoute
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/saved': typeof SavedRoute
   '/truth': typeof TruthRoute
+  '/_authenticated/home': typeof AuthenticatedHomeRoute
   '/_authenticated/journal': typeof AuthenticatedJournalRoute
   '/_authenticated/prayer-map': typeof AuthenticatedPrayerMapRoute
   '/_authenticated/prayer-search': typeof AuthenticatedPrayerSearchRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
+  '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/onboarding/account': typeof OnboardingAccountRoute
   '/onboarding/background': typeof OnboardingBackgroundRoute
   '/onboarding/carrying': typeof OnboardingCarryingRoute
@@ -289,11 +316,14 @@ export interface FileRouteTypes {
     | '/help'
     | '/privacy'
     | '/reset-password'
+    | '/saved'
     | '/truth'
+    | '/home'
     | '/journal'
     | '/prayer-map'
     | '/prayer-search'
     | '/profile'
+    | '/settings'
     | '/onboarding/account'
     | '/onboarding/background'
     | '/onboarding/carrying'
@@ -319,11 +349,14 @@ export interface FileRouteTypes {
     | '/help'
     | '/privacy'
     | '/reset-password'
+    | '/saved'
     | '/truth'
+    | '/home'
     | '/journal'
     | '/prayer-map'
     | '/prayer-search'
     | '/profile'
+    | '/settings'
     | '/onboarding/account'
     | '/onboarding/background'
     | '/onboarding/carrying'
@@ -349,11 +382,14 @@ export interface FileRouteTypes {
     | '/help'
     | '/privacy'
     | '/reset-password'
+    | '/saved'
     | '/truth'
+    | '/_authenticated/home'
     | '/_authenticated/journal'
     | '/_authenticated/prayer-map'
     | '/_authenticated/prayer-search'
     | '/_authenticated/profile'
+    | '/_authenticated/settings'
     | '/onboarding/account'
     | '/onboarding/background'
     | '/onboarding/carrying'
@@ -381,6 +417,7 @@ export interface RootRouteChildren {
   HelpRoute: typeof HelpRoute
   PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  SavedRoute: typeof SavedRoute
   TruthRoute: typeof TruthRoute
   OnboardingAccountRoute: typeof OnboardingAccountRoute
   OnboardingBackgroundRoute: typeof OnboardingBackgroundRoute
@@ -453,12 +490,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/saved': {
+      id: '/saved'
+      path: '/saved'
+      fullPath: '/saved'
+      preLoaderRoute: typeof SavedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/truth': {
       id: '/truth'
       path: '/truth'
       fullPath: '/truth'
       preLoaderRoute: typeof TruthRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/home': {
+      id: '/_authenticated/home'
+      path: '/home'
+      fullPath: '/home'
+      preLoaderRoute: typeof AuthenticatedHomeRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/journal': {
       id: '/_authenticated/journal'
@@ -486,6 +537,13 @@ declare module '@tanstack/react-router' {
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof AuthenticatedProfileRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/settings': {
+      id: '/_authenticated/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AuthenticatedSettingsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/onboarding/': {
@@ -620,20 +678,24 @@ const AuthenticatedBibleBookRouteWithChildren =
   )
 
 interface AuthenticatedRouteChildren {
+  AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
   AuthenticatedJournalRoute: typeof AuthenticatedJournalRoute
   AuthenticatedPrayerMapRoute: typeof AuthenticatedPrayerMapRoute
   AuthenticatedPrayerSearchRoute: typeof AuthenticatedPrayerSearchRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
+  AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedBibleBookRoute: typeof AuthenticatedBibleBookRouteWithChildren
   AuthenticatedTruthSessionIdRoute: typeof AuthenticatedTruthSessionIdRoute
   AuthenticatedBibleIndexRoute: typeof AuthenticatedBibleIndexRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
+  AuthenticatedHomeRoute: AuthenticatedHomeRoute,
   AuthenticatedJournalRoute: AuthenticatedJournalRoute,
   AuthenticatedPrayerMapRoute: AuthenticatedPrayerMapRoute,
   AuthenticatedPrayerSearchRoute: AuthenticatedPrayerSearchRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
+  AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedBibleBookRoute: AuthenticatedBibleBookRouteWithChildren,
   AuthenticatedTruthSessionIdRoute: AuthenticatedTruthSessionIdRoute,
   AuthenticatedBibleIndexRoute: AuthenticatedBibleIndexRoute,
@@ -652,6 +714,7 @@ const rootRouteChildren: RootRouteChildren = {
   HelpRoute: HelpRoute,
   PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  SavedRoute: SavedRoute,
   TruthRoute: TruthRoute,
   OnboardingAccountRoute: OnboardingAccountRoute,
   OnboardingBackgroundRoute: OnboardingBackgroundRoute,
