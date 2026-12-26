@@ -2,11 +2,14 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Info } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseAuth } from "@/integrations/firebase/client";
 import {
   cleanOAuthUrlParams,
   completeOAuthPopupIfNeeded,
+  consumeFirebaseRedirectResult,
   parseOAuthCallbackFromUrl,
   signInWithGoogle,
+  syncFirebaseGoogleUserProfile,
   syncGoogleUserProfile,
 } from "@/lib/google-auth";
 import { useAuth } from "@/hooks/use-auth";
@@ -30,7 +33,7 @@ type AuthNotice = { tone: "error" | "info"; text: string } | null;
 
 function Page() {
   const navigate = useNavigate();
-  const { user, session, loading } = useAuth();
+  const { user, session, loading, authError } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -40,6 +43,7 @@ function Page() {
   const [authNotice, setAuthNotice] = useState<AuthNotice>(null);
   const googleInFlightRef = useRef(false);
   const handledSignedInUserRef = useRef<string | null>(null);
+  const shownAuthErrorRef = useRef<string | null>(null);
 
   // Handle popup completion, callback errors, and bfcache spinner reset on Back.
   useEffect(() => {
@@ -69,17 +73,41 @@ function Page() {
     return () => window.removeEventListener("pageshow", onPageShow);
   }, []);
 
+  // Surface Firebase redirect sign-in errors in both banner and toast so nothing fails silently.
+  useEffect(() => {
+    if (!authError || shownAuthErrorRef.current === authError) return;
+    shownAuthErrorRef.current = authError;
+    setAuthNotice({ tone: "error", text: authError });
+    toast.error(authError);
+  }, [authError]);
+
   // Once a verified session exists (including after OAuth redirect return), sync profile
   // and route new users to onboarding tour or returning users straight into Selah.
   useEffect(() => {
-    if (loading || !user) return;
+    if (loading || !user || googleInFlightRef.current) return;
     if (handledSignedInUserRef.current === user.id) return;
     handledSignedInUserRef.current = user.id;
 
     let cancelled = false;
     (async () => {
-      const targetUser = session?.user ?? { id: user.id, user_metadata: user.user_metadata };
-      const { isNewUser } = await syncGoogleUserProfile(targetUser, name.trim() || undefined);
+      let isNewUser = false;
+      if (user.provider === "firebase") {
+        const redirectRes = await consumeFirebaseRedirectResult();
+        if (redirectRes.user && redirectRes.user.uid === user.id) {
+          isNewUser = redirectRes.isNewUser;
+        } else {
+          const fbUser = getFirebaseAuth()?.currentUser;
+          if (fbUser) {
+            ({ isNewUser } = await syncFirebaseGoogleUserProfile(
+              fbUser,
+              name.trim() || undefined,
+            ));
+          }
+        }
+      } else {
+        const targetUser = session?.user ?? { id: user.id, user_metadata: user.user_metadata };
+        ({ isNewUser } = await syncGoogleUserProfile(targetUser, name.trim() || undefined));
+      }
       if (cancelled) return;
       markSignedInState();
       navigate({
@@ -91,7 +119,7 @@ function Page() {
     return () => {
       cancelled = true;
     };
-  }, [user, session, loading, name, navigate]);
+  }, [user, session, loading, googleBusy, name, navigate]);
 
   async function persistName(userId: string) {
     if (!name.trim()) return;
@@ -170,17 +198,22 @@ function Page() {
       }
 
       if (result.user) {
-        handledSignedInUserRef.current = result.user.id;
-        markSignedInState();
-        navigate({
-          to: result.isNewUser ? NEW_USER_ONBOARDING_ROUTE : HOME_ROUTE,
-          replace: true,
-        });
+        if (handledSignedInUserRef.current !== result.user.id) {
+          handledSignedInUserRef.current = result.user.id;
+          markSignedInState();
+          navigate({
+            to: result.isNewUser ? NEW_USER_ONBOARDING_ROUTE : HOME_ROUTE,
+            replace: true,
+          });
+        }
       }
-    } catch {
+    } catch (err) {
       googleInFlightRef.current = false;
       setGoogleBusy(false);
-      const msg = "Couldn't complete Google sign-in. Please try again.";
+      const detail = err instanceof Error && err.message ? err.message : null;
+      const msg = detail
+        ? `Google sign-in failed: ${detail}`
+        : "Couldn't complete Google sign-in. Please try again.";
       setAuthNotice({ tone: "error", text: msg });
       toast.error(msg);
     }

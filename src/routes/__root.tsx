@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onAuthStateChanged } from "firebase/auth";
 import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseAuth, isFirebaseConfigured } from "@/integrations/firebase/client";
 import {
   Outlet,
   Link,
@@ -172,7 +174,7 @@ function RootComponent() {
   const hideChrome =
     path === "/auth" || path === "/reset-password" || path.startsWith("/onboarding") || path === "/";
 
-  // Single app-wide auth subscriber: keep router + cache in step with identity changes only.
+  // Single app-wide auth subscribers: keep router + cache in step with identity changes only.
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
@@ -187,8 +189,39 @@ function RootComponent() {
       queryClient.invalidateQueries();
     });
 
+    let unsubFirebase: (() => void) | undefined;
+    if (isFirebaseConfigured) {
+      const fbAuth = getFirebaseAuth();
+      if (fbAuth) {
+        let initialized = false;
+        let prevUid: string | null = fbAuth.currentUser?.uid ?? null;
+        unsubFirebase = onAuthStateChanged(fbAuth, (fbUser) => {
+          const nextUid = fbUser?.uid ?? null;
+          if (!initialized) {
+            initialized = true;
+            prevUid = nextUid;
+            return;
+          }
+          if (prevUid && !nextUid) {
+            prevUid = null;
+            void queryClient.cancelQueries();
+            queryClient.clear();
+            clearPrivateLocalUserState();
+            router.invalidate();
+            return;
+          }
+          if (nextUid && nextUid !== prevUid) {
+            prevUid = nextUid;
+            router.invalidate();
+            queryClient.invalidateQueries();
+          }
+        });
+      }
+    }
+
     return () => {
       sub.subscription.unsubscribe();
+      unsubFirebase?.();
     };
   }, [router, queryClient]);
 

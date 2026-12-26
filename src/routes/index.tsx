@@ -3,9 +3,12 @@ import { useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { GUEST_KEY, ONBOARDED_KEY } from "@/components/onboarding/OnboardingLayout";
 import { LoadingScreen } from "@/components/LoadingScreen";
+import { getFirebaseAuth } from "@/integrations/firebase/client";
 import {
   cleanOAuthUrlParams,
+  consumeFirebaseRedirectResult,
   parseOAuthCallbackFromUrl,
+  syncFirebaseGoogleUserProfile,
   syncGoogleUserProfile,
 } from "@/lib/google-auth";
 import { HOME_ROUTE, NEW_USER_ONBOARDING_ROUTE, SIGN_IN_ROUTE, markSignedInState } from "@/lib/auth-flow";
@@ -51,8 +54,21 @@ function BootstrapPage() {
     if (user) {
       let cancelled = false;
       (async () => {
-        const targetUser = session?.user ?? { id: user.id, user_metadata: user.user_metadata };
-        const { isNewUser } = await syncGoogleUserProfile(targetUser);
+        let isNewUser = false;
+        if (user.provider === "firebase") {
+          const redirectRes = await consumeFirebaseRedirectResult();
+          if (redirectRes.user && redirectRes.user.uid === user.id) {
+            isNewUser = redirectRes.isNewUser;
+          } else {
+            const fbUser = getFirebaseAuth()?.currentUser;
+            if (fbUser) {
+              ({ isNewUser } = await syncFirebaseGoogleUserProfile(fbUser));
+            }
+          }
+        } else {
+          const targetUser = session?.user ?? { id: user.id, user_metadata: user.user_metadata };
+          ({ isNewUser } = await syncGoogleUserProfile(targetUser));
+        }
         if (cancelled) return;
         markSignedInState();
         navigate({

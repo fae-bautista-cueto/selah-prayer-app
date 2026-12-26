@@ -1,7 +1,10 @@
 import { describe, test, expect, mock, beforeEach } from "bun:test";
 
 const lovableOAuth = mock(async () => ({}));
-const supabaseOAuth = mock(async () => ({ data: { url: "https://accounts.google.com/o/oauth2/auth" }, error: null }));
+const supabaseOAuth = mock(async () => ({
+  data: { url: "https://accounts.google.com/o/oauth2/auth" },
+  error: null,
+}));
 const getUser = mock(async () => ({
   data: { user: { id: "shared-cloud-id", user_metadata: {} } },
   error: null,
@@ -10,6 +13,46 @@ const getSession = mock(async () => ({ data: { session: null }, error: null }));
 const updateUser = mock(async () => ({ error: null }));
 const markSignedInState = mock(() => {});
 const hasCompletedLocalOnboarding = mock(() => false);
+
+const mockFirebaseAuthObj = { currentUser: null };
+let mockFirebaseConfigured = true;
+
+const firebaseSignInWithPopup = mock(async () => ({
+  user: {
+    uid: "fb-user-123",
+    email: "hannah@example.com",
+    displayName: "Hannah",
+    photoURL: "https://lh3.googleusercontent.com/avatar.png",
+    metadata: { creationTime: new Date().toISOString() },
+  },
+}));
+const firebaseSignInWithRedirect = mock(async () => undefined);
+const firebaseGetRedirectResult = mock(async () => null);
+const firebaseGetAdditionalUserInfo = mock(() => ({ isNewUser: true }));
+const ensureFirebaseUserProfile = mock(async () => undefined);
+
+class MockGoogleAuthProvider {
+  params = {};
+  setCustomParameters(p) {
+    this.params = p;
+  }
+}
+
+mock.module("firebase/auth", () => ({
+  GoogleAuthProvider: MockGoogleAuthProvider,
+  signInWithPopup: firebaseSignInWithPopup,
+  signInWithRedirect: firebaseSignInWithRedirect,
+  getRedirectResult: firebaseGetRedirectResult,
+  getAdditionalUserInfo: firebaseGetAdditionalUserInfo,
+}));
+
+mock.module("../integrations/firebase/client.ts", () => ({
+  get isFirebaseConfigured() {
+    return mockFirebaseConfigured;
+  },
+  getFirebaseAuth: () => (mockFirebaseConfigured ? mockFirebaseAuthObj : null),
+  ensureFirebaseUserProfile,
+}));
 
 mock.module("../integrations/lovable/index.ts", () => ({
   lovable: { auth: { signInWithOAuth: lovableOAuth } },
@@ -30,10 +73,11 @@ mock.module("../lib/auth-flow.ts", () => ({
 }));
 
 function setMockWindow({
-  origin = "https://preview.lovableproject.com",
-  hostname = "preview.lovableproject.com",
+  origin = "https://selah-prayer-app.lovable.app",
+  hostname = "selah-prayer-app.lovable.app",
   inIframe = false,
 } = {}) {
+  const storage = new Map();
   const win = {
     location: { origin, hostname, search: "", hash: "", href: `${origin}/auth`, pathname: "/auth" },
     screen: { width: 1280, height: 800 },
@@ -45,20 +89,30 @@ function setMockWindow({
   win.self = win;
   win.top = inIframe ? {} : win;
   globalThis.window = win;
+  globalThis.sessionStorage = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: (k) => storage.delete(k),
+  };
 }
 
 setMockWindow();
 
 const {
   buildOAuthRedirectUrl,
+  consumeFirebaseRedirectResult,
   isLovableBrokerHost,
   mapGoogleAuthError,
   parseOAuthCallbackFromUrl,
+  resetFirebaseRedirectSettlementForTests,
   signInWithGoogle,
 } = await import("../lib/google-auth.ts");
 
 beforeEach(() => {
   setMockWindow();
+  mockFirebaseConfigured = true;
+  mockFirebaseAuthObj.currentUser = null;
+  resetFirebaseRedirectSettlementForTests();
   for (const fn of [
     lovableOAuth,
     supabaseOAuth,
@@ -67,9 +121,27 @@ beforeEach(() => {
     updateUser,
     markSignedInState,
     hasCompletedLocalOnboarding,
+    firebaseSignInWithPopup,
+    firebaseSignInWithRedirect,
+    firebaseGetRedirectResult,
+    firebaseGetAdditionalUserInfo,
+    ensureFirebaseUserProfile,
   ]) {
     fn.mockClear();
   }
+  firebaseSignInWithPopup.mockImplementation(async () => ({
+    user: {
+      uid: "fb-user-123",
+      email: "hannah@example.com",
+      displayName: "Hannah",
+      photoURL: "https://lh3.googleusercontent.com/avatar.png",
+      metadata: { creationTime: new Date().toISOString() },
+    },
+  }));
+  firebaseSignInWithRedirect.mockImplementation(async () => undefined);
+  firebaseGetRedirectResult.mockImplementation(async () => null);
+  firebaseGetAdditionalUserInfo.mockImplementation(() => ({ isNewUser: true }));
+  ensureFirebaseUserProfile.mockImplementation(async () => undefined);
   lovableOAuth.mockImplementation(async () => ({}));
   supabaseOAuth.mockImplementation(async () => ({
     data: { url: "https://accounts.google.com/o/oauth2/auth" },
@@ -149,21 +221,21 @@ describe("parseOAuthCallbackFromUrl", () => {
 });
 
 describe("mapGoogleAuthError", () => {
-  test("handles cancellation, popup blocked, timeout, and account-linking mismatch cleanly", () => {
-    expect(mapGoogleAuthError("Sign in was cancelled")).toEqual({
-      cancelled: true,
-      popupBlocked: false,
-      message: null,
-    });
-    expect(mapGoogleAuthError("auth/popup-closed-by-user")).toEqual({
-      cancelled: true,
-      popupBlocked: false,
-      message: null,
-    });
+  test("handles cancellation, popup blocked, timeout, unauthorized domain, and linking mismatch cleanly", () => {
+    const cancelled1 = mapGoogleAuthError("Sign in was cancelled");
+    expect(cancelled1.cancelled).toBe(true);
+    expect(cancelled1.popupBlocked).toBe(false);
+    expect(cancelled1.message).toBeNull();
 
-    const blocked = mapGoogleAuthError("Popup was blocked");
+    const cancelled2 = mapGoogleAuthError({ code: "auth/popup-closed-by-user", message: "closed" });
+    expect(cancelled2.cancelled).toBe(true);
+    expect(cancelled2.popupBlocked).toBe(false);
+    expect(cancelled2.message).toBeNull();
+
+    const blocked = mapGoogleAuthError({ code: "auth/popup-blocked", message: "Popup was blocked" });
     expect(blocked.cancelled).toBe(false);
     expect(blocked.popupBlocked).toBe(true);
+    expect(blocked.shouldFallbackToRedirect).toBe(true);
     expect(blocked.message).toContain("blocked");
 
     const timeout = mapGoogleAuthError("Sign-in timed out");
@@ -173,50 +245,69 @@ describe("mapGoogleAuthError", () => {
     const linkMismatch = mapGoogleAuthError("auth/account-exists-with-different-credential");
     expect(linkMismatch.cancelled).toBe(false);
     expect(linkMismatch.message).toContain("email & password");
+
+    const unauth = mapGoogleAuthError({ code: "auth/unauthorized-domain", message: "Unauthorized" });
+    expect(unauth.cancelled).toBe(false);
+    expect(unauth.message).toContain("selah-prayer-app.lovable.app");
+    expect(unauth.message).toContain("Authorized Domains");
   });
 });
 
-describe("signInWithGoogle — shared account session & flows", () => {
-  test("returns verified Cloud identity on Lovable broker host and marks signed in", async () => {
+describe("signInWithGoogle — Firebase popup & redirect flows", () => {
+  test("signs in via Firebase signInWithPopup, syncs Firestore profile, and marks signed in", async () => {
     const result = await signInWithGoogle({
       preferredDisplayName: "Hannah",
       redirectPath: "/onboarding/account",
     });
-    expect(result.user?.id).toBe("shared-cloud-id");
+    expect(result.user?.id).toBe("fb-user-123");
+    expect(result.provider).toBe("firebase");
     expect(result.cancelled).toBe(false);
+    expect(result.redirected).toBe(false);
     expect(result.error).toBeNull();
     expect(result.isNewUser).toBe(true);
-    expect(lovableOAuth).toHaveBeenCalledWith("google", {
-      redirect_uri: "https://preview.lovableproject.com/onboarding/account",
-      extraParams: { prompt: "select_account" },
-    });
-    expect(updateUser).toHaveBeenCalledWith({ data: { display_name: "Hannah" } });
+    expect(firebaseSignInWithPopup).toHaveBeenCalledTimes(1);
+    expect(ensureFirebaseUserProfile).toHaveBeenCalledTimes(1);
     expect(markSignedInState).toHaveBeenCalledTimes(1);
   });
 
-  test("does not unlock private data before a redirect establishes a session", async () => {
-    lovableOAuth.mockImplementation(async () => ({ redirected: true }));
-    const result = await signInWithGoogle();
+  test("falls back to signInWithRedirect when popup is blocked in a top-level browser tab", async () => {
+    firebaseSignInWithPopup.mockImplementation(async () => {
+      const err = new Error("Popup blocked");
+      err.code = "auth/popup-blocked";
+      throw err;
+    });
+
+    const result = await signInWithGoogle({ redirectPath: "/auth" });
     expect(result.user).toBeNull();
     expect(result.redirected).toBe(true);
+    expect(result.cancelled).toBe(false);
     expect(result.error).toBeNull();
-    expect(getUser).not.toHaveBeenCalled();
+    expect(firebaseSignInWithRedirect).toHaveBeenCalledTimes(1);
     expect(markSignedInState).not.toHaveBeenCalled();
   });
 
-  test("does not treat a Google result without a verified Cloud session as signed in", async () => {
-    getUser.mockImplementation(async () => ({
-      data: { user: null },
-      error: new Error("invalid"),
-    }));
-    const result = await signInWithGoogle();
-    expect(result.user).toBeNull();
-    expect(result.error).toBeTruthy();
-    expect(markSignedInState).not.toHaveBeenCalled();
+  test("returns a clear popup-blocked error without calling signInWithRedirect inside an iframe", async () => {
+    setMockWindow({ inIframe: true });
+    firebaseSignInWithPopup.mockImplementation(async () => {
+      const err = new Error("Popup blocked");
+      err.code = "auth/popup-blocked";
+      throw err;
+    });
+
+    const result = await signInWithGoogle({ redirectPath: "/auth" });
+    expect(result.redirected).toBe(false);
+    expect(result.cancelled).toBe(false);
+    expect(result.error).toContain("blocked");
+    expect(firebaseSignInWithRedirect).not.toHaveBeenCalled();
   });
 
-  test("treats user cancellation cleanly without an error message", async () => {
-    lovableOAuth.mockImplementation(async () => ({ error: new Error("Sign in was cancelled") }));
+  test("treats popup dismissal cleanly as cancellation without an error message", async () => {
+    firebaseSignInWithPopup.mockImplementation(async () => {
+      const err = new Error("Popup closed");
+      err.code = "auth/popup-closed-by-user";
+      throw err;
+    });
+
     const result = await signInWithGoogle();
     expect(result.user).toBeNull();
     expect(result.cancelled).toBe(true);
@@ -224,47 +315,80 @@ describe("signInWithGoogle — shared account session & flows", () => {
     expect(markSignedInState).not.toHaveBeenCalled();
   });
 
-  test("returns a clear popup-blocked error without calling unconfigured direct Supabase Google OAuth", async () => {
-    lovableOAuth.mockImplementation(async () => ({ error: new Error("Popup was blocked") }));
-    const result = await signInWithGoogle({ redirectPath: "/auth" });
-    expect(result.redirected).toBe(false);
+  test("surfaces auth/unauthorized-domain with the current hostname so it never fails silently", async () => {
+    firebaseSignInWithPopup.mockImplementation(async () => {
+      const err = new Error("Firebase: Error (auth/unauthorized-domain).");
+      err.code = "auth/unauthorized-domain";
+      throw err;
+    });
+
+    const result = await signInWithGoogle();
+    expect(result.user).toBeNull();
     expect(result.cancelled).toBe(false);
-    expect(result.error).toContain("blocked");
-    expect(supabaseOAuth).not.toHaveBeenCalled();
+    expect(result.error).toContain("selah-prayer-app.lovable.app");
+    expect(result.error).toContain("Authorized Domains");
+    expect(firebaseSignInWithRedirect).not.toHaveBeenCalled();
   });
 
-  test("routes Google sign-in through managed OAuth with the current origin on custom/preview hosts", async () => {
-    setMockWindow({
-      origin: "https://ais-dev-123.asia-northeast1.run.app",
-      hostname: "ais-dev-123.asia-northeast1.run.app",
-      inIframe: false,
+  test("settles getRedirectResult cleanly on redirect return and syncs Firestore profile", async () => {
+    firebaseGetRedirectResult.mockImplementation(async () => ({
+      user: {
+        uid: "fb-redirect-user",
+        email: "redirect@example.com",
+        displayName: "Grace",
+        photoURL: null,
+        metadata: { creationTime: new Date().toISOString() },
+      },
+    }));
+
+    const first = await consumeFirebaseRedirectResult();
+    const second = await consumeFirebaseRedirectResult();
+    expect(first.user?.uid).toBe("fb-redirect-user");
+    expect(first.error).toBeNull();
+    expect(first.isNewUser).toBe(true);
+    expect(second.user?.uid).toBe("fb-redirect-user");
+    expect(firebaseGetRedirectResult).toHaveBeenCalledTimes(1);
+    expect(ensureFirebaseUserProfile).toHaveBeenCalledTimes(1);
+    expect(markSignedInState).toHaveBeenCalledTimes(1);
+  });
+
+  test("surfaces errors thrown by getRedirectResult without swallowing them", async () => {
+    firebaseGetRedirectResult.mockImplementation(async () => {
+      const err = new Error("Firebase: Error (auth/unauthorized-domain).");
+      err.code = "auth/unauthorized-domain";
+      throw err;
     });
-    const result = await signInWithGoogle({ redirectPath: "/auth" });
-    expect(result.user?.id).toBe("shared-cloud-id");
-    expect(result.error).toBeNull();
-    expect(lovableOAuth).toHaveBeenCalledWith("google", {
-      redirect_uri: "https://ais-dev-123.asia-northeast1.run.app/auth",
-      extraParams: { prompt: "select_account" },
-    });
-    expect(supabaseOAuth).not.toHaveBeenCalled();
+
+    const settled = await consumeFirebaseRedirectResult();
+    expect(settled.user).toBeNull();
+    expect(settled.code).toBe("auth/unauthorized-domain");
+    expect(settled.error).toContain("selah-prayer-app.lovable.app");
   });
 
   test("deduplicates concurrent clicks while a sign-in flow is already in flight", async () => {
-    let resolveOAuth;
-    lovableOAuth.mockImplementation(
+    let resolvePopup;
+    firebaseSignInWithPopup.mockImplementation(
       () =>
         new Promise((resolve) => {
-          resolveOAuth = resolve;
+          resolvePopup = resolve;
         }),
     );
 
     const first = signInWithGoogle();
     const second = signInWithGoogle();
-    resolveOAuth({});
+    resolvePopup({
+      user: {
+        uid: "fb-user-123",
+        email: "hannah@example.com",
+        displayName: "Hannah",
+        photoURL: null,
+        metadata: { creationTime: new Date().toISOString() },
+      },
+    });
 
     const [r1, r2] = await Promise.all([first, second]);
-    expect(lovableOAuth).toHaveBeenCalledTimes(1);
-    expect(r1.user?.id).toBe("shared-cloud-id");
-    expect(r2.user?.id).toBe("shared-cloud-id");
+    expect(firebaseSignInWithPopup).toHaveBeenCalledTimes(1);
+    expect(r1.user?.id).toBe("fb-user-123");
+    expect(r2.user?.id).toBe("fb-user-123");
   });
 });
