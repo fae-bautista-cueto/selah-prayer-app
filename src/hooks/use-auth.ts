@@ -11,10 +11,11 @@ import {
   cleanOAuthUrlParams,
   completeOAuthPopupIfNeeded,
   consumeFirebaseRedirectResult,
+  hasPendingFirebaseRedirect,
   parseOAuthCallbackFromUrl,
 } from "@/lib/google-auth";
 import { sanitizeSafeImageUrl } from "@/lib/safe-url";
-import { clearPrivateLocalUserState } from "@/lib/auth-flow";
+import { clearPrivateLocalUserState, writeCachedSessionHint } from "@/lib/auth-flow";
 
 export type AuthProviderKind = "supabase" | "firebase" | null;
 
@@ -121,13 +122,15 @@ export function useAuth() {
   });
   const [firebaseReady, setFirebaseReady] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
-    return !isFirebaseConfigured;
+    if (!isFirebaseConfigured) return true;
+    return Boolean(getFirebaseAuth()?.currentUser);
   });
   const [authError, setAuthError] = useState<string | null>(null);
 
   // 1. Firebase Auth subscription + redirect result settlement.
-  // Keeps firebaseReady=false until BOTH the initial auth state callback AND
-  // getRedirectResult() have settled so protected routes never bounce prematurely.
+  // Only block firebaseReady on getRedirectResult() when a redirect was actually initiated;
+  // on normal visits, settle immediately on the local onAuthStateChanged callback while still
+  // checking getRedirectResult() in the background so redirect returns never fail silently.
   useEffect(() => {
     if (typeof window === "undefined" || !isFirebaseConfigured) {
       setFirebaseReady(true);
@@ -141,14 +144,19 @@ export function useAuth() {
     }
 
     let active = true;
+    const waitingForRedirect = hasPendingFirebaseRedirect();
     let initialAuthFired = Boolean(fbAuth.currentUser);
-    let redirectSettled = false;
+    let redirectSettled = !waitingForRedirect;
 
     const maybeMarkReady = () => {
       if (active && initialAuthFired && redirectSettled) {
         setFirebaseReady(true);
       }
     };
+
+    if (initialAuthFired && redirectSettled) {
+      setFirebaseReady(true);
+    }
 
     const unsubscribe = onAuthStateChanged(fbAuth, (nextUser) => {
       if (!active) return;
@@ -267,8 +275,16 @@ export function useAuth() {
 
   const authProvider: AuthProviderKind = user?.provider ?? null;
   // Once either provider has a verified user, unblock immediately; while signed out,
-  // wait for BOTH Firebase (including redirect settlement) and Supabase to settle.
+  // wait for Firebase and Supabase initial auth checks to settle.
   const loading = !user && (!firebaseReady || !supabaseReady);
+
+  useEffect(() => {
+    if (user) {
+      writeCachedSessionHint({ uid: user.id, provider: user.provider });
+    } else if (!loading) {
+      writeCachedSessionHint(null);
+    }
+  }, [user, loading]);
 
   const signOut = useCallback(async () => {
     clearPrivateLocalUserState();

@@ -13,17 +13,84 @@ export const NEW_USER_ONBOARDING_ROUTE = "/onboarding/tour" as const;
 /** The route a signed-out person is sent to. */
 export const SIGN_IN_ROUTE = "/auth" as const;
 
+const ONBOARDING_UID_PREFIX = "selah:hasCompletedOnboarding:";
+const SESSION_HINT_KEY = "selah:session-hint:v1";
+
+export type CachedSessionHint = {
+  uid: string;
+  provider: "firebase" | "supabase";
+};
+
 /**
- * Normalises local state the moment a session exists, so a returning login and a
- * fresh signup leave the app in exactly the same state:
- *  - onboarding is considered done (never replayed to a signed-in user)
- *  - guest mode is cleared
- *  - the guest free-trial counter is cleared (accounts aren't rate-limited by it)
+ * Caches a lightweight per-uid onboarding flag in localStorage so returning users
+ * on the same device skip extra onboarding network checks and route straight to /truth.
  */
-export function markSignedInState() {
+export function markOnboardingCompletedForUser(uid?: string | null): void {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(ONBOARDED_KEY, "true");
+    if (uid && uid.trim()) {
+      localStorage.setItem(`${ONBOARDING_UID_PREFIX}${uid.trim()}`, "true");
+    }
+  } catch {
+    // Ignore restricted storage in private tabs
+  }
+}
+
+export function clearOnboardingCacheForUser(uid?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (uid && uid.trim()) {
+      localStorage.removeItem(`${ONBOARDING_UID_PREFIX}${uid.trim()}`);
+    }
+  } catch {
+    // Ignore restricted storage in private tabs
+  }
+}
+
+export function readCachedSessionHint(): CachedSessionHint | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(SESSION_HINT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedSessionHint>;
+    if (
+      typeof parsed?.uid === "string" &&
+      parsed.uid.length > 0 &&
+      (parsed.provider === "firebase" || parsed.provider === "supabase")
+    ) {
+      return { uid: parsed.uid, provider: parsed.provider };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedSessionHint(hint: CachedSessionHint | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!hint) {
+      localStorage.removeItem(SESSION_HINT_KEY);
+    } else {
+      localStorage.setItem(SESSION_HINT_KEY, JSON.stringify(hint));
+    }
+  } catch {
+    // Ignore restricted storage in private tabs
+  }
+}
+
+/**
+ * Normalises local state the moment a session exists, so a returning login and a
+ * fresh signup leave the app in exactly the same state:
+ *  - onboarding is considered done (cached globally and per-uid when available)
+ *  - guest mode is cleared
+ *  - the guest free-trial counter is cleared (accounts aren't rate-limited by it)
+ */
+export function markSignedInState(uid?: string | null) {
+  if (typeof window === "undefined") return;
+  markOnboardingCompletedForUser(uid);
+  try {
     localStorage.removeItem(GUEST_KEY);
   } catch {
     // Ignore restricted storage in private tabs
@@ -39,6 +106,7 @@ const PRIVATE_LOCAL_KEYS = [
   "selah:connect-sent:v1",
   "selah:offline-highlights:v1",
   "selah:oauth-pending-name",
+  SESSION_HINT_KEY,
 ] as const;
 
 const PRIVATE_LOCAL_PREFIXES = [
@@ -49,9 +117,9 @@ const PRIVATE_LOCAL_PREFIXES = [
 
 /**
  * Purges user-private local caches (bookmarks, prayer commitments, hidden items,
- * notification state) when signing out or deleting an account so another person
- * using the same browser cannot see prior user state. Non-sensitive device
- * preferences (app language, Bible translation, cached public Bible chapters)
+ * notification state, session hint) when signing out or deleting an account so
+ * another person using the same browser cannot see prior user state. Non-sensitive
+ * device preferences (app language, Bible translation, cached public Bible chapters)
  * remain intact.
  */
 export function clearPrivateLocalUserState() {
@@ -77,11 +145,16 @@ export function clearPrivateLocalUserState() {
 }
 
 /**
- * Returns true if the current browser has already completed onboarding before.
+ * Returns true if onboarding is already cached locally for this uid (or device).
  */
-export function hasCompletedLocalOnboarding(): boolean {
+export function hasCompletedLocalOnboarding(uid?: string | null): boolean {
   if (typeof window === "undefined") return false;
   try {
+    if (uid && uid.trim()) {
+      if (localStorage.getItem(`${ONBOARDING_UID_PREFIX}${uid.trim()}`) === "true") {
+        return true;
+      }
+    }
     return localStorage.getItem(ONBOARDED_KEY) === "true";
   } catch {
     return false;

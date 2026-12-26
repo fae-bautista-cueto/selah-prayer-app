@@ -23,7 +23,7 @@ function AuthenticatedLayout() {
     navigate({ to: SIGN_IN_ROUTE, replace: true });
   }, [loading, user, hasLiveFirebaseUser, navigate]);
 
-  if (loading || !user) {
+  if (!user) {
     return <LoadingScreen variant="fullscreen" />;
   }
 

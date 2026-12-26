@@ -6,7 +6,8 @@ import { getFirebaseAuth } from "@/integrations/firebase/client";
 import {
   cleanOAuthUrlParams,
   completeOAuthPopupIfNeeded,
-  consumeFirebaseRedirectResult,
+  isNewFirebaseUserSync,
+  isNewSupabaseUserSync,
   parseOAuthCallbackFromUrl,
   signInWithGoogle,
   syncFirebaseGoogleUserProfile,
@@ -18,6 +19,7 @@ import {
   HOME_ROUTE,
   NEW_USER_ONBOARDING_ROUTE,
   authErrorMessage,
+  hasCompletedLocalOnboarding,
   markSignedInState,
 } from "@/lib/auth-flow";
 import { MobileBackBar } from "@/components/nav/MobileBackBar";
@@ -93,40 +95,36 @@ function AuthPage() {
     toast.error(authError);
   }, [authError]);
 
-  // Sync profile and route cleanly once a verified session is active (redirect or popup).
+  // Route cleanly the moment a verified user is resolved — sync profile in the background.
   useEffect(() => {
     if (loading || !user || googleInFlightRef.current) return;
     if (handledSignedInUserRef.current === user.id) return;
     handledSignedInUserRef.current = user.id;
 
-    let cancelled = false;
-    (async () => {
-      let isNewUser = false;
-      if (user.provider === "firebase") {
-        const redirectRes = await consumeFirebaseRedirectResult();
-        if (redirectRes.user && redirectRes.user.uid === user.id) {
-          isNewUser = redirectRes.isNewUser;
-        } else {
-          const fbUser = getFirebaseAuth()?.currentUser;
-          if (fbUser) {
-            ({ isNewUser } = await syncFirebaseGoogleUserProfile(fbUser));
-          }
-        }
-      } else {
-        const targetUser = session?.user ?? { id: user.id, user_metadata: user.user_metadata };
-        ({ isNewUser } = await syncGoogleUserProfile(targetUser));
+    let isNewUser = false;
+    if (user.provider === "firebase") {
+      const fbUser = getFirebaseAuth()?.currentUser;
+      isNewUser = hasCompletedLocalOnboarding(user.id)
+        ? false
+        : fbUser
+          ? isNewFirebaseUserSync(fbUser)
+          : false;
+      if (fbUser) {
+        void syncFirebaseGoogleUserProfile(fbUser);
       }
-      if (cancelled) return;
-      markSignedInState();
-      navigate({
-        to: isNewUser ? NEW_USER_ONBOARDING_ROUTE : HOME_ROUTE,
-        replace: true,
-      });
-    })();
+    } else {
+      const targetUser = session?.user ?? { id: user.id, user_metadata: user.user_metadata };
+      isNewUser = hasCompletedLocalOnboarding(user.id)
+        ? false
+        : isNewSupabaseUserSync(targetUser);
+      void syncGoogleUserProfile(targetUser);
+    }
 
-    return () => {
-      cancelled = true;
-    };
+    markSignedInState(user.id);
+    navigate({
+      to: isNewUser ? NEW_USER_ONBOARDING_ROUTE : HOME_ROUTE,
+      replace: true,
+    });
   }, [user, session, loading, googleBusy, navigate]);
 
   async function handleMagic(e: React.FormEvent) {
@@ -221,7 +219,7 @@ function AuthPage() {
       if (result.user) {
         if (handledSignedInUserRef.current !== result.user.id) {
           handledSignedInUserRef.current = result.user.id;
-          markSignedInState();
+          markSignedInState(result.user.id);
           navigate({
             to: result.isNewUser ? NEW_USER_ONBOARDING_ROUTE : HOME_ROUTE,
             replace: true,

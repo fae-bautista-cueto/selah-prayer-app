@@ -20,7 +20,7 @@ function TourPage() {
 
   useEffect(() => {
     if (loading || !user) return;
-    markSignedInState();
+    markSignedInState(user.id);
     if (user.provider === "firebase") {
       setName(user.displayName ?? user.email?.split("@")[0] ?? null);
       import("@/integrations/firebase/client")

@@ -254,7 +254,15 @@ describe("mapGoogleAuthError", () => {
 });
 
 describe("signInWithGoogle — Firebase popup & redirect flows", () => {
-  test("signs in via Firebase signInWithPopup, syncs Firestore profile, and marks signed in", async () => {
+  test("signs in via Firebase signInWithPopup immediately without blocking on Firestore profile sync", async () => {
+    let resolveProfile;
+    ensureFirebaseUserProfile.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveProfile = resolve;
+        }),
+    );
+
     const result = await signInWithGoogle({
       preferredDisplayName: "Hannah",
       redirectPath: "/onboarding/account",
@@ -267,7 +275,16 @@ describe("signInWithGoogle — Firebase popup & redirect flows", () => {
     expect(result.isNewUser).toBe(true);
     expect(firebaseSignInWithPopup).toHaveBeenCalledTimes(1);
     expect(ensureFirebaseUserProfile).toHaveBeenCalledTimes(1);
-    expect(markSignedInState).toHaveBeenCalledTimes(1);
+    expect(markSignedInState).toHaveBeenCalledWith("fb-user-123");
+    resolveProfile();
+  });
+
+  test("skips onboarding immediately when uid-keyed local onboarding cache is already set", async () => {
+    hasCompletedLocalOnboarding.mockImplementation((uid) => uid === "fb-user-123");
+    const result = await signInWithGoogle({ redirectPath: "/auth" });
+    expect(result.user?.id).toBe("fb-user-123");
+    expect(result.isNewUser).toBe(false);
+    expect(hasCompletedLocalOnboarding).toHaveBeenCalledWith("fb-user-123");
   });
 
   test("falls back to signInWithRedirect when popup is blocked in a top-level browser tab", async () => {

@@ -52,8 +52,39 @@ import {
   BibleVersionSheet,
 } from "@/components/bible/BibleVersionSheet";
 import { SoftSignupModal } from "@/components/SoftSignupModal";
+import { readCachedSessionHint } from "@/lib/auth-flow";
 import { detectCrisisSupportNeed } from "@/lib/safety";
 import { cn } from "@/lib/utils";
+
+const TRANSLATIONS_CACHE_KEY = "selah:bible-translations-cache:v1";
+
+function readCachedTranslations(): DiscoverTranslation[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(TRANSLATIONS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is DiscoverTranslation =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof item.id === "string" &&
+        typeof item.name === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedTranslations(items: DiscoverTranslation[]): void {
+  if (typeof window === "undefined" || items.length === 0) return;
+  try {
+    window.localStorage.setItem(TRANSLATIONS_CACHE_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota / private-browsing errors.
+  }
+}
 
 type TruthSearchParams = {
   q?: string;
@@ -93,19 +124,20 @@ const LOADING_STAGES = [
 ];
 
 function TruthPage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { lang, t } = useAppLanguage();
   const navigate = Route.useNavigate();
   const routeSearch = Route.useSearch();
   const generate = useServerFn(generateGuidance);
 
-  // Translations loaded dynamically via GET /v1/translations (never hardcoded).
+  // Translations loaded dynamically via GET /v1/translations with localStorage cache for instant shell render.
   const [translations, setTranslations] = useState<DiscoverTranslation[]>([]);
   const [translationsLoading, setTranslationsLoading] = useState(true);
   const [translationsError, setTranslationsError] = useState<string | null>(null);
   const [selectedTranslation, setSelectedTranslation] = useState<string>(
     routeSearch.translation || "web",
   );
+  const [hasCachedAccountHint, setHasCachedAccountHint] = useState(false);
   const [versionSheetOpen, setVersionSheetOpen] = useState(false);
   const [crisisDismissedFor, setCrisisDismissedFor] = useState<string | null>(null);
 
@@ -141,6 +173,25 @@ function TruthPage() {
 
   useEffect(() => {
     setRemaining(trialRemaining());
+    setHasCachedAccountHint(Boolean(readCachedSessionHint()));
+    const cachedList = readCachedTranslations();
+    if (cachedList.length > 0) {
+      setTranslations(cachedList);
+      setTranslationsLoading(false);
+      const urlPref = initialRouteSearchRef.current.translation;
+      const savedPref = readPreferredTranslation();
+      const matched =
+        (urlPref ? cachedList.find((item) => item.id.toLowerCase() === urlPref) : undefined) ??
+        (savedPref ? cachedList.find((item) => item.id.toLowerCase() === savedPref) : undefined);
+      if (matched) {
+        setSelectedTranslation(matched.id);
+      }
+    } else {
+      const savedPref = readPreferredTranslation();
+      if (!initialRouteSearchRef.current.translation && savedPref) {
+        setSelectedTranslation(savedPref);
+      }
+    }
     if (typeof window !== "undefined" && !localStorage.getItem("selah:tour-truth")) {
       setShowTour(true);
     }
@@ -275,17 +326,21 @@ function TruthPage() {
 
   executeSearchRef.current = executeSearch;
 
-  // Dynamically load available Bible versions once on mount (never re-trigger on search/user updates).
+  // Dynamically load available Bible versions once on mount (refreshing cached list in background).
   const loadTranslations = useCallback(async () => {
-    setTranslationsLoading(true);
+    const hasCached = readCachedTranslations().length > 0;
+    if (!hasCached) {
+      setTranslationsLoading(true);
+    }
     setTranslationsError(null);
     try {
       const res = await getBibleTranslations();
       if (!res.ok) {
-        setTranslationsError(res.errorMessage);
+        if (!hasCached) setTranslationsError(res.errorMessage);
         return;
       }
       setTranslations(res.translations);
+      writeCachedTranslations(res.translations);
       const urlPref = initialRouteSearchRef.current.translation;
       const savedPref = readPreferredTranslation();
       const matched =
@@ -309,7 +364,9 @@ function TruthPage() {
         void executeSearchRef.current?.(initialQuery, resolvedTranslation, 1, { syncUrl: false });
       }
     } catch {
-      setTranslationsError("Could not load available Bible versions right now.");
+      if (!hasCached) {
+        setTranslationsError("Could not load available Bible versions right now.");
+      }
     } finally {
       setTranslationsLoading(false);
     }
@@ -564,7 +621,7 @@ function TruthPage() {
             {t.truth.subtitle}
           </p>
 
-          {!user && (
+          {!user && !(authLoading && hasCachedAccountHint) && (
             <div className="space-y-1 pt-1">
               <p className="text-xs text-muted-foreground tabular-nums">
                 {remaining > 0 ? (

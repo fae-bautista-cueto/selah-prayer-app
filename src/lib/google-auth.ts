@@ -432,8 +432,11 @@ export function hasPendingFirebaseRedirect(): boolean {
   }
 }
 
-function computeIsNewFirebaseUser(fbUser: FirebaseUser, cred?: UserCredential | null): boolean {
-  if (hasCompletedLocalOnboarding()) return false;
+export function isNewFirebaseUserSync(
+  fbUser: Pick<FirebaseUser, "uid" | "metadata">,
+  cred?: UserCredential | null,
+): boolean {
+  if (hasCompletedLocalOnboarding(fbUser.uid)) return false;
   if (cred) {
     try {
       const info = getAdditionalUserInfo(cred);
@@ -451,7 +454,20 @@ function computeIsNewFirebaseUser(fbUser: FirebaseUser, cred?: UserCredential | 
       return false;
     }
   }
-  return !hasCompletedLocalOnboarding();
+  return !hasCompletedLocalOnboarding(fbUser.uid);
+}
+
+export function isNewSupabaseUserSync(
+  user: Pick<User, "id"> & { created_at?: string },
+): boolean {
+  if (hasCompletedLocalOnboarding(user.id)) return false;
+  if (user.created_at) {
+    const createdMs = Date.parse(user.created_at);
+    if (!Number.isNaN(createdMs) && Date.now() - createdMs > 5 * 60_000) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function mapFirebaseUserToIdentity(fbUser: FirebaseUser): GoogleSignedInIdentity {
@@ -481,7 +497,7 @@ export async function syncFirebaseGoogleUserProfile(
 ): Promise<{ isNewUser: boolean }> {
   const pendingName = consumePendingDisplayName();
   const explicitName = preferredDisplayName?.trim() || pendingName || undefined;
-  const isNewUser = computeIsNewFirebaseUser(fbUser, cred);
+  const isNewUser = isNewFirebaseUserSync(fbUser, cred);
 
   try {
     await ensureFirebaseUserProfile(fbUser, explicitName);
@@ -516,8 +532,10 @@ export function consumeFirebaseRedirectResult(): Promise<FirebaseRedirectSettlem
       const cred = await getRedirectResult(fbAuth);
       markFirebaseRedirectPending(false);
       if (cred?.user) {
-        const { isNewUser } = await syncFirebaseGoogleUserProfile(cred.user, undefined, cred);
-        markSignedInState();
+        const isNewUser = isNewFirebaseUserSync(cred.user, cred);
+        markSignedInState(cred.user.uid);
+        // Sync Firestore profile asynchronously so post-redirect navigation isn't delayed.
+        void syncFirebaseGoogleUserProfile(cred.user, undefined, cred);
         return { user: cred.user, isNewUser, error: null, code: null };
       }
       return { user: null, isNewUser: false, error: null, code: null };
@@ -572,7 +590,7 @@ export async function syncGoogleUserProfile(
     }
   }
 
-  let isNewUser = !hasCompletedLocalOnboarding();
+  let isNewUser = !hasCompletedLocalOnboarding(user.id);
 
   if (isNewUser && user.created_at) {
     const createdMs = Date.parse(user.created_at);
@@ -703,12 +721,10 @@ async function runFirebaseGoogleSignIn(options?: GoogleSignInOptions): Promise<G
   try {
     const cred = await signInWithPopup(fbAuth, provider);
     markFirebaseRedirectPending(false);
-    const { isNewUser } = await syncFirebaseGoogleUserProfile(
-      cred.user,
-      options?.preferredDisplayName,
-      cred,
-    );
-    markSignedInState();
+    const isNewUser = isNewFirebaseUserSync(cred.user, cred);
+    markSignedInState(cred.user.uid);
+    // Sync Firestore profile in the background so navigation happens immediately after popup resolves.
+    void syncFirebaseGoogleUserProfile(cred.user, options?.preferredDisplayName, cred);
     return {
       user: mapFirebaseUserToIdentity(cred.user),
       firebaseUser: cred.user,
@@ -822,8 +838,10 @@ async function runManagedSupabaseGoogleSignIn(
       };
     }
 
-    const { isNewUser } = await syncGoogleUserProfile(data.user, options?.preferredDisplayName);
-    markSignedInState();
+    const isNewUser = isNewSupabaseUserSync(data.user);
+    markSignedInState(data.user.id);
+    // Sync Supabase profile asynchronously so navigation isn't blocked by extra DB queries.
+    void syncGoogleUserProfile(data.user, options?.preferredDisplayName);
     return {
       user: data.user,
       provider: "supabase",

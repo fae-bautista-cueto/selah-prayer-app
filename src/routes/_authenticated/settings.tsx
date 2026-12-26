@@ -40,6 +40,7 @@ import { submitFeedback } from "@/lib/feedback.functions";
 import { ProfileIdentityCard } from "@/components/profile/ProfileIdentityCard";
 import { PWAInstallButton } from "@/components/pwa/PWAInstallButton";
 import { GUEST_KEY, ONBOARDED_KEY } from "@/components/onboarding/OnboardingLayout";
+import { clearOnboardingCacheForUser } from "@/lib/auth-flow";
 import { resetTrial } from "@/lib/trial";
 import { useLockBodyScroll } from "@/hooks/use-lock-body-scroll";
 import { useAppLanguage } from "@/hooks/use-app-language";
@@ -179,6 +180,7 @@ function SettingsPage() {
       await qc.cancelQueries();
       qc.clear();
       if (typeof window !== "undefined") {
+        clearOnboardingCacheForUser(user.id);
         localStorage.removeItem(ONBOARDED_KEY);
         localStorage.removeItem(GUEST_KEY);
         resetTrial();
