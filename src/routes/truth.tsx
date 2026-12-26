@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
 import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Bookmark,
   BookOpen,
   ChevronLeft,
   ChevronRight,
@@ -21,7 +19,6 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useAppLanguage } from "@/hooks/use-app-language";
-import { generateGuidance } from "@/lib/guidance.functions";
 import {
   discoverBibleTopics,
   getBibleTranslations,
@@ -128,7 +125,6 @@ function TruthPage() {
   const { lang, t } = useAppLanguage();
   const navigate = Route.useNavigate();
   const routeSearch = Route.useSearch();
-  const generate = useServerFn(generateGuidance);
 
   // Translations loaded dynamically via GET /v1/translations with localStorage cache for instant shell render.
   const [translations, setTranslations] = useState<DiscoverTranslation[]>([]);
@@ -154,16 +150,14 @@ function TruthPage() {
   const [selectedSubtopic, setSelectedSubtopic] = useState<string>("ALL");
   const [groupedView, setGroupedView] = useState(false);
 
-  // Deeper context, guest trial, drawers & modals
-  const [divingId, setDivingId] = useState<string | null>(null);
+  // Guest trial, drawers & modals
   const [signupOpen, setSignupOpen] = useState(false);
   const [signupForced, setSignupForced] = useState(false);
   const [remaining, setRemaining] = useState<number>(TRIAL_LIMIT);
   const [showTour, setShowTour] = useState(false);
   const [chapterTarget, setChapterTarget] = useState<ChapterReaderTarget | null>(null);
 
-  const { bookmarks, hydrated: bookmarksHydrated, isBookmarked, toggleBookmark } =
-    useDiscoverBookmarks();
+  const { isBookmarked, toggleBookmark } = useDiscoverBookmarks();
 
   const requestCounterRef = useRef(0);
   const resultsTopRef = useRef<HTMLDivElement | null>(null);
@@ -483,28 +477,21 @@ function TruthPage() {
     void navigate({ search: {}, replace: true });
   }
 
-  async function handleGoDeeper(item: DiscoverPassageItem) {
-    if (!user) {
-      setSignupForced(false);
-      setSignupOpen(true);
+  function handleGoDeeper(item: DiscoverPassageItem) {
+    const ref = item.reference?.trim();
+    if (!ref) {
+      toast.error("Passage reference is unavailable.");
       return;
     }
-    setDivingId(item.id);
-    try {
-      const { sessionId } = await generate({
-        data: {
-          input: activeQuery || queryInput.trim() || item.reference,
-          category: emotion ?? undefined,
-          reference: item.reference,
-          verseText: item.text,
-          translation: item.translationId,
-        },
-      });
-      void navigate({ to: "/truth/$sessionId", params: { sessionId } });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't open historical context.");
-      setDivingId(null);
-    }
+    const translation = (item.translationId || selectedTranslation || "web").trim().toLowerCase();
+    void navigate({
+      to: "/truth/context",
+      search: {
+        ref,
+        translation,
+        q: activeQuery || queryInput.trim() || undefined,
+      },
+    });
   }
 
   function handleToggleBookmark(item: DiscoverPassageItem): boolean {
@@ -538,54 +525,36 @@ function TruthPage() {
   return (
     <div className="min-h-screen bg-gradient-hero">
       <div className="mx-auto max-w-4xl px-4 pb-10 pt-5 sm:px-6 sm:pt-8 md:pb-20 md:pt-12 lg:px-8 animate-fade-in">
-        {/* Top utility bar: Truth Layer identity + Translation selector + Bookmarks */}
+        {/* Top utility bar: Truth Layer identity + Translation selector */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="inline-flex w-fit items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-truth">
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> {t.truth.eyebrow}
           </p>
 
-          <div className="flex w-full items-center gap-2 sm:w-auto min-w-0">
-            <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial">
-              <span className="sr-only sm:not-sr-only sm:whitespace-nowrap sm:text-xs sm:text-muted-foreground">
-                {t.truth.bibleVersion}
+          <div className="flex w-full items-center sm:w-auto min-w-0">
+            {translations.length > 0 ? (
+              <BibleVersionPickerButton
+                translations={translations}
+                selectedId={selectedTranslation}
+                disabled={loading}
+                onClick={() => setVersionSheetOpen(true)}
+                className="flex-1 sm:flex-initial sm:max-w-[17rem]"
+              />
+            ) : translationsLoading ? (
+              <span className="inline-flex min-h-10 flex-1 items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 py-2 text-xs text-muted-foreground sm:flex-initial">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                {t.truth.loadingVersions}
               </span>
-              {translations.length > 0 ? (
-                <BibleVersionPickerButton
-                  translations={translations}
-                  selectedId={selectedTranslation}
-                  disabled={loading}
-                  onClick={() => setVersionSheetOpen(true)}
-                  className="flex-1 sm:flex-initial sm:max-w-[17rem]"
-                />
-              ) : translationsLoading ? (
-                <span className="inline-flex min-h-10 flex-1 items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3.5 py-2 text-xs text-muted-foreground sm:flex-initial">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  {t.truth.loadingVersions}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={loadTranslations}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/5 px-3.5 py-2 text-xs font-medium text-destructive"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  {t.truth.retryVersions}
-                </button>
-              )}
-            </div>
-
-            <Link
-              to="/saved"
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border/80 bg-card/90 px-3.5 py-2 text-xs font-medium text-foreground shadow-2xs backdrop-blur-sm transition hover:border-primary/40 hover:bg-secondary/60"
-            >
-              <Bookmark className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span>{t.truth.saved}</span>
-              {bookmarksHydrated && bookmarks.length > 0 && (
-                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                  ({bookmarks.length})
-                </span>
-              )}
-            </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={loadTranslations}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/5 px-3.5 py-2 text-xs font-medium text-destructive"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                {t.truth.retryVersions}
+              </button>
+            )}
           </div>
         </div>
 
@@ -650,7 +619,13 @@ function TruthPage() {
               <Search className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
               <textarea
                 value={queryInput}
-                onChange={(e) => setQueryInput(e.target.value)}
+                onChange={(e) => {
+                  const nextValue = e.target.value;
+                  setQueryInput(nextValue);
+                  if (emotion && nextValue.trim().toLowerCase() !== emotion.toLowerCase()) {
+                    setEmotion(null);
+                  }
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
@@ -1061,7 +1036,6 @@ function TruthPage() {
                               onOpenChapter={setChapterTarget}
                               onSelectTopic={handleTopicSelect}
                               onGoDeeper={handleGoDeeper}
-                              isDiving={divingId === item.id}
                             />
                           ))}
                         </div>
@@ -1079,7 +1053,6 @@ function TruthPage() {
                         onOpenChapter={setChapterTarget}
                         onSelectTopic={handleTopicSelect}
                         onGoDeeper={handleGoDeeper}
-                        isDiving={divingId === item.id}
                       />
                     ))}
                   </div>

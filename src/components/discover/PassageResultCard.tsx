@@ -10,7 +10,6 @@ import {
   Compass,
   Copy,
   Loader2,
-  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -91,26 +90,54 @@ export function PassageResultCard({
     }
   }
 
+  const normalizedSubtopic = (item.subtopic || "").trim();
+  const subtopicDuplicatesCore =
+    item.addressesMainTopic &&
+    normalizedSubtopic.length > 0 &&
+    /^(core\s*passages?|core\s*passage)$/i.test(normalizedSubtopic);
+  const showSubtopic =
+    normalizedSubtopic.length > 0 &&
+    !subtopicDuplicatesCore &&
+    (!item.addressesMainTopic ||
+      normalizedSubtopic.toLowerCase() !== t.truth.corePassage.trim().toLowerCase());
+
+  const commentaryNote =
+    item.noteKind === "direct" ? "" : (item.explanation || "").trim();
+  const hasCommentaryNote = commentaryNote.length > 0;
+
+  const relatedKeywords =
+    item.topicTags.length > 0
+      ? item.topicTags.slice(0, 2)
+      : normalizedSubtopic && !/^(core\s*passages?|matching\s*scripture)$/i.test(normalizedSubtopic)
+        ? [normalizedSubtopic]
+        : [];
+  const hasZeroRelated =
+    !relatedLoading && Boolean(relatedData?.ok && relatedData.items.length === 0);
+  const showExploreRelatedButton = relatedKeywords.length > 0 && !hasZeroRelated;
+
   async function handleToggleRelated() {
     if (relatedOpen) {
       setRelatedOpen(false);
       return;
     }
+    if (relatedKeywords.length === 0 || hasZeroRelated) return;
     setRelatedOpen(true);
     if (relatedData && relatedData.ok && relatedData.translation.id === item.translationId) {
       return;
     }
     setRelatedLoading(true);
     try {
-      const keywords = item.topicTags.length > 0 ? item.topicTags.slice(0, 2) : [item.subtopic];
       const res = await getRelatedPassages({
         data: {
           excludeReference: item.reference,
-          keywords,
+          keywords: relatedKeywords,
           translation: item.translationId,
         },
       });
       setRelatedData(res);
+      if (res.ok && res.items.length === 0) {
+        setRelatedOpen(false);
+      }
     } catch {
       setRelatedData({
         ok: false,
@@ -162,13 +189,15 @@ export function PassageResultCard({
           </span>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          {item.addressesMainTopic && (
-            <span className="font-medium text-primary">{t.truth.corePassage}</span>
-          )}
-          {item.addressesMainTopic && item.subtopic && <span aria-hidden="true">·</span>}
-          {item.subtopic && <span>{item.subtopic}</span>}
-        </div>
+        {(item.addressesMainTopic || showSubtopic) && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            {item.addressesMainTopic && (
+              <span className="font-medium text-primary">{t.truth.corePassage}</span>
+            )}
+            {item.addressesMainTopic && showSubtopic && <span aria-hidden="true">·</span>}
+            {showSubtopic && <span>{normalizedSubtopic}</span>}
+          </div>
+        )}
       </div>
 
       {/* Verbatim Scripture passage */}
@@ -176,28 +205,19 @@ export function PassageResultCard({
         <HighlightScripture text={item.text} phrases={item.highlightPhrases} />
       </blockquote>
 
-      {/* Clearly separated relevance / context note */}
-      <div className="mt-5 rounded-2xl border border-border/60 bg-secondary/45 px-4 py-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5 font-medium uppercase tracking-[0.12em] text-foreground/75">
-            {item.noteKind === "direct" ? (
-              <>
-                <BookOpen className="h-3 w-3 text-primary" />
-                {t.truth.passageNote}
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-3 w-3 text-primary" />
-                {t.truth.aiRelevanceNote}
-              </>
-            )}
-          </span>
-          <span>
-            {item.noteKind === "direct" ? t.truth.directMatch : t.truth.studyAid}
-          </span>
+      {/* Public-domain commentary preview (hidden cleanly when no commentary snippet exists) */}
+      {hasCommentaryNote && (
+        <div className="mt-5 rounded-2xl border border-border/60 bg-secondary/45 px-4 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 font-medium uppercase tracking-[0.12em] text-foreground/75">
+              <BookOpen className="h-3 w-3 text-primary" />
+              {t.truth.passageNote}
+            </span>
+            <span>{item.commentarySource || "Public Domain"}</span>
+          </div>
+          <p className="mt-1.5 text-sm leading-relaxed text-foreground/85">{commentaryNote}</p>
         </div>
-        <p className="mt-1.5 text-sm leading-relaxed text-foreground/85">{item.explanation}</p>
-      </div>
+      )}
 
       {/* Interactive related topic tags */}
       {item.topicTags.length > 0 && (
@@ -285,23 +305,25 @@ export function PassageResultCard({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={handleToggleRelated}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
-        >
-          <Compass className="h-3.5 w-3.5" />
-          {t.truth.exploreRelated}
-          {relatedOpen ? (
-            <ChevronUp className="h-3.5 w-3.5" />
-          ) : (
-            <ChevronDown className="h-3.5 w-3.5" />
-          )}
-        </button>
+        {showExploreRelatedButton && (
+          <button
+            type="button"
+            onClick={handleToggleRelated}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+          >
+            <Compass className="h-3.5 w-3.5" />
+            {t.truth.exploreRelated}
+            {relatedOpen ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
+        )}
       </div>
 
-      {/* Expandable verified related passages panel */}
-      {relatedOpen && (
+      {/* Expandable verified related passages panel (hidden when 0 related verses match) */}
+      {relatedOpen && !hasZeroRelated && (
         <div className="mt-4 rounded-2xl border border-border/70 bg-background/70 p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
             <span className="font-medium text-foreground">
@@ -318,12 +340,6 @@ export function PassageResultCard({
 
           {!relatedLoading && relatedData && !relatedData.ok && (
             <p className="py-3 text-xs text-muted-foreground">{relatedData.errorMessage}</p>
-          )}
-
-          {!relatedLoading && relatedData?.ok && relatedData.items.length === 0 && (
-            <p className="py-3 text-xs text-muted-foreground">
-              {t.truth.noRelatedFound}
-            </p>
           )}
 
           {!relatedLoading && relatedData?.ok && relatedData.items.length > 0 && (

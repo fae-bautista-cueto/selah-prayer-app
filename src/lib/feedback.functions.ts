@@ -11,16 +11,25 @@ export const submitFeedback = createServerFn({ method: "POST" })
     }).parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { checkFeedbackLimit } = await import("./rate-limit.server");
-    const gate = checkFeedbackLimit(context.userId);
+    const authenticatedUserId = typeof context.userId === "string" ? context.userId.trim() : "";
+    if (!authenticatedUserId) {
+      throw new Response("Unauthorized: Please sign in to submit feedback.", { status: 401 });
+    }
+    const { checkFeedbackLimit, sanitizeMultilineInput } = await import("./rate-limit.server");
+    const gate = checkFeedbackLimit(authenticatedUserId);
     if (!gate.allowed) {
       throw new Error("Please wait a moment before sending another note.");
     }
+    const cleanBody = sanitizeMultilineInput(data.body, 2000);
+    if (cleanBody.length < 3) {
+      throw new Error("Please write a short note before sending.");
+    }
+    // Always overwrite/attach user_id strictly from the verified server session.
     const { error } = await context.supabase
       .from("feedback")
-      .insert({ user_id: context.userId, category: data.category, body: data.body });
+      .insert({ user_id: authenticatedUserId, category: data.category, body: cleanBody });
     if (error) {
-      console.error("[submitFeedback] supabase error:", error);
+      console.error("[submitFeedback] insert failed:", error.code ?? "unknown");
       throw new Error("Couldn't send your feedback right now. Please try again.");
     }
     return { ok: true };

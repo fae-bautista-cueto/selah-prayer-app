@@ -780,13 +780,41 @@ export async function decideFirebaseEncouragement(
 ): Promise<void> {
   const db = getFirebaseDb();
   if (!db) throw new Error("Firebase is not initialized.");
+  const currentUid = getFirebaseAuth()?.currentUser?.uid;
+  if (!currentUid) throw new Error("You need to be signed in to review encouragements.");
   const path = `prayer_requests/${prayerId}/encouragements/${encouragementId}`;
+  const ref = doc(db, "prayer_requests", prayerId, "encouragements", encouragementId);
   try {
-    await updateDoc(doc(db, "prayer_requests", prayerId, "encouragements", encouragementId), {
-      status: decision,
-      updatedAt: serverTimestamp(),
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        throw new Error("Encouragement not found.");
+      }
+      const data = snap.data();
+      if (data.prayerOwnerId !== currentUid) {
+        throw new Error("Only the prayer owner can review this encouragement.");
+      }
+      if (data.status === "approved") {
+        throw new Error("Approved encouragements cannot be changed back to pending or declined.");
+      }
+      if (data.status !== "pending") {
+        throw new Error("This encouragement has already been decided.");
+      }
+      tx.update(ref, {
+        status: decision,
+        updatedAt: serverTimestamp(),
+      });
     });
   } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes("cannot be changed") ||
+        err.message.includes("already been decided") ||
+        err.message.includes("Only the prayer owner") ||
+        err.message.includes("Encouragement not found"))
+    ) {
+      throw err;
+    }
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
@@ -1286,6 +1314,10 @@ export async function listFirebaseReceivedForPrayer(prayerId: string, ownerUid: 
       acceptedConnects: [] as FirebaseConnectItem[],
     };
   }
+  const currentUid = getFirebaseAuth()?.currentUser?.uid;
+  if (!currentUid || currentUid !== ownerUid) {
+    throw new Error("Only the prayer owner can view private encouragements for this prayer.");
+  }
   const path = `prayer_requests/${prayerId}`;
   try {
     const [prayerSnap, encSnap, connSnap] = await Promise.all([
@@ -1630,18 +1662,20 @@ export async function deleteFirebaseBookmark(uid: string, bookmarkId: string): P
 }
 
 export async function submitFirebaseFeedback(
-  uid: string,
+  _uid: string,
   category: "bug" | "feature" | "content" | "other",
   body: string,
 ): Promise<void> {
   const db = getFirebaseDb();
   if (!db) throw new Error("Firebase is not initialized.");
+  const currentUid = getFirebaseAuth()?.currentUser?.uid;
+  if (!currentUid) throw new Error("You need to be signed in to send feedback.");
   const cleanBody = sanitizeString(body, 2000);
   if (cleanBody.length < 3) throw new Error("Please write a few words first.");
   const path = "feedback";
   try {
     await addDoc(collection(db, path), {
-      userId: uid,
+      userId: currentUid,
       category,
       body: cleanBody,
       createdAt: serverTimestamp(),
@@ -1673,20 +1707,30 @@ export async function submitFirebaseReport(input: {
 }): Promise<string> {
   const db = getFirebaseDb();
   if (!db) throw new Error("Firebase is not initialized.");
-  const targetId = sanitizeSafeId(input.targetId);
+  const currentUid = getFirebaseAuth()?.currentUser?.uid;
+  if (!currentUid) throw new Error("You need to be signed in to report content.");
+  const targetId = sanitizeSafeId(input.targetId).slice(0, 64);
   if (!targetId) throw new Error("Invalid report target.");
-  const path = "reports";
+  // Deterministic document ID ensures Firestore rules enforce at most one report per user per target.
+  const reportId = `${currentUid}_${input.targetType}_${targetId}`;
+  const path = `reports/${reportId}`;
   try {
-    const ref = await addDoc(collection(db, path), {
-      reporterId: input.reporterId,
+    await setDoc(doc(db, "reports", reportId), {
+      reporterId: currentUid,
       targetType: input.targetType,
       targetId,
       reason: input.reason,
       note: sanitizeString(input.note, 500),
       createdAt: serverTimestamp(),
     });
-    return ref.id;
+    return reportId;
   } catch (err) {
+    const code = (err as { code?: string } | null)?.code;
+    if (code === "permission-denied") {
+      // Reports are write-only and immutable (allow update: if false), so a second write
+      // for the same deterministic reportId indicates this user has already reported the item.
+      return reportId;
+    }
     handleFirestoreError(err, OperationType.CREATE, path);
   }
 }

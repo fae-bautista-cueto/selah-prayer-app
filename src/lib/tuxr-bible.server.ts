@@ -156,7 +156,7 @@ function parseRetryAfter(header: string | null): number | undefined {
 // Canonical 66-book USFM lookup table for reference parsing & HelloAO chapters
 // =============================================================================
 
-type CanonicalBookMeta = {
+export type CanonicalBookMeta = {
   usfm: string;
   name: string;
   slug: string;
@@ -247,7 +247,7 @@ for (const b of CANONICAL_BOOKS) {
   }
 }
 
-function resolveCanonicalBook(raw: string): CanonicalBookMeta | null {
+export function resolveCanonicalBook(raw: string): CanonicalBookMeta | null {
   const cleaned = raw
     .trim()
     .toLowerCase()
@@ -264,7 +264,7 @@ function resolveCanonicalBook(raw: string): CanonicalBookMeta | null {
 
 const SINGLE_CHAPTER_USFM = new Set(["OBA", "PHM", "2JN", "3JN", "JUD"]);
 
-function parseBibleReference(reference: string): {
+export function parseBibleReference(reference: string): {
   book: CanonicalBookMeta;
   chapter: number;
   startVerse: number;

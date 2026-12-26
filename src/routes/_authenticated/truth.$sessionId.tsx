@@ -44,8 +44,13 @@ function TruthSession() {
   const fetchSession = useServerFn(getSession);
   const [copied, setCopied] = useState(false);
 
+  const isValidSessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    sessionId ?? "",
+  );
+
   const { data, isLoading, error } = useQuery({
     queryKey: ["session", sessionId],
+    enabled: isValidSessionId,
     queryFn: () => fetchSession({ data: { id: sessionId } }),
   });
 
@@ -64,13 +69,16 @@ function TruthSession() {
     }
   }
 
-  if (isLoading) return <LoadingScreen variant="inline" />;
-  if (error || !data) {
+  if (isValidSessionId && isLoading) return <LoadingScreen variant="inline" />;
+  if (!isValidSessionId || error || !data || !data.scripture_text?.trim()) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 md:px-8 space-y-6">
         <MobileBackBar label="Back to Truth" fallbackTo="/truth" />
         <div className="selah-card p-8 text-center space-y-3">
-          <p className="text-sm text-muted-foreground">Couldn't load this moment.</p>
+          <p className="text-sm text-muted-foreground">
+            This study link is no longer available. Open any passage from Truth to read its
+            surrounding chapter and public-domain commentary.
+          </p>
           <Link to="/truth" className="inline-flex min-h-11 items-center rounded-full bg-gradient-cta px-5 py-2 text-sm font-medium text-primary-foreground shadow-soft">
             Return to Truth
           </Link>

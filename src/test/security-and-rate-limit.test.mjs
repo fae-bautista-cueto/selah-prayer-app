@@ -4,8 +4,10 @@ import path from "node:path";
 import {
   createRateLimiter,
   extractClientIp,
+  extractClientIpInfo,
   isValidBibleBookInput,
   isValidTranslationIdInput,
+  sanitizeMultilineInput,
   sanitizeSearchInput,
 } from "../lib/rate-limit.server";
 
@@ -43,26 +45,47 @@ describe("server rate limiter & input validation", () => {
     expect(limiter.size()).toBeLessThanOrEqual(100);
   });
 
-  it("extracts client IP safely from proxy headers", () => {
+  it("extracts client IP safely from proxy headers, prioritizing cf-connecting-ip and resisting spoofed XFF hops", () => {
     const req1 = new Request("https://selah.app/truth", {
-      headers: { "cf-connecting-ip": "198.51.100.42", "x-forwarded-for": "10.0.0.1" },
+      headers: {
+        "cf-connecting-ip": "198.51.100.42",
+        "x-real-ip": "198.51.100.99",
+        "x-forwarded-for": "10.0.0.1",
+      },
     });
     expect(extractClientIp(req1)).toBe("198.51.100.42");
+    expect(extractClientIpInfo(req1)).toEqual({ ip: "198.51.100.42", trustedEdge: true });
 
     const req2 = new Request("https://selah.app/truth", {
       headers: { "x-forwarded-for": "203.0.113.9, 10.0.0.2" },
     });
     expect(extractClientIp(req2)).toBe("203.0.113.9");
+    expect(extractClientIpInfo(req2)).toEqual({ ip: "203.0.113.9", trustedEdge: false });
+
+    // Resists forged leading X-Forwarded-For hop by choosing rightmost non-private IP
+    const reqSpoofed = new Request("https://selah.app/truth", {
+      headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.55, 10.0.0.2" },
+    });
+    expect(extractClientIp(reqSpoofed)).toBe("203.0.113.55");
+
+    // Ignores malformed non-IP header values
+    const reqMalformed = new Request("https://selah.app/truth", {
+      headers: { "cf-connecting-ip": "evil;header", "x-forwarded-for": "not-an-ip" },
+    });
+    expect(extractClientIp(reqMalformed)).toBe("anonymous");
 
     expect(extractClientIp(undefined)).toBe("anonymous");
   });
 
-  it("strips control characters and bounds search query length", () => {
+  it("strips control characters and bounds search & multiline inputs", () => {
     const cleaned = sanitizeSearchInput("  peace\u0000\u0007 in   hard\n\ttimes  ", 300);
     expect(cleaned).toBe("peace in hard times");
 
     const longInput = "a".repeat(500);
     expect(sanitizeSearchInput(longInput, 300).length).toBe(300);
+
+    const multiline = sanitizeMultilineInput("Line 1\u0000\u0007\r\nLine 2\u007F", 2000);
+    expect(multiline).toBe("Line 1\nLine 2");
   });
 
   it("blocks path traversal and malformed book/translation identifiers", () => {
@@ -270,14 +293,22 @@ describe("HTTP security headers, auth lifecycle & API abuse protection", () => {
     );
   });
 
-  it("enforces global AI circuit breaker, feedback rate limit, prayer write limit, and owner-scoped queries", async () => {
+  it("enforces AI abuse guards, prayer write limits, feedback sanitization, and dead-code cleanup", async () => {
     const rateLimit = await import("../lib/rate-limit.server");
+    expect(rateLimit.checkDiscoverAiBurstLimit("198.51.100.1").allowed).toBe(true);
+    expect(rateLimit.checkDiscoverAiHourlyLimit("198.51.100.1").allowed).toBe(true);
+    expect(rateLimit.checkUntrustedDiscoverAiLimit().allowed).toBe(true);
     expect(rateLimit.checkGlobalAiLimit().allowed).toBe(true);
     expect(rateLimit.checkFeedbackLimit("test-user-1").allowed).toBe(true);
     expect(rateLimit.checkPrayerWriteLimit("test-user-1").allowed).toBe(true);
 
     const discoverSrc = fs.readFileSync(path.join(ROOT, "src/lib/discover.functions.ts"), "utf8");
+    expect(discoverSrc).toContain("extractClientIpInfo(");
+    expect(discoverSrc).toContain("checkDiscoverAiBurstLimit(");
+    expect(discoverSrc).toContain("checkDiscoverAiHourlyLimit(");
+    expect(discoverSrc).toContain("checkUntrustedDiscoverAiLimit()");
     expect(discoverSrc).toContain("checkGlobalAiLimit()");
+    expect(discoverSrc).toContain("inFlightPools");
     expect(discoverSrc).toContain("usedFallback: boolean");
     expect(discoverSrc).toContain("console.warn(");
     expect(discoverSrc).toContain("reason=${err.code}");
@@ -289,15 +320,42 @@ describe("HTTP security headers, auth lifecycle & API abuse protection", () => {
     const guidanceSrc = fs.readFileSync(path.join(ROOT, "src/lib/guidance.functions.ts"), "utf8");
     expect(guidanceSrc).toContain('.eq("user_id", context.userId)');
 
-    const journalSrc = fs.readFileSync(path.join(ROOT, "src/lib/journal.functions.ts"), "utf8");
-    expect(journalSrc).toContain('.eq("user_id", context.userId)');
-
     const onboardingSrc = fs.readFileSync(
       path.join(ROOT, "src/lib/onboarding.functions.ts"),
       "utf8",
     );
-    expect(onboardingSrc).toContain(".max(20)");
-    expect(onboardingSrc).toContain(".max(300)");
+    expect(onboardingSrc).not.toContain("getOnboardingProfile");
+    expect(onboardingSrc).not.toContain("getOnboardingStatus");
+    expect(onboardingSrc).not.toContain("upsertOnboardingProfile");
+    expect(onboardingSrc).toContain('.eq("user_id", context.userId)');
+
+    // Dead files removed cleanly
+    expect(fs.existsSync(path.join(ROOT, "src/lib/truth.functions.ts"))).toBe(false);
+    expect(fs.existsSync(path.join(ROOT, "src/lib/bible-search.ts"))).toBe(false);
+    expect(fs.existsSync(path.join(ROOT, "src/lib/journal.functions.ts"))).toBe(false);
+    expect(fs.existsSync(path.join(ROOT, "drizzle.config.ts"))).toBe(false);
+    expect(fs.existsSync(path.join(ROOT, "drizzle"))).toBe(false);
+
+    // Countries hook uses bundled REGIONS directly without Supabase
+    const countriesSrc = fs.readFileSync(path.join(ROOT, "src/hooks/use-countries.ts"), "utf8");
+    expect(countriesSrc).not.toContain("supabase");
+    expect(countriesSrc).toContain("REGIONS");
+
+    // Prayer endpoints hardened: write rate limits, removed check, delete error handling, participant delete check, target & duplicate report checks
+    const prayerSrc = fs.readFileSync(path.join(ROOT, "src/lib/prayer.functions.ts"), "utf8");
+    expect(prayerSrc).toContain("assertPrayerWriteAllowed");
+    expect((prayerSrc.match(/await assertPrayerWriteAllowed\(/g) ?? []).length).toBeGreaterThanOrEqual(14);
+    expect(prayerSrc).toContain('req.status === "removed"');
+    expect(prayerSrc).toContain("msgDeleteErr");
+    expect(prayerSrc).toContain(".eq(participantColumn, context.userId)");
+    expect(prayerSrc).toContain('data.subjectType === "prayer"');
+    expect(prayerSrc).toContain('data.subjectType === "comment"');
+    expect(prayerSrc).toContain("alreadyReported: true");
+
+    // Feedback sanitized and avoids logging raw error object
+    const feedbackSrc = fs.readFileSync(path.join(ROOT, "src/lib/feedback.functions.ts"), "utf8");
+    expect(feedbackSrc).toContain("sanitizeMultilineInput");
+    expect(feedbackSrc).not.toContain('console.error("[submitFeedback] supabase error:", error)');
   });
 
   it("allows OpenStreetMap tiles in CSP, fuzzes public prayer coordinates, and runs zero-key Leaflet map", async () => {
@@ -387,6 +445,59 @@ describe("HTTP security headers, auth lifecycle & API abuse protection", () => {
     expect(i18nSrc).not.toContain("Tälle laitteelle tallentamasi");
     expect(i18nSrc).not.toContain("sa device na ito");
   });
+
+  it("enforces ownership checks, irreversible encouragement approval, moderator-only hiding, no 30-day auto-restriction, private encouragements, feedback identity binding, and 401/429 AI guards", async () => {
+    const rateLimit = await import("../lib/rate-limit.server");
+    expect(rateLimit.checkDiscoverAiUserLimit("verified-user-1").allowed).toBe(true);
+
+    // 1. prayer.functions.ts hardening
+    const prayerSrc = fs.readFileSync(path.join(ROOT, "src/lib/prayer.functions.ts"), "utf8");
+    expect(prayerSrc).toContain("isAuthorizedModerator(");
+    expect(prayerSrc).toContain("clearAutoReportRestriction(");
+    expect(prayerSrc).toContain("assertCanAccessEncouragement(");
+    expect(prayerSrc).toContain("Approved encouragements cannot be changed back to pending or declined.");
+    expect(prayerSrc).toContain('.eq("status", "pending")');
+    expect(prayerSrc).toContain("existingOffer.user_id !== context.userId");
+    expect(prayerSrc).toContain('AUTO_REPORT_LIMIT_REASON = "auto: 3+ reports in 30d"');
+    expect(prayerSrc).toContain('.eq("reason", AUTO_REPORT_LIMIT_REASON)');
+    expect(prayerSrc).toContain("hidden_by_reports: false");
+    expect(prayerSrc).toContain("export const moderatePrayerRequest");
+    expect(prayerSrc).toContain("Only authorized moderators can change prayer moderation status.");
+
+    // 2. feedback.functions.ts identity binding + sanitization + safe logging
+    const feedbackSrc = fs.readFileSync(path.join(ROOT, "src/lib/feedback.functions.ts"), "utf8");
+    expect(feedbackSrc).toContain('typeof context.userId === "string" ? context.userId.trim() : ""');
+    expect(feedbackSrc).toContain("status: 401");
+    expect(feedbackSrc).toContain("user_id: authenticatedUserId");
+    expect(feedbackSrc).toContain("sanitizeMultilineInput(data.body, 2000)");
+    expect(feedbackSrc).toContain("error.code");
+
+    // 3. discover.functions.ts real HTTP 401 / 429 + verified-user rate limit
+    const discoverSrc = fs.readFileSync(path.join(ROOT, "src/lib/discover.functions.ts"), "utf8");
+    expect(discoverSrc).toContain("setResponseStatus(429)");
+    expect(discoverSrc).toContain('setResponseHeader("Retry-After"');
+    expect(discoverSrc).toContain("setResponseStatus(401)");
+    expect(discoverSrc).toContain("checkDiscoverAiUserLimit(");
+
+    // 4. Firebase client & firestore.rules hardening
+    const fbClientSrc = fs.readFileSync(
+      path.join(ROOT, "src/integrations/firebase/client.ts"),
+      "utf8",
+    );
+    expect(fbClientSrc).toContain("Approved encouragements cannot be changed back to pending or declined.");
+    expect(fbClientSrc).toContain("Only the prayer owner can view private encouragements for this prayer.");
+    expect(fbClientSrc).toContain("userId: currentUid");
+    expect(fbClientSrc).toContain("const reportId = `${currentUid}_${input.targetType}_${targetId}`");
+
+    const rules = fs.readFileSync(path.join(ROOT, "firestore.rules"), "utf8");
+    expect(rules).toContain(
+      "reportId == incoming().reporterId + '_' + incoming().targetType + '_' + incoming().targetId",
+    );
+    expect(rules).toContain("existing().status == 'pending'");
+    expect(rules).toContain("existing().prayerOwnerId == request.auth.uid");
+    expect(rules).toContain("existing().senderId == request.auth.uid");
+  });
 });
+
 
 

@@ -22,6 +22,46 @@ function coarse(v: number | null | undefined): number | null {
   return Math.round(v * 100) / 100;
 }
 
+const AUTO_REPORT_LIMIT_REASON = "auto: 3+ reports in 30d";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isAuthorizedModerator(claims: unknown): boolean {
+  if (!claims || typeof claims !== "object") return false;
+  const c = claims as Record<string, unknown>;
+  if (c.is_moderator === true || c.role === "service_role") return true;
+  const appMeta = c.app_metadata;
+  if (appMeta && typeof appMeta === "object") {
+    const meta = appMeta as Record<string, unknown>;
+    if (meta.is_moderator === true) return true;
+    if (meta.role === "moderator" || meta.role === "admin") return true;
+  }
+  return false;
+}
+
+async function clearAutoReportRestriction(
+  admin: Awaited<typeof import("@/integrations/supabase/client.server")>["supabaseAdmin"],
+  userId: string | null | undefined,
+): Promise<void> {
+  if (!userId || !UUID_RE.test(userId)) return;
+  try {
+    await admin
+      .from("users_limited")
+      .delete()
+      .eq("user_id", userId)
+      .eq("reason", AUTO_REPORT_LIMIT_REASON);
+  } catch {
+    // Non-fatal cleanup; never leak raw database errors.
+  }
+}
+
+async function assertPrayerWriteAllowed(userId: string, errorMessage: string): Promise<void> {
+  const { checkPrayerWriteLimit } = await import("./rate-limit.server");
+  const gate = checkPrayerWriteLimit(userId);
+  if (!gate.allowed) {
+    throw new Error(errorMessage);
+  }
+}
+
 export const listPrayerRequests = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<{ items: PrayerRequestRow[]; error: string | null }> => {
@@ -38,7 +78,7 @@ export const listPrayerRequests = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) {
-      console.error("[listPrayerRequests] supabase error:", error);
+      console.error("[listPrayerRequests] query failed:", error.code ?? "unknown");
       return { items: [], error: "Couldn't load prayer requests right now." };
     }
     const items = (data ?? []).map((r) => ({
@@ -72,25 +112,42 @@ export const createPrayerRequest = createServerFn({ method: "POST" })
         .parse(data),
   )
   .handler(async ({ data, context }) => {
-    const { checkPrayerWriteLimit } = await import("./rate-limit.server");
-    const gate = checkPrayerWriteLimit(context.userId);
-    if (!gate.allowed) {
-      throw new Error("Please pause for a moment before sharing another prayer request.");
+    await assertPrayerWriteAllowed(
+      context.userId,
+      "Please pause for a moment before sharing another prayer request.",
+    );
+    const [{ sanitizeMultilineInput, sanitizeSearchInput }, { supabaseAdmin }] = await Promise.all([
+      import("./rate-limit.server"),
+      import("@/integrations/supabase/client.server"),
+    ]);
+    const cleanMessage = sanitizeMultilineInput(data.message, 1000);
+    if (!cleanMessage) {
+      throw new Error("Please enter a prayer request before sharing.");
     }
+    const cleanCategory =
+      data.category !== undefined ? sanitizeSearchInput(data.category, 64) || null : null;
+
+    // Repeated user reports must never auto-restrict a prayer owner for 30 days
+    // or force their new prayers into pending_review.
+    await clearAutoReportRestriction(supabaseAdmin, context.userId);
+
     const { error, data: row } = await context.supabase
       .from("prayer_requests")
       .insert({
         user_id: context.userId,
-        message: data.message,
+        message: cleanMessage,
         anonymous: data.anonymous ?? false,
-        category: data.category ?? null,
+        category: cleanCategory,
         lat: coarse(data.lat),
         lng: coarse(data.lng),
+        status: "open",
+        hidden_by_reports: false,
+        pending_review: false,
       })
       .select("id")
       .maybeSingle();
     if (error) {
-      console.error("[createPrayerRequest] supabase error:", error);
+      console.error("[createPrayerRequest] insert failed:", error.code ?? "unknown");
       throw new Error("Couldn't share your request right now. Please try again.");
     }
     return { id: row?.id ?? null };
@@ -108,16 +165,28 @@ export const updatePrayerRequest = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const patch: { message?: string; category?: string } = {};
-    if (data.message !== undefined) patch.message = data.message;
-    if (data.category !== undefined) patch.category = data.category;
+    await assertPrayerWriteAllowed(
+      context.userId,
+      "Please pause for a moment before updating another prayer request.",
+    );
+    await assertOwnsRequest(data.id, context.userId, { rejectRemoved: true });
+    const { sanitizeMultilineInput, sanitizeSearchInput } = await import("./rate-limit.server");
+    const patch: { message?: string; category?: string | null } = {};
+    if (data.message !== undefined) {
+      const cleanMessage = sanitizeMultilineInput(data.message, 1000);
+      if (!cleanMessage) throw new Error("Prayer message cannot be empty.");
+      patch.message = cleanMessage;
+    }
+    if (data.category !== undefined) {
+      patch.category = sanitizeSearchInput(data.category, 64) || null;
+    }
     const { error } = await context.supabase
       .from("prayer_requests")
       .update(patch)
       .eq("id", data.id)
       .eq("user_id", context.userId);
     if (error) {
-      console.error("[updatePrayerRequest] supabase error:", error);
+      console.error("[updatePrayerRequest] update failed:", error.code ?? "unknown");
       throw new Error("Couldn't update request.");
     }
     return { ok: true };
@@ -127,13 +196,18 @@ export const markPrayerAnswered = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: { id: string }) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    await assertPrayerWriteAllowed(
+      context.userId,
+      "Please pause for a moment before updating another prayer request.",
+    );
+    await assertOwnsRequest(data.id, context.userId, { rejectRemoved: true });
     const { error } = await context.supabase
       .from("prayer_requests")
       .update({ status: "answered" })
       .eq("id", data.id)
       .eq("user_id", context.userId);
     if (error) {
-      console.error("[markPrayerAnswered] supabase error:", error);
+      console.error("[markPrayerAnswered] update failed:", error.code ?? "unknown");
       throw new Error("Couldn't mark as answered.");
     }
     return { ok: true };
@@ -143,13 +217,18 @@ export const removePrayerRequest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: { id: string }) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    await assertPrayerWriteAllowed(
+      context.userId,
+      "Please pause for a moment before removing another prayer request.",
+    );
+    await assertOwnsRequest(data.id, context.userId);
     const { error } = await context.supabase
       .from("prayer_requests")
       .delete()
       .eq("id", data.id)
       .eq("user_id", context.userId);
     if (error) {
-      console.error("[removePrayerRequest] supabase error:", error);
+      console.error("[removePrayerRequest] delete failed:", error.code ?? "unknown");
       throw new Error("Couldn't remove request.");
     }
     return { ok: true };
@@ -161,13 +240,23 @@ export const offerPrayer = createServerFn({ method: "POST" })
     z.object({ requestId: z.string().uuid() }).parse(data),
   )
   .handler(async ({ data, context }) => {
+    await assertPrayerWriteAllowed(
+      context.userId,
+      "Please pause for a moment before recording another prayer.",
+    );
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: req, error: lookupError } = await supabaseAdmin
       .from("prayer_requests")
-      .select("user_id, status")
+      .select("user_id, status, hidden_by_reports, pending_review")
       .eq("id", data.requestId)
       .maybeSingle();
-    if (lookupError || !req) {
+    if (
+      lookupError ||
+      !req ||
+      req.status === "removed" ||
+      req.hidden_by_reports ||
+      req.pending_review
+    ) {
       throw new Error("This prayer is no longer available.");
     }
     if (req.user_id === context.userId) {
@@ -180,7 +269,7 @@ export const offerPrayer = createServerFn({ method: "POST" })
       if (error.message.toLowerCase().includes("duplicate")) {
         return { ok: true, status: "already_prayed" as const };
       }
-      console.error("[offerPrayer] supabase error:", error);
+      console.error("[offerPrayer] insert failed:", error.code ?? "unknown");
       throw new Error("Couldn't record your prayer.");
     }
     return { ok: true, status: "prayed" as const };
@@ -192,13 +281,35 @@ export const removePrayerOffered = createServerFn({ method: "POST" })
     z.object({ requestId: z.string().uuid() }).parse(data),
   )
   .handler(async ({ data, context }) => {
+    await assertPrayerWriteAllowed(
+      context.userId,
+      "Please pause for a moment before updating your prayer list.",
+    );
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: existingOffer, error: lookupError } = await supabaseAdmin
+      .from("prayers_offered")
+      .select("id, user_id")
+      .eq("request_id", data.requestId)
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (lookupError) {
+      console.error("[removePrayerOffered] lookup failed:", lookupError.code ?? "unknown");
+      throw new Error("Couldn't update your prayer list.");
+    }
+    if (!existingOffer) {
+      return { ok: true };
+    }
+    if (existingOffer.user_id !== context.userId) {
+      throw new Error("You can only remove your own prayer record.");
+    }
     const { error } = await context.supabase
       .from("prayers_offered")
       .delete()
+      .eq("id", existingOffer.id)
       .eq("request_id", data.requestId)
       .eq("user_id", context.userId);
     if (error) {
-      console.error("[removePrayerOffered] supabase error:", error);
+      console.error("[removePrayerOffered] delete failed:", error.code ?? "unknown");
       throw new Error("Couldn't update your prayer list.");
     }
     return { ok: true };
@@ -215,19 +326,42 @@ export const respondToRequest = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { checkPrayerWriteLimit } = await import("./rate-limit.server");
-    const gate = checkPrayerWriteLimit(context.userId);
-    if (!gate.allowed) {
-      throw new Error("Please pause for a moment before sending another encouragement.");
+    await assertPrayerWriteAllowed(
+      context.userId,
+      "Please pause for a moment before sending another encouragement.",
+    );
+    const [{ supabaseAdmin }, { sanitizeMultilineInput }] = await Promise.all([
+      import("@/integrations/supabase/client.server"),
+      import("./rate-limit.server"),
+    ]);
+    const { data: req, error: lookupError } = await supabaseAdmin
+      .from("prayer_requests")
+      .select("user_id, status, hidden_by_reports, pending_review")
+      .eq("id", data.requestId)
+      .maybeSingle();
+    if (
+      lookupError ||
+      !req ||
+      req.status === "removed" ||
+      req.hidden_by_reports ||
+      req.pending_review
+    ) {
+      throw new Error("This prayer is no longer available.");
     }
+    if (req.user_id === context.userId) {
+      throw new Error("You can't send an encouragement to your own prayer.");
+    }
+    const cleanBody =
+      data.body !== undefined ? sanitizeMultilineInput(data.body, 500) || null : null;
+
     const { error } = await context.supabase.from("prayer_responses").insert({
       request_id: data.requestId,
       responder_id: context.userId,
-      body: data.body ?? null,
+      body: cleanBody,
       status: "pending",
     });
     if (error) {
-      console.error("[respondToRequest] supabase error:", error);
+      console.error("[respondToRequest] insert failed:", error.code ?? "unknown");
       throw new Error("Couldn't send encouragement right now.");
     }
     return { ok: true };
@@ -244,19 +378,29 @@ export const requestConnect = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { checkPrayerWriteLimit } = await import("./rate-limit.server");
-    const gate = checkPrayerWriteLimit(context.userId);
-    if (!gate.allowed) {
-      throw new Error("Please pause for a moment before sending another connection request.");
-    }
+    await assertPrayerWriteAllowed(
+      context.userId,
+      "Please pause for a moment before sending another connection request.",
+    );
     // Resolve the recipient server-side; never trust a client-supplied user id.
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const [{ supabaseAdmin }, { sanitizeMultilineInput }] = await Promise.all([
+      import("@/integrations/supabase/client.server"),
+      import("./rate-limit.server"),
+    ]);
     const { data: req, error: lookupError } = await supabaseAdmin
       .from("prayer_requests")
-      .select("user_id, anonymous")
+      .select("user_id, anonymous, status, hidden_by_reports, pending_review")
       .eq("id", data.requestId)
       .maybeSingle();
-    if (lookupError || !req) throw new Error("That request is no longer available.");
+    if (
+      lookupError ||
+      !req ||
+      req.status === "removed" ||
+      req.hidden_by_reports ||
+      req.pending_review
+    ) {
+      throw new Error("That request is no longer available.");
+    }
     if (req.anonymous) throw new Error("This request was posted anonymously.");
     if (req.user_id === context.userId) throw new Error("That's your own request.");
 
@@ -283,17 +427,18 @@ export const requestConnect = createServerFn({ method: "POST" })
       .select("id, status")
       .maybeSingle();
     if (error) {
-      console.error("[requestConnect] supabase error:", error);
+      console.error("[requestConnect] insert failed:", error.code ?? "unknown");
       throw new Error("Couldn't send connection request right now.");
     }
 
     const connectId = inserted?.id ?? null;
-    if (connectId && data.note && data.note.trim().length > 0) {
+    const cleanNote = data.note !== undefined ? sanitizeMultilineInput(data.note, 300) : "";
+    if (connectId && cleanNote.length > 0) {
       try {
         await supabaseAdmin.from("messages").insert({
           connect_id: connectId,
           sender_id: context.userId,
-          body: data.note.trim(),
+          body: cleanNote,
         });
       } catch {
         // Optional intro note should never block the connection request.
@@ -325,16 +470,54 @@ export type PrayersReceived = {
 };
 
 /** Confirms the caller owns the request; throws otherwise. */
-async function assertOwnsRequest(requestId: string, userId: string) {
+async function assertOwnsRequest(
+  requestId: string,
+  userId: string,
+  options?: { rejectRemoved?: boolean },
+) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data, error } = await supabaseAdmin
     .from("prayer_requests")
-    .select("user_id")
+    .select("user_id, status")
     .eq("id", requestId)
     .maybeSingle();
   if (error || !data) throw new Error("That prayer is no longer available.");
   if (data.user_id !== userId) throw new Error("That isn't your prayer.");
+  if (options?.rejectRemoved && data.status === "removed") {
+    throw new Error("That prayer is no longer available.");
+  }
   return supabaseAdmin;
+}
+
+/**
+ * Enforces participant-only access to private encouragements:
+ * strictly readable/accessible ONLY by the reply author (responder_id === userId)
+ * or the owner of the linked prayer request (prayer.user_id === userId).
+ */
+async function assertCanAccessEncouragement(responseId: string, userId: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: response, error: respErr } = await supabaseAdmin
+    .from("prayer_responses")
+    .select("id, request_id, responder_id, status")
+    .eq("id", responseId)
+    .maybeSingle();
+  if (respErr || !response) {
+    throw new Error("That encouragement is no longer available.");
+  }
+  const { data: prayer, error: prayerErr } = await supabaseAdmin
+    .from("prayer_requests")
+    .select("id, user_id")
+    .eq("id", response.request_id)
+    .maybeSingle();
+  if (prayerErr || !prayer) {
+    throw new Error("That encouragement is no longer available.");
+  }
+  const isAuthor = response.responder_id === userId;
+  const isPrayerOwner = prayer.user_id === userId;
+  if (!isAuthor && !isPrayerOwner) {
+    throw new Error("That encouragement is no longer available.");
+  }
+  return { admin: supabaseAdmin, response, prayer };
 }
 
 export const listReceivedForRequest = createServerFn({ method: "POST" })
@@ -420,16 +603,45 @@ export const decideResponse = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    await assertPrayerWriteAllowed(
+      context.userId,
+      "Please pause for a moment before saving another decision.",
+    );
     const admin = await assertOwnsRequest(data.requestId, context.userId);
-    const { error } = await admin
+
+    const { data: existing, error: fetchErr } = await admin
+      .from("prayer_responses")
+      .select("id, request_id, status")
+      .eq("id", data.responseId)
+      .eq("request_id", data.requestId)
+      .maybeSingle();
+    if (fetchErr || !existing) {
+      throw new Error("That encouragement is no longer available.");
+    }
+    if (existing.status === "approved") {
+      throw new Error("Approved encouragements cannot be changed back to pending or declined.");
+    }
+    if (existing.status !== "pending") {
+      throw new Error("This encouragement has already been decided.");
+    }
+
+    const { data: updated, error } = await admin
       .from("prayer_responses")
       .update({
         status: data.decision,
         approved_at: data.decision === "approved" ? new Date().toISOString() : null,
       })
       .eq("id", data.responseId)
-      .eq("request_id", data.requestId);
-    if (error) throw new Error("Couldn't save that decision.");
+      .eq("request_id", data.requestId)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
+    if (error || !updated) {
+      if (error) {
+        console.error("[decideResponse] update failed:", error.code ?? "unknown");
+      }
+      throw new Error("Couldn't save that decision.");
+    }
     return { ok: true };
   });
 
@@ -446,6 +658,10 @@ export const respondToConnect = createServerFn({ method: "POST" })
         .parse(d),
   )
   .handler(async ({ data, context }) => {
+    await assertPrayerWriteAllowed(
+      context.userId,
+      "Please pause for a moment before responding to another request.",
+    );
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error: fetchErr } = await supabaseAdmin
       .from("connect_requests")
@@ -468,7 +684,8 @@ export const respondToConnect = createServerFn({ method: "POST" })
       .from("connect_requests")
       .update({ status: data.decision })
       .eq("id", data.connectId)
-      .eq("recipient_id", context.userId);
+      .eq("recipient_id", context.userId)
+      .eq("status", "pending");
     if (error) throw new Error("Couldn't save that decision.");
     return { ok: true, status: data.decision };
   });
@@ -477,6 +694,10 @@ export const cancelConnectRequest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: { connectId: string }) => z.object({ connectId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    await assertPrayerWriteAllowed(
+      context.userId,
+      "Please pause for a moment before withdrawing another request.",
+    );
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error: fetchErr } = await supabaseAdmin
       .from("connect_requests")
@@ -492,13 +713,25 @@ export const cancelConnectRequest = createServerFn({ method: "POST" })
       throw new Error("Only pending requests can be withdrawn.");
     }
 
-    await supabaseAdmin.from("messages").delete().eq("connect_id", data.connectId);
+    const { error: msgDeleteErr } = await supabaseAdmin
+      .from("messages")
+      .delete()
+      .eq("connect_id", data.connectId);
+    if (msgDeleteErr) {
+      console.error("[cancelConnectRequest] messages delete failed:", msgDeleteErr.code ?? "unknown");
+      throw new Error("Couldn't withdraw that request.");
+    }
+
     const { error } = await supabaseAdmin
       .from("connect_requests")
       .delete()
       .eq("id", data.connectId)
-      .eq("requester_id", context.userId);
-    if (error) throw new Error("Couldn't withdraw that request.");
+      .eq("requester_id", context.userId)
+      .eq("status", "pending");
+    if (error) {
+      console.error("[cancelConnectRequest] delete failed:", error.code ?? "unknown");
+      throw new Error("Couldn't withdraw that request.");
+    }
     return { ok: true, requestId: row.request_id };
   });
 
@@ -506,6 +739,10 @@ export const removeConnection = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: { connectId: string }) => z.object({ connectId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    await assertPrayerWriteAllowed(
+      context.userId,
+      "Please pause for a moment before removing another connection.",
+    );
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error: fetchErr } = await supabaseAdmin
       .from("connect_requests")
@@ -518,12 +755,26 @@ export const removeConnection = createServerFn({ method: "POST" })
       throw new Error("You aren't part of this connection.");
     }
 
-    await supabaseAdmin.from("messages").delete().eq("connect_id", data.connectId);
+    const { error: msgDeleteErr } = await supabaseAdmin
+      .from("messages")
+      .delete()
+      .eq("connect_id", data.connectId);
+    if (msgDeleteErr) {
+      console.error("[removeConnection] messages delete failed:", msgDeleteErr.code ?? "unknown");
+      throw new Error("Couldn't remove that connection.");
+    }
+
+    const participantColumn =
+      row.requester_id === context.userId ? "requester_id" : "recipient_id";
     const { error } = await supabaseAdmin
       .from("connect_requests")
       .delete()
-      .eq("id", data.connectId);
-    if (error) throw new Error("Couldn't remove that connection.");
+      .eq("id", data.connectId)
+      .eq(participantColumn, context.userId);
+    if (error) {
+      console.error("[removeConnection] delete failed:", error.code ?? "unknown");
+      throw new Error("Couldn't remove that connection.");
+    }
     return { ok: true, requestId: row.request_id };
   });
 
@@ -572,6 +823,9 @@ export const listMyConnections = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<MyConnectionsData> => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const userId = context.userId;
+    if (!UUID_RE.test(userId)) {
+      return { incoming: [], sent: [], connected: [], byPrayerId: {} };
+    }
 
     const { data: rows, error } = await supabaseAdmin
       .from("connect_requests")
@@ -607,7 +861,7 @@ export const listMyConnections = createServerFn({ method: "GET" })
       requestIds.length > 0
         ? supabaseAdmin
             .from("prayer_requests")
-            .select("id, message, category, status")
+            .select("id, user_id, message, category, status, hidden_by_reports")
             .in("id", requestIds)
         : Promise.resolve({ data: [] }),
       connectIds.length > 0
@@ -641,6 +895,9 @@ export const listMyConnections = createServerFn({ method: "GET" })
       { message: string; category: string | null; status: "open" | "answered" | "removed" }
     >();
     for (const pr of prayersRes.data ?? []) {
+      if ((pr.status === "removed" || pr.hidden_by_reports) && pr.user_id !== userId) {
+        continue;
+      }
       prayerMap.set(pr.id, { message: pr.message, category: pr.category, status: pr.status });
     }
 
@@ -730,12 +987,18 @@ export const sendConnectionMessage = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { checkPrayerWriteLimit } = await import("./rate-limit.server");
-    const gate = checkPrayerWriteLimit(context.userId);
-    if (!gate.allowed) {
-      throw new Error("Please pause for a moment before sending another note.");
+    await assertPrayerWriteAllowed(
+      context.userId,
+      "Please pause for a moment before sending another note.",
+    );
+    const [{ supabaseAdmin }, { sanitizeMultilineInput }] = await Promise.all([
+      import("@/integrations/supabase/client.server"),
+      import("./rate-limit.server"),
+    ]);
+    const cleanBody = sanitizeMultilineInput(data.body, 500);
+    if (!cleanBody) {
+      throw new Error("Please write a short note first.");
     }
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error: fetchErr } = await supabaseAdmin
       .from("connect_requests")
       .select("id, requester_id, recipient_id, status")
@@ -755,12 +1018,15 @@ export const sendConnectionMessage = createServerFn({ method: "POST" })
       .insert({
         connect_id: data.connectId,
         sender_id: context.userId,
-        body: data.body,
+        body: cleanBody,
       })
       .select("id, created_at")
       .maybeSingle();
 
-    if (error) throw new Error("Couldn't send your note right now.");
+    if (error) {
+      console.error("[sendConnectionMessage] insert failed:", error.code ?? "unknown");
+      throw new Error("Couldn't send your note right now.");
+    }
     return { ok: true, id: msg?.id ?? null, createdAt: msg?.created_at ?? new Date().toISOString() };
   });
 
@@ -1017,32 +1283,146 @@ export const reportContent = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { checkPrayerWriteLimit } = await import("./rate-limit.server");
-    const gate = checkPrayerWriteLimit(context.userId);
-    if (!gate.allowed) {
-      throw new Error("Please wait a moment before sending another report.");
-    }
-    if (data.subjectType === "connect_request") {
-      // Only someone who is part of the connection request may report it
-      // (the database enforces the same rule).
-      const { data: connect } = await context.supabase
-        .from("connect_requests")
-        .select("id")
+    await assertPrayerWriteAllowed(
+      context.userId,
+      "Please wait a moment before sending another report.",
+    );
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const callerIsModerator = isAuthorizedModerator(context.claims);
+    let subjectOwnerId: string | null = null;
+    let prayerWasHiddenBefore = false;
+
+    if (data.subjectType === "prayer") {
+      const { data: prayer, error: prayerErr } = await supabaseAdmin
+        .from("prayer_requests")
+        .select("id, user_id, status, hidden_by_reports")
         .eq("id", data.subjectId)
         .maybeSingle();
-      if (!connect) {
+      if (prayerErr || !prayer || prayer.status === "removed") {
+        throw new Error("That prayer request is no longer available.");
+      }
+      subjectOwnerId = prayer.user_id;
+      prayerWasHiddenBefore = Boolean(prayer.hidden_by_reports);
+    } else if (data.subjectType === "comment") {
+      // Private encouragements are strictly accessible only to the reply author
+      // or the owner of the linked prayer request.
+      const { response } = await assertCanAccessEncouragement(data.subjectId, context.userId);
+      subjectOwnerId = response.responder_id;
+    } else if (data.subjectType === "connect_request") {
+      // Only a verified participant in the connection request may report it.
+      const { data: connect, error: connectErr } = await supabaseAdmin
+        .from("connect_requests")
+        .select("id, requester_id, recipient_id")
+        .eq("id", data.subjectId)
+        .maybeSingle();
+      if (
+        connectErr ||
+        !connect ||
+        (connect.requester_id !== context.userId && connect.recipient_id !== context.userId)
+      ) {
         throw new Error("That connection request is no longer available.");
       }
+      subjectOwnerId =
+        connect.requester_id === context.userId ? connect.recipient_id : connect.requester_id;
     }
+
+    // Prevent duplicate reports by the same user on the same item.
+    const { data: existingReport } = await supabaseAdmin
+      .from("reports")
+      .select("id")
+      .eq("reporter_id", context.userId)
+      .eq("subject_type", data.subjectType)
+      .eq("subject_id", data.subjectId)
+      .maybeSingle();
+    if (existingReport) {
+      return { ok: true, alreadyReported: true };
+    }
+
+    const { sanitizeMultilineInput } = await import("./rate-limit.server");
+    const cleanReason =
+      data.reason !== undefined ? sanitizeMultilineInput(data.reason, 500) || null : null;
+
     const { error } = await context.supabase.from("reports").insert({
       subject_type: data.subjectType,
       subject_id: data.subjectId,
       reporter_id: context.userId,
-      reason: data.reason ?? null,
+      reason: cleanReason,
     });
     if (error) {
-      console.error("[reportContent] supabase error:", error);
+      console.error("[reportContent] insert failed:", error.code ?? "unknown");
       throw new Error("Couldn't submit report right now.");
+    }
+
+    // Flag reported content for moderator review ONLY — never allow a regular
+    // signed-in user to hide another person's prayer via a report, and never
+    // auto-restrict a prayer owner for 30 days based on repeated reports.
+    if (data.subjectType === "prayer" && !callerIsModerator && !prayerWasHiddenBefore) {
+      try {
+        await supabaseAdmin
+          .from("prayer_requests")
+          .update({ hidden_by_reports: false })
+          .eq("id", data.subjectId);
+      } catch {
+        // Non-fatal restore safeguard.
+      }
+    }
+    if (subjectOwnerId) {
+      await clearAutoReportRestriction(supabaseAdmin, subjectOwnerId);
+    }
+
+    return { ok: true, queuedForModeratorReview: true };
+  });
+
+/**
+ * Moderator-only endpoint to hide, restore, or remove a prayer request.
+ * Regular signed-in users are strictly rejected with HTTP 403.
+ */
+export const moderatePrayerRequest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(
+    (d: {
+      prayerId: string;
+      hiddenByReports?: boolean;
+      pendingReview?: boolean;
+      status?: "open" | "removed";
+    }) =>
+      z
+        .object({
+          prayerId: z.string().uuid(),
+          hiddenByReports: z.boolean().optional(),
+          pendingReview: z.boolean().optional(),
+          status: z.enum(["open", "removed"]).optional(),
+        })
+        .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    if (!isAuthorizedModerator(context.claims)) {
+      throw new Response("Forbidden: Only authorized moderators can change prayer moderation status.", {
+        status: 403,
+      });
+    }
+    const patch: {
+      hidden_by_reports?: boolean;
+      pending_review?: boolean;
+      status?: "open" | "removed";
+    } = {};
+    if (data.hiddenByReports !== undefined) patch.hidden_by_reports = data.hiddenByReports;
+    if (data.pendingReview !== undefined) patch.pending_review = data.pendingReview;
+    if (data.status !== undefined) patch.status = data.status;
+
+    if (Object.keys(patch).length === 0) {
+      return { ok: true };
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin
+      .from("prayer_requests")
+      .update(patch)
+      .eq("id", data.prayerId);
+    if (error) {
+      console.error("[moderatePrayerRequest] update failed:", error.code ?? "unknown");
+      throw new Error("Couldn't update prayer moderation status.");
     }
     return { ok: true };
   });

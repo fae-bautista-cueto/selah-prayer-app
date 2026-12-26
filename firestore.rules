@@ -887,6 +887,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(reportId)
         && isValidContentReport(incoming())
+        && reportId == incoming().reporterId + '_' + incoming().targetType + '_' + incoming().targetId
         && incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if false;
