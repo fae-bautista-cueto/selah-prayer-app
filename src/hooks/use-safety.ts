@@ -11,6 +11,7 @@ import {
   makeHiddenKey,
   mergeHiddenItemsLocally,
   normalizeReportNote,
+  REPORT_NOT_SENT_COPY,
   subscribeHiddenItems,
   type ReportReason,
   type SafetyTargetType,
@@ -92,12 +93,13 @@ export async function submitSafetyReport(input: {
   targetId: string;
   reason: ReportReason;
   note?: string;
+  /** Sends the report to the Selah team. Required for signed-in accounts. */
   fallbackSupabaseReport?: (payload: {
-    subjectType: "prayer" | "comment";
+    subjectType: SafetyTargetType;
     subjectId: string;
     reason?: string;
   }) => Promise<unknown>;
-}): Promise<{ persistedTo: "firebase" | "supabase" | "local" }> {
+}): Promise<{ persistedTo: "firebase" | "supabase" }> {
   const cleanNote = normalizeReportNote(input.note);
   // Immediately hide from the user's own view regardless of network timing
   hideItemLocally(input.userId, input.targetType, input.targetId);
@@ -121,21 +123,22 @@ export async function submitSafetyReport(input: {
     return { persistedTo: "firebase" };
   }
 
-  if (input.fallbackSupabaseReport && input.targetType === "prayer") {
-    const formattedReason = cleanNote
-      ? `${input.reason}: ${cleanNote}`.slice(0, 500)
-      : input.reason;
-    try {
-      await input.fallbackSupabaseReport({
-        subjectType: "prayer",
-        subjectId: input.targetId,
-        reason: formattedReason,
-      });
-      return { persistedTo: "supabase" };
-    } catch {
-      // Fall through so the item still stays hidden cleanly for the user
-    }
+  // A report that never leaves the device protects nobody, so never report
+  // success unless it was actually delivered.
+  if (!input.fallbackSupabaseReport) {
+    throw new Error(REPORT_NOT_SENT_COPY);
   }
-
-  return { persistedTo: "local" };
+  const formattedReason = cleanNote
+    ? `${input.reason}: ${cleanNote}`.slice(0, 500)
+    : input.reason;
+  try {
+    await input.fallbackSupabaseReport({
+      subjectType: input.targetType,
+      subjectId: input.targetId,
+      reason: formattedReason,
+    });
+  } catch {
+    throw new Error(REPORT_NOT_SENT_COPY);
+  }
+  return { persistedTo: "supabase" };
 }

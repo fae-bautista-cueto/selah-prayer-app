@@ -116,6 +116,7 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
         targetId: connectId,
         reason,
         note,
+        fallbackSupabaseReport: (payload) => report({ data: payload }),
       });
     },
     onSuccess: () => {

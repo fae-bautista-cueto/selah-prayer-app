@@ -16,8 +16,6 @@ export type GoogleSignInOptions = {
   preferredDisplayName?: string;
   /** Safe same-origin path to return to after OAuth redirect (default: "/auth"). */
   redirectPath?: string;
-  /** Override broker detection in tests if needed. */
-  forceLovableBroker?: boolean;
 };
 
 export type ParsedOAuthCallback = {
@@ -38,8 +36,6 @@ const LOVABLE_BROKER_ZONES = [
 
 const POPUP_COMPLETE_MESSAGE = "selah:oauth-complete";
 const POPUP_PING_STORAGE_KEY = "selah:oauth-popup-done";
-const POPUP_TIMEOUT_MS = 180_000;
-const POPUP_POLL_MS = 450;
 
 let activeSignInPromise: Promise<GoogleSignInResult> | null = null;
 
@@ -462,257 +458,62 @@ export async function completeOAuthPopupIfNeeded(): Promise<boolean> {
 }
 
 /**
- * Opens Supabase's Google OAuth URL in a centered popup for cross-origin iframe
- * environments (e.g. AI Studio preview) where Google forbids framing accounts.google.com.
+ * Google sign-in always goes through the managed Lovable sign-in, on every
+ * host and device. The backend's own Google login has no Google credentials
+ * configured, so calling it directly ends on a "missing OAuth secret" error page.
  */
-async function signInWithSupabasePopup(
-  popupRedirectUrl: string,
-  preferredDisplayName?: string,
-): Promise<GoogleSignInResult> {
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: "google",
-    options: {
-      redirectTo: popupRedirectUrl,
-      skipBrowserRedirect: true,
-      queryParams: { prompt: "select_account" },
-    },
-  });
-
-  if (error || !data?.url) {
-    const mapped = mapGoogleAuthError(error ?? "Could not start Google sign-in");
-    return {
-      user: null,
-      cancelled: mapped.cancelled,
-      redirected: false,
-      isNewUser: false,
-      error: mapped.message,
-    };
-  }
-
-  const width = 500;
-  const height = 640;
-  const left = Math.max(0, Math.round((window.screen.width - width) / 2));
-  const top = Math.max(0, Math.round((window.screen.height - height) / 2));
-  const popup = window.open(
-    data.url,
-    "selah_google_oauth",
-    `width=${width},height=${height},left=${left},top=${top},popup=yes`,
-  );
-
-  if (!popup) {
-    const mapped = mapGoogleAuthError("Popup was blocked");
-    return {
-      user: null,
-      cancelled: false,
-      redirected: false,
-      isNewUser: false,
-      error: mapped.message,
-    };
-  }
-
-  const outcome = await new Promise<{ ok?: boolean; error?: string; cancelled?: boolean }>(
-    (resolve) => {
-      let settled = false;
-      const finish = (val: { ok?: boolean; error?: string; cancelled?: boolean }) => {
-        if (settled) return;
-        settled = true;
-        window.removeEventListener("message", onMessage);
-        window.removeEventListener("storage", onStorage);
-        clearInterval(pollTimer);
-        clearTimeout(timeoutTimer);
-        try {
-          if (!popup.closed) popup.close();
-        } catch {
-          // Ignore cross-origin close restrictions
-        }
-        resolve(val);
-      };
-
-      const onMessage = (event: MessageEvent) => {
-        if (event.origin !== window.location.origin) return;
-        const payload = event.data as { type?: string; ok?: boolean; error?: string } | null;
-        if (!payload || payload.type !== POPUP_COMPLETE_MESSAGE) return;
-        if (payload.error) finish({ error: payload.error });
-        else finish({ ok: true });
-      };
-
-      const onStorage = (event: StorageEvent) => {
-        if (event.key === POPUP_PING_STORAGE_KEY && event.newValue) {
-          finish({ ok: true });
-        }
-      };
-
-      window.addEventListener("message", onMessage);
-      window.addEventListener("storage", onStorage);
-
-      const pollTimer = setInterval(async () => {
-        if (popup.closed) {
-          const { data: sessData } = await supabase.auth.getSession().catch(() => ({
-            data: { session: null },
-          }));
-          if (sessData.session) finish({ ok: true });
-          else finish({ cancelled: true });
-        }
-      }, POPUP_POLL_MS);
-
-      const timeoutTimer = setTimeout(() => {
-        finish({ error: "Sign-in timed out" });
-      }, POPUP_TIMEOUT_MS);
-    },
-  );
-
-  if (outcome.cancelled) {
-    return { user: null, cancelled: true, redirected: false, isNewUser: false, error: null };
-  }
-  if (outcome.error) {
-    const mapped = mapGoogleAuthError(outcome.error);
-    return {
-      user: null,
-      cancelled: mapped.cancelled,
-      redirected: false,
-      isNewUser: false,
-      error: mapped.message,
-    };
-  }
-
-  const { data: userData, error: userErr } = await supabase.auth.getUser();
-  if (userErr || !userData.user) {
-    return {
-      user: null,
-      cancelled: false,
-      redirected: false,
-      isNewUser: false,
-      error: "Couldn't open your saved account. Please try signing in again.",
-    };
-  }
-
-  const { isNewUser } = await syncGoogleUserProfile(userData.user, preferredDisplayName);
-  markSignedInState();
-  return {
-    user: userData.user,
-    cancelled: false,
-    redirected: false,
-    isNewUser,
-    error: null,
-  };
-}
-
-/**
- * Starts direct top-level Supabase Google OAuth redirect (ideal for mobile Safari,
- * Android Chrome, desktop browsers, and PWA standalone mode without popup blockers).
- */
-async function signInWithSupabaseRedirect(redirectUrl: string): Promise<GoogleSignInResult> {
-  const { error } = await supabase.auth.signInWithOAuth({
-    provider: "google",
-    options: {
-      redirectTo: redirectUrl,
-      queryParams: { prompt: "select_account" },
-    },
-  });
-
-  if (error) {
-    const mapped = mapGoogleAuthError(error);
-    return {
-      user: null,
-      cancelled: mapped.cancelled,
-      redirected: false,
-      isNewUser: false,
-      error: mapped.message,
-    };
-  }
-
-  return {
-    user: null,
-    cancelled: false,
-    redirected: true,
-    isNewUser: false,
-    error: null,
-  };
-}
-
 async function runGoogleSignIn(options?: GoogleSignInOptions): Promise<GoogleSignInResult> {
   const redirectUrl = buildOAuthRedirectUrl(options?.redirectPath ?? "/auth");
-  const inIframe = isRunningInIframe();
-  const useLovableBroker =
-    options?.forceLovableBroker ??
-    (isLovableBrokerHost() ||
-      (typeof window !== "undefined" &&
-        window.location.origin === "http://localhost:8080" &&
-        typeof supabase.auth.signInWithOAuth !== "function"));
 
   savePendingDisplayName(options?.preferredDisplayName);
 
   try {
-    if (useLovableBroker) {
-      const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: redirectUrl,
-        extraParams: { prompt: "select_account" },
-      });
+    const result = await lovable.auth.signInWithOAuth("google", {
+      redirect_uri: redirectUrl,
+      extraParams: { prompt: "select_account" },
+    });
 
-      if (result.error) {
-        const mapped = mapGoogleAuthError(result.error);
-        // On mobile Safari / installed PWA standalone when popup is blocked, fall back
-        // gracefully to direct redirect flow instead of failing silently.
-        if (
-          mapped.popupBlocked &&
-          !inIframe &&
-          typeof supabase.auth.signInWithOAuth === "function"
-        ) {
-          return await signInWithSupabaseRedirect(redirectUrl);
-        }
-        return {
-          user: null,
-          cancelled: mapped.cancelled,
-          redirected: false,
-          isNewUser: false,
-          error: mapped.message,
-        };
-      }
-
-      if (result.redirected) {
-        return {
-          user: null,
-          cancelled: false,
-          redirected: true,
-          isNewUser: false,
-          error: null,
-        };
-      }
-
-      const { data, error } = await supabase.auth.getUser();
-      if (error || !data.user) {
-        return {
-          user: null,
-          cancelled: false,
-          redirected: false,
-          isNewUser: false,
-          error: "Couldn't open your saved account. Please try signing in again.",
-        };
-      }
-
-      const { isNewUser } = await syncGoogleUserProfile(
-        data.user,
-        options?.preferredDisplayName,
-      );
-      markSignedInState();
+    if (result.error) {
+      const mapped = mapGoogleAuthError(result.error);
       return {
-        user: data.user,
-        cancelled: false,
+        user: null,
+        cancelled: mapped.cancelled,
         redirected: false,
-        isNewUser,
+        isNewUser: false,
+        error: mapped.message,
+      };
+    }
+
+    if (result.redirected) {
+      return {
+        user: null,
+        cancelled: false,
+        redirected: true,
+        isNewUser: false,
         error: null,
       };
     }
 
-    // Non-Lovable hosts (custom domains, localhost, AI Studio, installed PWAs):
-    // - Top-level browser / mobile Safari / PWA standalone: use direct redirect (zero popup issues)
-    // - Cross-origin iframe: use centered popup + same-origin completion handoff
-    if (inIframe && !isStandalonePwa()) {
-      const popupUrl = `${redirectUrl}${redirectUrl.includes("?") ? "&" : "?"}oauth_popup=1`;
-      return await signInWithSupabasePopup(popupUrl, options?.preferredDisplayName);
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user) {
+      return {
+        user: null,
+        cancelled: false,
+        redirected: false,
+        isNewUser: false,
+        error: "Couldn't open your saved account. Please try signing in again.",
+      };
     }
 
-    return await signInWithSupabaseRedirect(redirectUrl);
+    const { isNewUser } = await syncGoogleUserProfile(data.user, options?.preferredDisplayName);
+    markSignedInState();
+    return {
+      user: data.user,
+      cancelled: false,
+      redirected: false,
+      isNewUser,
+      error: null,
+    };
   } catch (err) {
     const mapped = mapGoogleAuthError(err);
     return {

@@ -32,6 +32,8 @@ export const REPORT_REASONS: readonly ReportReasonOption[] = [
 
 export const REPORT_NOTE_MAX_LENGTH = 500;
 export const REPORT_CONFIRMATION_COPY = "Thank you. This has been hidden from your view.";
+export const REPORT_NOT_SENT_COPY =
+  "It's hidden from your view, but we couldn't send your report. Please try again.";
 export const HIDE_CONFIRMATION_COPY = "Hidden from your view.";
 
 export function makeHiddenKey(targetType: SafetyTargetType, targetId: string): string {

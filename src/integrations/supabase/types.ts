@@ -433,6 +433,28 @@ export type Database = {
         }
         Relationships: []
       }
+      scripture_bookmarks: {
+        Row: {
+          bookmark_id: string
+          data: NonNullable<Json>
+          saved_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          bookmark_id: string
+          data: NonNullable<Json>
+          saved_at?: string
+          user_id: string
+        }
+        Update: {
+          bookmark_id?: string
+          data?: NonNullable<Json>
+          saved_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       sessions: {
         Row: {
           application: string

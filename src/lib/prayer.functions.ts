@@ -1002,10 +1002,15 @@ export const listMyPrayerActivity = createServerFn({ method: "GET" })
 
 export const reportContent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { subjectType: "prayer" | "comment"; subjectId: string; reason?: string }) =>
+  .validator(
+    (d: {
+      subjectType: "prayer" | "comment" | "connect_request";
+      subjectId: string;
+      reason?: string;
+    }) =>
     z
       .object({
-        subjectType: z.enum(["prayer", "comment"]),
+        subjectType: z.enum(["prayer", "comment", "connect_request"]),
         subjectId: z.string().uuid(),
         reason: z.string().max(500).optional(),
       })
@@ -1016,6 +1021,18 @@ export const reportContent = createServerFn({ method: "POST" })
     const gate = checkPrayerWriteLimit(context.userId);
     if (!gate.allowed) {
       throw new Error("Please wait a moment before sending another report.");
+    }
+    if (data.subjectType === "connect_request") {
+      // Only someone who is part of the connection request may report it
+      // (the database enforces the same rule).
+      const { data: connect } = await context.supabase
+        .from("connect_requests")
+        .select("id")
+        .eq("id", data.subjectId)
+        .maybeSingle();
+      if (!connect) {
+        throw new Error("That connection request is no longer available.");
+      }
     }
     const { error } = await context.supabase.from("reports").insert({
       subject_type: data.subjectType,

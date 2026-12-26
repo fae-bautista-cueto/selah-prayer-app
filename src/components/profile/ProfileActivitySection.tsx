@@ -381,6 +381,7 @@ export function ProfileActivitySection({
         targetId: conn.id,
         reason,
         note,
+        fallbackSupabaseReport: (payload) => report({ data: payload }),
       });
     },
     onSuccess: () => {

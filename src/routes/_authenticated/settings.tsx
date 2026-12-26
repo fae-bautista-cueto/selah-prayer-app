@@ -168,6 +168,7 @@ function SettingsPage() {
         // Best-effort cleanup of secondary user-scoped records so optional tables never block deletion.
         await Promise.allSettled([
           supabase.from("verses_saved" as never).delete().eq("user_id", user.id),
+          supabase.from("scripture_bookmarks").delete().eq("user_id", user.id),
           supabase.from("feedback" as never).delete().eq("user_id", user.id),
           supabase.from("prayer_responses" as never).delete().eq("responder_id", user.id),
           supabase.from("connect_requests" as never).delete().eq("requester_id", user.id),
