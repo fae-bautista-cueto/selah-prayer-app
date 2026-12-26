@@ -29,6 +29,7 @@ import {
   offerPrayer,
   removeConnection,
   removePrayerOffered,
+  reportContent,
   respondToConnect,
   sendConnectionMessage,
   type ConnectionItem,
@@ -195,6 +196,7 @@ export function ProfileActivitySection({
   const removeConnectFn = useServerFn(removeConnection);
   const sendMsgFn = useServerFn(sendConnectionMessage);
   const markAnsweredFn = useServerFn(markPrayerAnswered);
+  const report = useServerFn(reportContent);
 
   // Supabase queries
   const activityQuery = useQuery({

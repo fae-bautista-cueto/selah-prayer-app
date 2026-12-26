@@ -4,6 +4,7 @@ import { GUEST_KEY } from "@/components/onboarding/OnboardingLayout";
 import { SIGN_IN_ROUTE } from "@/lib/auth-flow";
 
 export const Route = createFileRoute("/onboarding/verse")({
+  staticData: { sitemap: false },
   head: () => ({ meta: [{ title: "John 3:16 — Selah Guided Way" }] }),
   component: VersePage,
 });

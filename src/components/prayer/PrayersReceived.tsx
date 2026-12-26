@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import {
   listReceivedForRequest,
   decideResponse,
+  reportContent,
   respondToConnect,
 } from "@/lib/prayer.functions";
 import {
@@ -47,6 +48,7 @@ export function PrayersReceived({ requestId }: { requestId: string }) {
   const list = useServerFn(listReceivedForRequest);
   const decide = useServerFn(decideResponse);
   const connect = useServerFn(respondToConnect);
+  const report = useServerFn(reportContent);
 
   const key = ["prayers-received", requestId, user?.provider];
   const { data, isLoading } = useQuery<ReceivedViewData>({

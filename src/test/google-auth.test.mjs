@@ -224,37 +224,29 @@ describe("signInWithGoogle — shared account session & flows", () => {
     expect(markSignedInState).not.toHaveBeenCalled();
   });
 
-  test("falls back to direct Supabase OAuth redirect when popup is blocked on top-level mobile/PWA", async () => {
+  test("returns a clear popup-blocked error without calling unconfigured direct Supabase Google OAuth", async () => {
     lovableOAuth.mockImplementation(async () => ({ error: new Error("Popup was blocked") }));
     const result = await signInWithGoogle({ redirectPath: "/auth" });
-    expect(result.redirected).toBe(true);
-    expect(result.error).toBeNull();
-    expect(supabaseOAuth).toHaveBeenCalledWith({
-      provider: "google",
-      options: {
-        redirectTo: "https://preview.lovableproject.com/auth",
-        queryParams: { prompt: "select_account" },
-      },
-    });
+    expect(result.redirected).toBe(false);
+    expect(result.cancelled).toBe(false);
+    expect(result.error).toContain("blocked");
+    expect(supabaseOAuth).not.toHaveBeenCalled();
   });
 
-  test("uses native Supabase OAuth redirect on non-Lovable hosts (AI Studio, localhost, custom domain)", async () => {
+  test("routes Google sign-in through managed OAuth with the current origin on custom/preview hosts", async () => {
     setMockWindow({
       origin: "https://ais-dev-123.asia-northeast1.run.app",
       hostname: "ais-dev-123.asia-northeast1.run.app",
       inIframe: false,
     });
     const result = await signInWithGoogle({ redirectPath: "/auth" });
-    expect(result.redirected).toBe(true);
+    expect(result.user?.id).toBe("shared-cloud-id");
     expect(result.error).toBeNull();
-    expect(lovableOAuth).not.toHaveBeenCalled();
-    expect(supabaseOAuth).toHaveBeenCalledWith({
-      provider: "google",
-      options: {
-        redirectTo: "https://ais-dev-123.asia-northeast1.run.app/auth",
-        queryParams: { prompt: "select_account" },
-      },
+    expect(lovableOAuth).toHaveBeenCalledWith("google", {
+      redirect_uri: "https://ais-dev-123.asia-northeast1.run.app/auth",
+      extraParams: { prompt: "select_account" },
     });
+    expect(supabaseOAuth).not.toHaveBeenCalled();
   });
 
   test("deduplicates concurrent clicks while a sign-in flow is already in flight", async () => {
