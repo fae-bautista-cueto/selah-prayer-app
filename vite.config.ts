@@ -6,7 +6,18 @@
 // You can pass additional config via defineConfig({ vite: { ... } }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
-const NITRO_EXTERNAL_PACKAGES = [
+const IS_LOVABLE_SANDBOX =
+  process.env.LOVABLE_SANDBOX === "1" || Boolean(process.env.DEV_SERVER__PROJECT_PATH);
+const REQUESTED_NITRO_PRESET =
+  process.env.NITRO_PRESET || process.env.SERVER_PRESET || process.env.LOVABLE_NITRO_PRESET || "";
+const IS_NODE_SERVER_BUILD =
+  !IS_LOVABLE_SANDBOX &&
+  (!REQUESTED_NITRO_PRESET || REQUESTED_NITRO_PRESET.startsWith("node"));
+
+// Heavy packages that exist in node_modules for Node (`node-server`) deployments.
+// Never applied to Cloudflare Workers / Lovable sandbox builds (which have no node_modules),
+// and react/react-dom are intentionally omitted so SSR always bundles React cleanly.
+const NODE_NITRO_EXTERNAL_PACKAGES = [
   /^firebase(\/|$)/,
   /^@firebase\//,
   /^@google\/genai(\/|$)/,
@@ -27,15 +38,13 @@ const NITRO_EXTERNAL_PACKAGES = [
   /^sonner(\/|$)/,
   /^vaul(\/|$)/,
   /^cmdk(\/|$)/,
-  /^react(\/|$)/,
-  /^react-dom(\/|$)/,
 ];
 
-function appendNitroExternals(
+function appendNodeNitroExternals(
   existing: unknown,
 ): (id: string, importer?: string, isResolved?: boolean) => boolean {
   return (id, importer, isResolved) => {
-    if (NITRO_EXTERNAL_PACKAGES.some((re) => re.test(id))) {
+    if (NODE_NITRO_EXTERNAL_PACKAGES.some((re) => re.test(id))) {
       return true;
     }
     if (typeof existing === "function") {
@@ -57,7 +66,7 @@ function appendNitroExternals(
 }
 
 // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
-// @cloudflare/vite-plugin builds from this — wrangler.jsonc main alone is insufficient.
+// @cloudflare/vite-plugin / Nitro builds from this — wrangler.jsonc main alone is insufficient.
 export default defineConfig({
   tanstackStart: {
     server: { entry: "server" },
@@ -107,7 +116,7 @@ export default defineConfig({
   },
   plugins: [
     {
-      name: "compat-rolldown-to-rollup-options",
+      name: "selah-build-tuning",
       apply: "build",
       enforce: "post",
       configEnvironment(name, config) {
@@ -116,7 +125,6 @@ export default defineConfig({
               sourcemap?: boolean | "inline" | "hidden";
               minify?: boolean | "terser" | "esbuild";
               reportCompressedSize?: boolean;
-              rolldownOptions?: Record<string, unknown>;
               rollupOptions?: {
                 cache?: boolean;
                 external?: unknown;
@@ -133,13 +141,16 @@ export default defineConfig({
 
         build.sourcemap = false;
         build.reportCompressedSize = false;
-        if (name === "nitro") {
-          build.minify = false;
-        }
 
-        if (build.rolldownOptions) {
-          const { platform: _platform, ...compatibleRolldownOptions } = build.rolldownOptions;
-          build.rollupOptions = { ...compatibleRolldownOptions, ...build.rollupOptions };
+        const conditions =
+          (config.resolve as { conditions?: string[] } | undefined)?.conditions ?? [];
+        const isWorkerTarget =
+          !IS_NODE_SERVER_BUILD ||
+          conditions.includes("workerd") ||
+          conditions.includes("worker");
+
+        if (name === "nitro" && !isWorkerTarget) {
+          build.minify = false;
         }
 
         const existingOnWarn = build.rollupOptions?.onwarn;
@@ -148,7 +159,9 @@ export default defineConfig({
           maxParallelFileOps: 8,
           cache: false,
           ...build.rollupOptions,
-          ...(name === "nitro" ? { external: appendNitroExternals(existingExternal) } : {}),
+          ...(name === "nitro" && !isWorkerTarget
+            ? { external: appendNodeNitroExternals(existingExternal) }
+            : {}),
           onwarn(warning, defaultHandler) {
             if (
               warning.code === "MODULE_LEVEL_DIRECTIVE" &&
