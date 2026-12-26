@@ -300,10 +300,11 @@ describe("HTTP security headers, auth lifecycle & API abuse protection", () => {
     expect(onboardingSrc).toContain(".max(300)");
   });
 
-  it("allows CartoDB Positron tiles in CSP, fuzzes public prayer coordinates, and runs zero-key Leaflet map", async () => {
+  it("allows OpenStreetMap tiles in CSP, fuzzes public prayer coordinates, and runs zero-key Leaflet map", async () => {
     const { buildSecurityHeaders } = await import("../lib/security-headers.server");
     const headers = buildSecurityHeaders(new Request("https://selah.app/prayer-map"));
-    expect(headers["content-security-policy"]).toContain("https://*.basemaps.cartocdn.com");
+    expect(headers["content-security-policy"]).toContain("https://tile.openstreetmap.org");
+    expect(headers["content-security-policy"]).not.toContain("basemaps.cartocdn.com");
     expect(headers["content-security-policy"]).not.toContain("https://maps.googleapis.com");
     expect(headers["permissions-policy"]).toContain("geolocation=(self)");
 
@@ -320,7 +321,9 @@ describe("HTTP security headers, auth lifecycle & API abuse protection", () => {
       path.join(ROOT, "src/components/prayer/PrayerLeafletMap.tsx"),
       "utf8",
     );
-    expect(mapSrc).toContain("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png");
+    expect(mapSrc).toContain("https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+    expect(mapSrc).not.toContain("basemaps.cartocdn.com");
+    expect(mapSrc).not.toContain("carto.com");
     expect(mapSrc).toContain("fuzzApproximateCoords");
     expect(mapSrc).not.toContain("VITE_GOOGLE_MAPS_API_KEY");
 

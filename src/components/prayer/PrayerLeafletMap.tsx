@@ -37,7 +37,7 @@ type Props = {
   flyTo?: MapFlyTo | null;
 };
 
-const CARTO_POSITRON_TILES = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
+const OSM_STANDARD_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const DEFAULT_CENTER: [number, number] = [20, 0];
 const DEFAULT_ZOOM = 2;
 const MIN_ZOOM = 2;
@@ -311,13 +311,12 @@ export function PrayerLeafletMap({
         maxBoundsViscosity: 0.75,
       });
 
-      L.tileLayer(CARTO_POSITRON_TILES, {
-        subdomains: "abcd",
+      L.tileLayer(OSM_STANDARD_TILES, {
         minZoom: MIN_ZOOM,
         maxZoom: MAX_ZOOM,
         maxNativeZoom: MAX_ZOOM,
         attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>',
+          '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
       }).addTo(map);
 
       L.control.attribution({ position: "bottomleft", prefix: false }).addTo(map);
@@ -564,7 +563,7 @@ export function PrayerLeafletMap({
         })}
       </div>
 
-      {/* Detailed Zoomable Leaflet + CartoDB Positron Canvas (isolated stacking context) */}
+      {/* Detailed Zoomable Leaflet + OpenStreetMap Canvas (isolated stacking context) */}
       <div
         className={cn(
           "relative isolate h-[360px] sm:h-[440px] md:h-[500px] w-full overflow-hidden rounded-2xl border transition-colors bg-[#f4f1ec]",
@@ -576,7 +575,7 @@ export function PrayerLeafletMap({
         <div
           ref={containerRef}
           className={cn(
-            "h-full w-full z-0",
+            "h-full w-full z-0 [&_.leaflet-tile-pane]:saturate-[0.72] [&_.leaflet-tile-pane]:brightness-[1.03] [&_.leaflet-tile-pane]:contrast-[0.96]",
             placeMode && "[&_.leaflet-grab]:!cursor-crosshair [&_.leaflet-interactive]:!cursor-crosshair",
           )}
           aria-label="Interactive zoomable world prayer map"
