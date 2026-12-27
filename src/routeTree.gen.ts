@@ -37,6 +37,7 @@ import { Route as OnboardingReadyRouteImport } from './routes/onboarding.ready'
 import { Route as OnboardingTourRouteImport } from './routes/onboarding.tour'
 import { Route as OnboardingVerseRouteImport } from './routes/onboarding.verse'
 import { Route as OnboardingWelcomeRouteImport } from './routes/onboarding.welcome'
+import { Route as TruthContextRouteImport } from './routes/truth_.context'
 import { Route as AuthenticatedBibleIndexRouteImport } from './routes/_authenticated/bible.index'
 import { Route as AuthenticatedBibleBookRouteImport } from './routes/_authenticated/bible.$book'
 import { Route as AuthenticatedTruthSessionIdRouteImport } from './routes/_authenticated/truth.$sessionId'
@@ -183,6 +184,11 @@ const OnboardingWelcomeRoute = OnboardingWelcomeRouteImport.update({
   path: '/onboarding/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TruthContextRoute = TruthContextRouteImport.update({
+  id: '/truth_/context',
+  path: '/truth/context',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedBibleIndexRoute = AuthenticatedBibleIndexRouteImport.update({
   id: '/bible/',
   path: '/bible/',
@@ -239,6 +245,7 @@ export interface FileRoutesByFullPath {
   '/onboarding/tour': typeof OnboardingTourRoute
   '/onboarding/verse': typeof OnboardingVerseRoute
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
+  '/truth/context': typeof TruthContextRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/bible/$book': typeof AuthenticatedBibleBookRouteWithChildren
   '/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
@@ -273,6 +280,7 @@ export interface FileRoutesByTo {
   '/onboarding/tour': typeof OnboardingTourRoute
   '/onboarding/verse': typeof OnboardingVerseRoute
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
+  '/truth/context': typeof TruthContextRoute
   '/onboarding': typeof OnboardingIndexRoute
   '/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
   '/bible': typeof AuthenticatedBibleIndexRoute
@@ -308,6 +316,7 @@ export interface FileRoutesById {
   '/onboarding/tour': typeof OnboardingTourRoute
   '/onboarding/verse': typeof OnboardingVerseRoute
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
+  '/truth_/context': typeof TruthContextRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/_authenticated/bible/$book': typeof AuthenticatedBibleBookRouteWithChildren
   '/_authenticated/truth/$sessionId': typeof AuthenticatedTruthSessionIdRoute
@@ -344,6 +353,7 @@ export interface FileRouteTypes {
     | '/onboarding/tour'
     | '/onboarding/verse'
     | '/onboarding/welcome'
+    | '/truth/context'
     | '/onboarding/'
     | '/bible/$book'
     | '/truth/$sessionId'
@@ -378,6 +388,7 @@ export interface FileRouteTypes {
     | '/onboarding/tour'
     | '/onboarding/verse'
     | '/onboarding/welcome'
+    | '/truth/context'
     | '/onboarding'
     | '/truth/$sessionId'
     | '/bible'
@@ -412,6 +423,7 @@ export interface FileRouteTypes {
     | '/onboarding/tour'
     | '/onboarding/verse'
     | '/onboarding/welcome'
+    | '/truth_/context'
     | '/onboarding/'
     | '/_authenticated/bible/$book'
     | '/_authenticated/truth/$sessionId'
@@ -442,6 +454,7 @@ export interface RootRouteChildren {
   OnboardingTourRoute: typeof OnboardingTourRoute
   OnboardingVerseRoute: typeof OnboardingVerseRoute
   OnboardingWelcomeRoute: typeof OnboardingWelcomeRoute
+  TruthContextRoute: typeof TruthContextRoute
   OnboardingIndexRoute: typeof OnboardingIndexRoute
 }
 
@@ -643,6 +656,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnboardingWelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/truth_/context': {
+      id: '/truth_/context'
+      path: '/truth/context'
+      fullPath: '/truth/context'
+      preLoaderRoute: typeof TruthContextRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/bible/': {
       id: '/_authenticated/bible/'
       path: '/bible'
@@ -747,6 +767,7 @@ const rootRouteChildren: RootRouteChildren = {
   OnboardingTourRoute: OnboardingTourRoute,
   OnboardingVerseRoute: OnboardingVerseRoute,
   OnboardingWelcomeRoute: OnboardingWelcomeRoute,
+  TruthContextRoute: TruthContextRoute,
   OnboardingIndexRoute: OnboardingIndexRoute,
 }
 export const routeTree = rootRouteImport
