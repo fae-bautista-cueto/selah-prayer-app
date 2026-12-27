@@ -497,7 +497,42 @@ describe("HTTP security headers, auth lifecycle & API abuse protection", () => {
     expect(rules).toContain("existing().prayerOwnerId == request.auth.uid");
     expect(rules).toContain("existing().senderId == request.auth.uid");
   });
+
+  it("publishes robots.txt and /.well-known/security.txt and keeps Google API keys out of src/", () => {
+    const robots = fs.readFileSync(path.join(ROOT, "public/robots.txt"), "utf8");
+    expect(robots).toContain("User-agent: *");
+    expect(robots).toContain("Allow: /");
+    expect(robots).toContain("Disallow: /_server");
+    expect(robots).toContain("Disallow: /api/");
+    expect(robots).toContain("Disallow: /auth");
+    expect(robots).toContain("Disallow: /settings");
+    expect(robots).toContain("Disallow: /profile");
+    expect(robots).toContain("Sitemap: https://selah-prayer-app.lovable.app/sitemap.xml");
+
+    const securityTxt = fs.readFileSync(
+      path.join(ROOT, "public/.well-known/security.txt"),
+      "utf8",
+    );
+    expect(securityTxt).toContain("Contact: mailto:cuetofaemariam@gmail.com");
+    expect(securityTxt).toContain("Expires: 2027-12-31T23:59:59.000Z");
+    expect(securityTxt).toContain("Preferred-Languages: en");
+    expect(securityTxt).toContain(
+      "Canonical: https://selah-prayer-app.lovable.app/.well-known/security.txt",
+    );
+
+    // Confirm no hardcoded Google API keys exist anywhere in src/
+    const walk = (dir) => {
+      const files = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) files.push(...walk(full));
+        else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name)) files.push(full);
+      }
+      return files;
+    };
+    const hardcodedKeyFiles = walk(path.join(ROOT, "src")).filter((file) =>
+      /AIzaSy[0-9A-Za-z_-]{20,}/.test(fs.readFileSync(file, "utf8")),
+    );
+    expect(hardcodedKeyFiles).toEqual([]);
+  });
 });
-
-
-

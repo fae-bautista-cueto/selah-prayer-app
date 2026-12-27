@@ -1,0 +1,19 @@
+User-agent: *
+Allow: /
+
+# Disallow internal server endpoints, authentication flows, and private user routes
+Disallow: /_server
+Disallow: /api/
+Disallow: /auth
+Disallow: /reset-password
+Disallow: /onboarding
+Disallow: /home
+Disallow: /profile
+Disallow: /settings
+Disallow: /journal
+Disallow: /saved
+Disallow: /prayer-map
+Disallow: /prayer-search
+Disallow: /bible
+
+Sitemap: https://selah-prayer-app.lovable.app/sitemap.xml
