@@ -54,9 +54,17 @@ async function clearAutoReportRestriction(
   }
 }
 
-async function assertPrayerWriteAllowed(userId: string, errorMessage: string): Promise<void> {
-  const { checkPrayerWriteLimit } = await import("./rate-limit.server");
-  const gate = checkPrayerWriteLimit(userId);
+/**
+ * "message" covers anything that sends new words or a report to someone else; "action" covers
+ * one-tap updates, which have their own, much larger limit.
+ */
+async function assertPrayerWriteAllowed(
+  userId: string,
+  errorMessage: string,
+  kind: "message" | "action" = "message",
+): Promise<void> {
+  const { checkPrayerActionLimit, checkPrayerWriteLimit } = await import("./rate-limit.server");
+  const gate = kind === "action" ? checkPrayerActionLimit(userId) : checkPrayerWriteLimit(userId);
   if (!gate.allowed) {
     throw new Error(errorMessage);
   }
@@ -168,6 +176,7 @@ export const updatePrayerRequest = createServerFn({ method: "POST" })
     await assertPrayerWriteAllowed(
       context.userId,
       "Please pause for a moment before updating another prayer request.",
+      "action",
     );
     await assertOwnsRequest(data.id, context.userId, { rejectRemoved: true });
     const { sanitizeMultilineInput, sanitizeSearchInput } = await import("./rate-limit.server");
@@ -199,6 +208,7 @@ export const markPrayerAnswered = createServerFn({ method: "POST" })
     await assertPrayerWriteAllowed(
       context.userId,
       "Please pause for a moment before updating another prayer request.",
+      "action",
     );
     await assertOwnsRequest(data.id, context.userId, { rejectRemoved: true });
     const { error } = await context.supabase
@@ -220,6 +230,7 @@ export const removePrayerRequest = createServerFn({ method: "POST" })
     await assertPrayerWriteAllowed(
       context.userId,
       "Please pause for a moment before removing another prayer request.",
+      "action",
     );
     await assertOwnsRequest(data.id, context.userId);
     const { error } = await context.supabase
@@ -243,6 +254,7 @@ export const offerPrayer = createServerFn({ method: "POST" })
     await assertPrayerWriteAllowed(
       context.userId,
       "Please pause for a moment before recording another prayer.",
+      "action",
     );
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: req, error: lookupError } = await supabaseAdmin
@@ -284,6 +296,7 @@ export const removePrayerOffered = createServerFn({ method: "POST" })
     await assertPrayerWriteAllowed(
       context.userId,
       "Please pause for a moment before updating your prayer list.",
+      "action",
     );
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: existingOffer, error: lookupError } = await supabaseAdmin
@@ -606,6 +619,7 @@ export const decideResponse = createServerFn({ method: "POST" })
     await assertPrayerWriteAllowed(
       context.userId,
       "Please pause for a moment before saving another decision.",
+      "action",
     );
     const admin = await assertOwnsRequest(data.requestId, context.userId);
 
@@ -661,6 +675,7 @@ export const respondToConnect = createServerFn({ method: "POST" })
     await assertPrayerWriteAllowed(
       context.userId,
       "Please pause for a moment before responding to another request.",
+      "action",
     );
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error: fetchErr } = await supabaseAdmin
@@ -697,6 +712,7 @@ export const cancelConnectRequest = createServerFn({ method: "POST" })
     await assertPrayerWriteAllowed(
       context.userId,
       "Please pause for a moment before withdrawing another request.",
+      "action",
     );
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error: fetchErr } = await supabaseAdmin
@@ -742,6 +758,7 @@ export const removeConnection = createServerFn({ method: "POST" })
     await assertPrayerWriteAllowed(
       context.userId,
       "Please pause for a moment before removing another connection.",
+      "action",
     );
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error: fetchErr } = await supabaseAdmin

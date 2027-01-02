@@ -1,20 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { onAuthStateChanged } from "firebase/auth";
 import type { DiscoverPassageItem } from "@/lib/discover.functions";
 import { BIBLE_BOOKS } from "@/lib/bible-books";
 import {
   mirrorBookmarksToIndexedDB,
   readBookmarksFromIndexedDB,
 } from "@/lib/offline-cache";
-import {
-  deleteFirebaseBookmark,
-  getFirebaseAuth,
-  isFirebaseConfigured,
-  listFirebaseBookmarks,
-  saveFirebaseBookmark,
-  subscribeFirebaseBookmarks,
-  toFirestoreBookmarkDocId,
-} from "@/integrations/firebase/client";
+import { supabase } from "@/integrations/supabase/client";
+import { toFirestoreBookmarkDocId } from "@/integrations/firebase/client";
+import { deleteCloudBookmark, listCloudBookmarks, saveCloudBookmark } from "@/lib/bookmark-cloud";
 
 export type DiscoverBookmark = {
   id: string;
@@ -36,6 +29,9 @@ export type DiscoverBookmark = {
 
 export const BOOKMARKS_KEY = "selah:discover-bookmarks:v1";
 export const BOOKMARKS_PENDING_KEY = "selah:discover-bookmarks-pending:v1";
+/** Account whose bookmarks this device currently mirrors; absent for guest bookmarks. */
+const BOOKMARKS_OWNER_KEY = "selah:discover-bookmarks-owner:v1";
+const SIGN_OUT_BACKUP_TIMEOUT_MS = 5_000;
 const TRANSLATION_KEY = "selah:discover-translation:v1";
 
 type PendingBookmarkOps = {
@@ -45,11 +41,11 @@ type PendingBookmarkOps = {
 
 const bookmarkListeners = new Set<() => void>();
 let storageListenerBound = false;
-let firebaseSyncBound = false;
-let activeFirebaseUid: string | null = null;
-let unsubscribeRemoteBookmarks: (() => void) | null = null;
-let flushingPending = false;
-const syncedUidsThisSession = new Set<string>();
+let accountSyncBound = false;
+let activeUserId: string | null = null;
+let pendingFlush: Promise<void> | null = null;
+/** Counts edits on this device, so a sync never overwrites one made while it was loading. */
+let localEditVersion = 0;
 
 function notifyBookmarkListeners() {
   for (const fn of bookmarkListeners) fn();
@@ -72,10 +68,10 @@ function semanticVerseKey(
 }
 
 /**
- * Pure merge helper used when syncing local/guest bookmarks with Firestore cloud bookmarks.
- * - Deduplicates by both Firestore document ID and canonical verse key (translation + book + chapter + verse range).
+ * Pure merge helper used when syncing bookmarks on this device with the ones saved to the account.
+ * - Deduplicates by both bookmark ID and canonical verse key (translation + book + chapter + verse range).
  * - Respects pending offline deletes so removed bookmarks are not resurrected before deletion flushes.
- * - Returns the sorted merged list (newest first) plus any local-only bookmarks to upload to Firestore.
+ * - Returns the sorted merged list (newest first) plus any local-only bookmarks to upload.
  */
 export function mergeBookmarks(
   remote: DiscoverBookmark[],
@@ -182,173 +178,184 @@ function isBrowserOnline(): boolean {
   return navigator.onLine !== false;
 }
 
-async function flushPendingOps(uid: string): Promise<void> {
-  if (!uid || flushingPending || !isBrowserOnline()) return;
-  const current = readPendingOps();
-  const upsertEntries = Object.entries(current.upserts);
-  const deleteIds = [...current.deletes];
-  if (upsertEntries.length === 0 && deleteIds.length === 0) return;
-
-  flushingPending = true;
+function readBookmarksOwner(): string | null {
   try {
-    const completedDeletes = new Set<string>();
-    const completedUpserts = new Set<string>();
-
-    await Promise.allSettled(
-      deleteIds.map(async (docId) => {
-        try {
-          await deleteFirebaseBookmark(uid, docId);
-          completedDeletes.add(docId);
-        } catch {
-          // Keep queued for next online flush.
-        }
-      }),
-    );
-
-    await Promise.allSettled(
-      upsertEntries.map(async ([docId, bm]) => {
-        try {
-          await saveFirebaseBookmark(uid, bm);
-          completedUpserts.add(docId);
-        } catch {
-          // Keep queued for next online flush.
-        }
-      }),
-    );
-
-    // Re-read in case user queued more ops while network requests were in flight.
-    const latest = readPendingOps();
-    let changed = false;
-    for (const docId of completedDeletes) {
-      if (latest.deletes.includes(docId)) {
-        latest.deletes = latest.deletes.filter((id) => id !== docId);
-        changed = true;
-      }
-    }
-    for (const docId of completedUpserts) {
-      if (latest.upserts[docId]) {
-        delete latest.upserts[docId];
-        changed = true;
-      }
-    }
-    if (changed) writePendingOps(latest);
-  } finally {
-    flushingPending = false;
+    return window.localStorage.getItem(BOOKMARKS_OWNER_KEY);
+  } catch {
+    return null;
   }
 }
 
-async function syncAndMergeForSignedInUser(uid: string): Promise<void> {
-  if (!uid || !isBrowserOnline()) return;
-
-  // 1. Flush any pending offline edits first so Firestore reflects them before merge.
-  await flushPendingOps(uid);
-
-  // 2. Read local cache (recovering from IndexedDB if localStorage is empty) + cloud bookmarks.
-  let local = safeReadBookmarks();
-  if (local.length === 0) {
-    local = await readBookmarksFromIndexedDB().catch(() => []);
-  }
-
-  let remote: DiscoverBookmark[];
+function writeBookmarksOwner(userId: string): void {
   try {
-    remote = await listFirebaseBookmarks(uid);
+    window.localStorage.setItem(BOOKMARKS_OWNER_KEY, userId);
   } catch {
-    // Offline or Firestore temporarily unreachable — keep serving fast local cache.
-    return;
+    // Ignore restricted storage in private tabs.
+  }
+}
+
+/**
+ * Decides what this device should show after loading the account's bookmarks:
+ * - Guest bookmarks (no owner yet) are added to the account.
+ * - Bookmarks already mirrored from this account count only while still waiting to upload;
+ *   any other one missing from the account was removed on another device.
+ * - Bookmarks mirrored from a different account are never carried over.
+ */
+export function planBookmarkSync(input: {
+  userId: string;
+  owner: string | null;
+  remote: DiscoverBookmark[];
+  local: DiscoverBookmark[];
+  pendingUpserts: DiscoverBookmark[];
+  pendingDeletes: ReadonlySet<string>;
+}): { merged: DiscoverBookmark[]; toUpload: DiscoverBookmark[] } {
+  if (input.owner === null) {
+    return mergeBookmarks(input.remote, input.local, input.pendingDeletes);
+  }
+  if (input.owner === input.userId) {
+    return mergeBookmarks(input.remote, input.pendingUpserts, input.pendingDeletes);
+  }
+  return mergeBookmarks(input.remote, []);
+}
+
+async function runPendingFlush(userId: string): Promise<void> {
+  const current = readPendingOps();
+  const completedDeletes = new Set<string>();
+  const completedUpserts = new Map<string, string>();
+
+  // Anything that fails stays queued for the next attempt.
+  await Promise.allSettled([
+    ...current.deletes.map(async (docId) => {
+      await deleteCloudBookmark(userId, docId);
+      completedDeletes.add(docId);
+    }),
+    ...Object.entries(current.upserts).map(async ([docId, bookmark]) => {
+      await saveCloudBookmark(userId, docId, bookmark);
+      completedUpserts.set(docId, bookmark.savedAt);
+    }),
+  ]);
+  if (completedDeletes.size === 0 && completedUpserts.size === 0) return;
+
+  // Re-read in case more edits were queued while requests were in flight.
+  const latest = readPendingOps();
+  latest.deletes = latest.deletes.filter((id) => !completedDeletes.has(id));
+  for (const [docId, savedAt] of completedUpserts) {
+    if (latest.upserts[docId]?.savedAt === savedAt) delete latest.upserts[docId];
+  }
+  writePendingOps(latest);
+}
+
+async function flushPendingOps(userId: string): Promise<void> {
+  if (!userId || !isBrowserOnline()) return;
+  // Queue behind a running flush so edits never reach the account out of order.
+  const run = (pendingFlush ?? Promise.resolve()).then(() => runPendingFlush(userId));
+  pendingFlush = run;
+  try {
+    await run;
+  } finally {
+    if (pendingFlush === run) pendingFlush = null;
+  }
+}
+
+async function syncBookmarksWithAccount(userId: string): Promise<void> {
+  if (!isBrowserOnline()) return;
+
+  const owner = readBookmarksOwner();
+  if (owner === userId) await flushPendingOps(userId);
+
+  let remote: DiscoverBookmark[] = [];
+  for (let attempt = 0; ; attempt += 1) {
+    const version = localEditVersion;
+    try {
+      remote = (await listCloudBookmarks(userId)).filter(isDiscoverBookmark);
+    } catch {
+      return; // Keep serving this device's copy until the account is reachable.
+    }
+    if (activeUserId !== userId) return;
+    if (version === localEditVersion) break;
+    if (attempt >= 3) return;
   }
 
-  // Ensure auth did not change while awaiting Firestore.
-  if (activeFirebaseUid !== uid) return;
+  let local = safeReadBookmarks();
+  if (owner === null && local.length === 0) {
+    local = (await readBookmarksFromIndexedDB().catch(() => [])).filter(isDiscoverBookmark);
+    if (activeUserId !== userId) return;
+  }
 
+  if (owner !== null && owner !== userId) writePendingOps({ upserts: {}, deletes: [] });
   const pending = readPendingOps();
-  const pendingDeletes = new Set(pending.deletes);
-  const { merged, toUpload } = mergeBookmarks(remote, local, pendingDeletes);
+  const { merged, toUpload } = planBookmarkSync({
+    userId,
+    owner,
+    remote,
+    local,
+    pendingUpserts: Object.values(pending.upserts),
+    pendingDeletes: new Set(pending.deletes),
+  });
 
+  // Queue before claiming the cache, so a failed upload is retried instead of dropped.
+  for (const bookmark of toUpload) queuePendingUpsert(bookmark);
+  writeBookmarksOwner(userId);
   if (!areBookmarkListsEqual(safeReadBookmarks(), merged)) {
     safeWriteBookmarks(merged);
     notifyBookmarkListeners();
   }
-
-  // 3. Upload any guest/local-only bookmarks to Firestore in the background (avoiding duplicates).
-  if (toUpload.length > 0) {
-    await Promise.allSettled(
-      toUpload.map(async (bm) => {
-        try {
-          await saveFirebaseBookmark(uid, bm);
-        } catch {
-          queuePendingUpsert(bm);
-        }
-      }),
-    );
-  }
+  await flushPendingOps(userId);
 }
 
-function attachRealtimeSubscription(uid: string): void {
-  if (unsubscribeRemoteBookmarks) {
-    unsubscribeRemoteBookmarks();
-    unsubscribeRemoteBookmarks = null;
-  }
-  unsubscribeRemoteBookmarks = subscribeFirebaseBookmarks(
-    uid,
-    (remote) => {
-      if (activeFirebaseUid !== uid) return;
-      const pending = readPendingOps();
-      const pendingDeletes = new Set(pending.deletes);
-      const pendingUpsertList = Object.values(pending.upserts);
-      const { merged } = mergeBookmarks(remote, pendingUpsertList, pendingDeletes);
-      if (!areBookmarkListsEqual(safeReadBookmarks(), merged)) {
-        safeWriteBookmarks(merged);
-        notifyBookmarkListeners();
-      }
-    },
-    () => {
-      // Keep local cache intact if snapshot temporarily drops or permissions fail.
-    },
-  );
-}
+function ensureAccountBookmarkSync(): void {
+  if (accountSyncBound || typeof window === "undefined") return;
+  accountSyncBound = true;
 
-function ensureFirebaseBookmarkSync(): void {
-  if (firebaseSyncBound || typeof window === "undefined" || !isFirebaseConfigured) return;
-  const fbAuth = getFirebaseAuth();
-  if (!fbAuth) return;
-  firebaseSyncBound = true;
-
-  onAuthStateChanged(fbAuth, (fbUser) => {
-    const nextUid = fbUser?.uid ?? null;
-    if (!nextUid) {
-      const wasSignedIn = activeFirebaseUid !== null;
-      activeFirebaseUid = null;
-      if (unsubscribeRemoteBookmarks) {
-        unsubscribeRemoteBookmarks();
-        unsubscribeRemoteBookmarks = null;
-      }
-      if (wasSignedIn) {
-        writePendingOps({ upserts: {}, deletes: [] });
-        notifyBookmarkListeners();
-      }
-      return;
-    }
-
-    const switchedUser = activeFirebaseUid !== nextUid;
-    activeFirebaseUid = nextUid;
-
-    if (switchedUser || !syncedUidsThisSession.has(nextUid)) {
-      syncedUidsThisSession.add(nextUid);
-      void syncAndMergeForSignedInUser(nextUid).finally(() => {
-        if (activeFirebaseUid === nextUid) {
-          attachRealtimeSubscription(nextUid);
-        }
-      });
-    } else if (!unsubscribeRemoteBookmarks) {
-      attachRealtimeSubscription(nextUid);
-    }
+  supabase.auth.onAuthStateChange((_event, session) => {
+    const nextUserId = session?.user?.id ?? null;
+    if (nextUserId === activeUserId) return;
+    activeUserId = nextUserId;
+    // Deferred: calling the backend inside this callback can deadlock the auth client.
+    window.setTimeout(() => {
+      if (nextUserId) void syncBookmarksWithAccount(nextUserId);
+      else notifyBookmarkListeners();
+    }, 0);
   });
 
   window.addEventListener("online", () => {
-    if (activeFirebaseUid) {
-      void flushPendingOps(activeFirebaseUid);
-    }
+    if (activeUserId) void syncBookmarksWithAccount(activeUserId);
   });
+}
+
+/**
+ * Signing out clears this device's private copy, so finish saving to the account first.
+ * Bounded, so a slow connection can never trap someone in a signed-in session.
+ */
+export async function backUpBookmarksBeforeSignOut(): Promise<void> {
+  const userId = activeUserId;
+  if (!userId || typeof window === "undefined") return;
+  const backup =
+    readBookmarksOwner() === userId ? flushPendingOps(userId) : syncBookmarksWithAccount(userId);
+  await Promise.race([
+    backup.catch(() => undefined),
+    new Promise<void>((resolve) => window.setTimeout(resolve, SIGN_OUT_BACKUP_TIMEOUT_MS)),
+  ]);
+}
+
+/** Records an edit for the account when this device belongs to one, then saves it. */
+function recordAccountEdit(edit: { saved: DiscoverBookmark } | { removedId: string }): void {
+  localEditVersion += 1;
+  if (!activeUserId && !readBookmarksOwner()) return;
+  if ("saved" in edit) queuePendingUpsert(edit.saved);
+  else queuePendingDelete(edit.removedId);
+  if (activeUserId && readBookmarksOwner() === activeUserId) void flushPendingOps(activeUserId);
+}
+
+function isDiscoverBookmark(item: unknown): item is DiscoverBookmark {
+  if (!item || typeof item !== "object") return false;
+  const row = item as Record<string, unknown>;
+  return (
+    typeof row.id === "string" &&
+    typeof row.reference === "string" &&
+    typeof row.text === "string" &&
+    typeof row.translationId === "string"
+  );
 }
 
 export function safeReadBookmarks(
@@ -361,15 +368,7 @@ export function safeReadBookmarks(
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is DiscoverBookmark =>
-        Boolean(item) &&
-        typeof item === "object" &&
-        typeof item.id === "string" &&
-        typeof item.reference === "string" &&
-        typeof item.text === "string" &&
-        typeof item.translationId === "string",
-    );
+    return parsed.filter(isDiscoverBookmark);
   } catch {
     return [];
   }
@@ -431,7 +430,7 @@ export function resolveBookSlugForBookmark(book: string, bookName: string): stri
 /**
  * Synchronous, local-first toggle that returns true if the passage is now saved,
  * or false if it was removed. Immediately updates localStorage + IndexedDB + all mounted hooks,
- * and syncs to Firestore in the background when signed in with Firebase.
+ * and saves to the signed-in account in the background.
  */
 export function toggleStoredBookmark(
   item: DiscoverPassageItem,
@@ -456,17 +455,8 @@ export function toggleStoredBookmark(
   safeWriteBookmarks(next, storage);
   notifyBookmarkListeners();
 
-  // Sync in the background when running in the browser with an authenticated Firebase user.
   if (storage === undefined && typeof window !== "undefined") {
-    const uid = activeFirebaseUid ?? getFirebaseAuth()?.currentUser?.uid ?? null;
-    if (uid) {
-      if (nowSaved && addedBookmark) {
-        queuePendingUpsert(addedBookmark);
-      } else {
-        queuePendingDelete(item.id);
-      }
-      void flushPendingOps(uid);
-    }
+    recordAccountEdit(addedBookmark ? { saved: addedBookmark } : { removedId: item.id });
   }
 
   return { nowSaved, items: next };
@@ -481,11 +471,7 @@ export function removeStoredBookmark(
   notifyBookmarkListeners();
 
   if (storage === undefined && typeof window !== "undefined") {
-    const uid = activeFirebaseUid ?? getFirebaseAuth()?.currentUser?.uid ?? null;
-    if (uid) {
-      queuePendingDelete(id);
-      void flushPendingOps(uid);
-    }
+    recordAccountEdit({ removedId: id });
   }
 
   return next;
@@ -494,7 +480,7 @@ export function removeStoredBookmark(
 /**
  * Hydration-safe hook for saved Scripture bookmarks across Truth Search, Bible, Saved, and Home.
  * Loads immediately from localStorage/IndexedDB cache, stays live-synced across browser tabs
- * and across devices via Firestore (`users/{uid}/bookmarks`) when signed in.
+ * and is saved to the account when signed in.
  */
 export function useDiscoverBookmarks() {
   const [bookmarks, setBookmarks] = useState<DiscoverBookmark[]>([]);
@@ -503,7 +489,7 @@ export function useDiscoverBookmarks() {
   useEffect(() => {
     let cancelled = false;
     ensureStorageListener();
-    ensureFirebaseBookmarkSync();
+    ensureAccountBookmarkSync();
 
     const sync = () => {
       setBookmarks(safeReadBookmarks());

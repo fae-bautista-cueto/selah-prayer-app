@@ -2,15 +2,12 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Info } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { getFirebaseAuth } from "@/integrations/firebase/client";
 import {
   cleanOAuthUrlParams,
   completeOAuthPopupIfNeeded,
-  isNewFirebaseUserSync,
   isNewSupabaseUserSync,
   parseOAuthCallbackFromUrl,
   signInWithGoogle,
-  syncFirebaseGoogleUserProfile,
   syncGoogleUserProfile,
 } from "@/lib/google-auth";
 import { useAuth } from "@/hooks/use-auth";
@@ -46,7 +43,7 @@ type AuthNotice = { tone: "error" | "info"; text: string } | null;
 
 function AuthPage() {
   const navigate = useNavigate();
-  const { user, session, loading, authError } = useAuth();
+  const { user, session, loading } = useAuth();
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -56,7 +53,6 @@ function AuthPage() {
   const [authNotice, setAuthNotice] = useState<AuthNotice>(null);
   const googleInFlightRef = useRef(false);
   const handledSignedInUserRef = useRef<string | null>(null);
-  const shownAuthErrorRef = useRef<string | null>(null);
 
   // Inspect OAuth popup completion or callback errors returned in URL query/hash.
   useEffect(() => {
@@ -87,38 +83,17 @@ function AuthPage() {
     return () => window.removeEventListener("pageshow", onPageShow);
   }, []);
 
-  // Surface Firebase redirect sign-in errors in both banner and toast so nothing fails silently.
-  useEffect(() => {
-    if (!authError || shownAuthErrorRef.current === authError) return;
-    shownAuthErrorRef.current = authError;
-    setAuthNotice({ tone: "error", text: authError });
-    toast.error(authError);
-  }, [authError]);
-
   // Route cleanly the moment a verified user is resolved — sync profile in the background.
   useEffect(() => {
     if (loading || !user || googleInFlightRef.current) return;
     if (handledSignedInUserRef.current === user.id) return;
     handledSignedInUserRef.current = user.id;
 
-    let isNewUser = false;
-    if (user.provider === "firebase") {
-      const fbUser = getFirebaseAuth()?.currentUser;
-      isNewUser = hasCompletedLocalOnboarding(user.id)
-        ? false
-        : fbUser
-          ? isNewFirebaseUserSync(fbUser)
-          : false;
-      if (fbUser) {
-        void syncFirebaseGoogleUserProfile(fbUser);
-      }
-    } else {
-      const targetUser = session?.user ?? { id: user.id, user_metadata: user.user_metadata };
-      isNewUser = hasCompletedLocalOnboarding(user.id)
-        ? false
-        : isNewSupabaseUserSync(targetUser);
-      void syncGoogleUserProfile(targetUser);
-    }
+    const targetUser = session?.user ?? { id: user.id, user_metadata: user.user_metadata };
+    const isNewUser = hasCompletedLocalOnboarding(user.id)
+      ? false
+      : isNewSupabaseUserSync(targetUser);
+    void syncGoogleUserProfile(targetUser);
 
     markSignedInState(user.id);
     navigate({

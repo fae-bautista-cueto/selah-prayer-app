@@ -1,21 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session, User as SupabaseUser } from "@supabase/supabase-js";
-import {
-  onAuthStateChanged,
-  signOut as firebaseSignOut,
-  type User as FirebaseUser,
-} from "firebase/auth";
 import { supabase } from "@/integrations/supabase/client";
-import { getFirebaseAuth, isFirebaseConfigured } from "@/integrations/firebase/client";
 import {
   cleanOAuthUrlParams,
   completeOAuthPopupIfNeeded,
-  consumeFirebaseRedirectResult,
-  hasPendingFirebaseRedirect,
   parseOAuthCallbackFromUrl,
 } from "@/lib/google-auth";
 import { sanitizeSafeImageUrl } from "@/lib/safe-url";
 import { clearPrivateLocalUserState, writeCachedSessionHint } from "@/lib/auth-flow";
+import { backUpBookmarksBeforeSignOut } from "@/lib/discover-bookmarks";
 
 export type AuthProviderKind = "supabase" | "firebase" | null;
 
@@ -47,21 +40,6 @@ function mapSupabaseUser(u: SupabaseUser): AppUser {
     avatarUrl,
     provider: "supabase",
     user_metadata: meta,
-  };
-}
-
-function mapFirebaseUser(u: FirebaseUser): AppUser {
-  const avatarUrl = sanitizeSafeImageUrl(u.photoURL);
-  return {
-    id: u.uid,
-    email: u.email,
-    displayName: u.displayName ?? null,
-    avatarUrl,
-    provider: "firebase",
-    user_metadata: {
-      display_name: u.displayName ?? undefined,
-      avatar_url: avatarUrl ?? undefined,
-    },
   };
 }
 
@@ -116,87 +94,7 @@ export function useAuth() {
   const [supabaseUser, setSupabaseUser] = useState<SupabaseUser | null>(null);
   const [supabaseReady, setSupabaseReady] = useState(false);
 
-  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(() => {
-    if (typeof window === "undefined" || !isFirebaseConfigured) return null;
-    return getFirebaseAuth()?.currentUser ?? null;
-  });
-  const [firebaseReady, setFirebaseReady] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    if (!isFirebaseConfigured) return true;
-    return Boolean(getFirebaseAuth()?.currentUser);
-  });
-  const [authError, setAuthError] = useState<string | null>(null);
-
-  // 1. Firebase Auth subscription + redirect result settlement.
-  // Only block firebaseReady on getRedirectResult() when a redirect was actually initiated;
-  // on normal visits, settle immediately on the local onAuthStateChanged callback while still
-  // checking getRedirectResult() in the background so redirect returns never fail silently.
-  useEffect(() => {
-    if (typeof window === "undefined" || !isFirebaseConfigured) {
-      setFirebaseReady(true);
-      return;
-    }
-
-    const fbAuth = getFirebaseAuth();
-    if (!fbAuth) {
-      setFirebaseReady(true);
-      return;
-    }
-
-    let active = true;
-    const waitingForRedirect = hasPendingFirebaseRedirect();
-    let initialAuthFired = Boolean(fbAuth.currentUser);
-    let redirectSettled = !waitingForRedirect;
-
-    const maybeMarkReady = () => {
-      if (active && initialAuthFired && redirectSettled) {
-        setFirebaseReady(true);
-      }
-    };
-
-    if (initialAuthFired && redirectSettled) {
-      setFirebaseReady(true);
-    }
-
-    const unsubscribe = onAuthStateChanged(fbAuth, (nextUser) => {
-      if (!active) return;
-      initialAuthFired = true;
-      setFirebaseUser(nextUser);
-      if (nextUser) {
-        setAuthError(null);
-      }
-      maybeMarkReady();
-    });
-
-    void consumeFirebaseRedirectResult()
-      .then((res) => {
-        if (!active) return;
-        if (res.user) {
-          setFirebaseUser(res.user);
-          setAuthError(null);
-        } else if (res.error) {
-          setAuthError(res.error);
-        }
-      })
-      .catch(() => {
-        // Non-fatal: onAuthStateChanged still reflects current auth state
-      })
-      .finally(() => {
-        redirectSettled = true;
-        if (active && fbAuth.currentUser) {
-          initialAuthFired = true;
-          setFirebaseUser(fbAuth.currentUser);
-        }
-        maybeMarkReady();
-      });
-
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, []);
-
-  // 2. Supabase Auth subscription + OAuth callback handling.
+  // Auth subscription + OAuth callback handling.
   useEffect(() => {
     let active = true;
 
@@ -267,16 +165,13 @@ export function useAuth() {
     };
   }, []);
 
-  const user = useMemo<AppUser | null>(() => {
-    if (firebaseUser) return mapFirebaseUser(firebaseUser);
-    if (supabaseUser) return mapSupabaseUser(supabaseUser);
-    return null;
-  }, [firebaseUser, supabaseUser]);
+  const user = useMemo<AppUser | null>(
+    () => (supabaseUser ? mapSupabaseUser(supabaseUser) : null),
+    [supabaseUser],
+  );
 
   const authProvider: AuthProviderKind = user?.provider ?? null;
-  // Once either provider has a verified user, unblock immediately; while signed out,
-  // wait for Firebase and Supabase initial auth checks to settle.
-  const loading = !user && (!firebaseReady || !supabaseReady);
+  const loading = !user && !supabaseReady;
 
   useEffect(() => {
     if (user) {
@@ -286,14 +181,12 @@ export function useAuth() {
     }
   }, [user, loading]);
 
-  const signOut = useCallback(async () => {
+  /** Pass `backUp: false` after deleting account data, so nothing is saved back to it. */
+  const signOut = useCallback(async (options?: { backUp?: boolean }) => {
+    if (options?.backUp !== false) await backUpBookmarksBeforeSignOut();
     clearPrivateLocalUserState();
-    const fbAuth = getFirebaseAuth();
-    await Promise.allSettled([
-      supabase.auth.signOut(),
-      fbAuth ? firebaseSignOut(fbAuth) : Promise.resolve(),
-    ]);
+    await supabase.auth.signOut().catch(() => undefined);
   }, []);
 
-  return { session, user, authProvider, loading, authError, signOut };
+  return { session, user, authProvider, loading, signOut };
 }

@@ -101,6 +101,7 @@ export function markSignedInState(uid?: string | null) {
 const PRIVATE_LOCAL_KEYS = [
   "selah:discover-bookmarks:v1",
   "selah:discover-bookmarks-pending:v1",
+  "selah:discover-bookmarks-owner:v1",
   "selah:praying-ids:v1",
   "selah:prayer-commitments:v1",
   "selah:connect-sent:v1",

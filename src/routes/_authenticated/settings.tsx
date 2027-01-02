@@ -185,7 +185,7 @@ function SettingsPage() {
         localStorage.removeItem(GUEST_KEY);
         resetTrial();
       }
-      await signOut();
+      await signOut({ backUp: false });
       toast.success("Your data has been removed.");
       navigate({ to: "/", replace: true });
     } catch (err) {

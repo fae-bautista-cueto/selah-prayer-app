@@ -3,14 +3,10 @@ import { useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { GUEST_KEY } from "@/components/onboarding/OnboardingLayout";
 import { LoadingScreen } from "@/components/LoadingScreen";
-import { getFirebaseAuth } from "@/integrations/firebase/client";
 import {
   cleanOAuthUrlParams,
-  hasPendingFirebaseRedirect,
-  isNewFirebaseUserSync,
   isNewSupabaseUserSync,
   parseOAuthCallbackFromUrl,
-  syncFirebaseGoogleUserProfile,
   syncGoogleUserProfile,
 } from "@/lib/google-auth";
 import {
@@ -43,7 +39,6 @@ function BootstrapPage() {
 
   useEffect(() => {
     const oauthCallback = parseOAuthCallbackFromUrl();
-    const pendingRedirect = hasPendingFirebaseRedirect();
 
     if (!user && oauthCallback.errorCode) {
       // Forward OAuth errors returned to `/` directly to `/auth` preserving query/hash
@@ -62,7 +57,7 @@ function BootstrapPage() {
 
     // Returning users and guests with a local cache skip the full-screen loading wait
     // and open /truth immediately while auth, profile, and bookmarks hydrate in the background.
-    if (!oauthCallback.hasAuthPayload && !pendingRedirect) {
+    if (!oauthCallback.hasAuthPayload) {
       const cachedHint = readCachedSessionHint();
       const guest = typeof window !== "undefined" && localStorage.getItem(GUEST_KEY) === "true";
       if (
@@ -79,24 +74,12 @@ function BootstrapPage() {
     }
 
     if (user) {
-      let isNewUser = false;
-      if (user.provider === "firebase") {
-        const fbUser = getFirebaseAuth()?.currentUser;
-        isNewUser = hasCompletedLocalOnboarding(user.id)
-          ? false
-          : fbUser
-            ? isNewFirebaseUserSync(fbUser)
-            : false;
-        if (fbUser) {
-          void syncFirebaseGoogleUserProfile(fbUser);
-        }
-      } else {
-        const targetUser = session?.user ?? { id: user.id, user_metadata: user.user_metadata };
-        isNewUser = hasCompletedLocalOnboarding(user.id)
-          ? false
-          : isNewSupabaseUserSync(targetUser);
-        void syncGoogleUserProfile(targetUser);
-      }
+      const targetUser = session?.user ?? { id: user.id, user_metadata: user.user_metadata };
+      const isNewUser = hasCompletedLocalOnboarding(user.id)
+        ? false
+        : isNewSupabaseUserSync(targetUser);
+      void syncGoogleUserProfile(targetUser);
+
       markSignedInState(user.id);
       navigate({
         to: isNewUser ? NEW_USER_ONBOARDING_ROUTE : HOME_ROUTE,

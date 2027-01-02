@@ -1,37 +1,11 @@
 import type { User } from "@supabase/supabase-js";
-import {
-  GoogleAuthProvider,
-  getAdditionalUserInfo,
-  getRedirectResult,
-  signInWithPopup,
-  signInWithRedirect,
-  type User as FirebaseUser,
-  type UserCredential,
-} from "firebase/auth";
 import { lovable } from "@/integrations/lovable";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  ensureFirebaseUserProfile,
-  getFirebaseAuth,
-  isFirebaseConfigured,
-} from "@/integrations/firebase/client";
 import { sanitizeSafeImageUrl } from "@/lib/safe-url";
 import { hasCompletedLocalOnboarding, markSignedInState } from "@/lib/auth-flow";
 
-export type GoogleSignedInIdentity = {
-  id: string;
-  email?: string | null;
-  displayName?: string | null;
-  avatarUrl?: string | null;
-  provider: "firebase" | "supabase";
-  created_at?: string;
-  user_metadata?: Record<string, unknown>;
-};
-
 export type GoogleSignInResult = {
-  user: (User | GoogleSignedInIdentity) | null;
-  firebaseUser?: FirebaseUser | null;
-  provider?: "firebase" | "supabase" | null;
+  user: User | null;
   cancelled: boolean;
   redirected: boolean;
   isNewUser: boolean;
@@ -52,13 +26,6 @@ export type ParsedOAuthCallback = {
   isPopupCallback: boolean;
 };
 
-export type FirebaseRedirectSettlement = {
-  user: FirebaseUser | null;
-  isNewUser: boolean;
-  error: string | null;
-  code: string | null;
-};
-
 const LOVABLE_BROKER_ZONES = [
   "lovableproject.com",
   "lovableproject-dev.com",
@@ -70,19 +37,12 @@ const LOVABLE_BROKER_ZONES = [
 const POPUP_COMPLETE_MESSAGE = "selah:oauth-complete";
 const POPUP_PING_STORAGE_KEY = "selah:oauth-popup-done";
 const PENDING_DISPLAY_NAME_KEY = "selah:oauth-pending-name";
-const FIREBASE_REDIRECT_PENDING_KEY = "selah:firebase-redirect-pending";
 
 let activeSignInPromise: Promise<GoogleSignInResult> | null = null;
-let redirectSettlementPromise: Promise<FirebaseRedirectSettlement> | null = null;
 
 /** Returns true while a Google Sign-In attempt is actively in flight. */
 export function isGoogleSignInInFlight(): boolean {
   return activeSignInPromise !== null;
-}
-
-/** Reset coalesced redirect promise (used by tests). */
-export function resetFirebaseRedirectSettlementForTests(): void {
-  redirectSettlementPromise = null;
 }
 
 /**
@@ -245,12 +205,11 @@ function extractErrorCodeAndMessage(raw: unknown): { code: string; message: stri
 }
 
 /**
- * Translates raw Firebase Auth, OAuth, popup, and provider errors into clear, human-readable guidance.
+ * Translates raw OAuth, popup, and provider errors into clear, human-readable guidance.
  */
 export function mapGoogleAuthError(raw: unknown): {
   cancelled: boolean;
   popupBlocked: boolean;
-  shouldFallbackToRedirect: boolean;
   code: string | null;
   message: string | null;
 } {
@@ -268,7 +227,6 @@ export function mapGoogleAuthError(raw: unknown): {
     return {
       cancelled: true,
       popupBlocked: false,
-      shouldFallbackToRedirect: false,
       code: code || null,
       message: null,
     };
@@ -282,7 +240,6 @@ export function mapGoogleAuthError(raw: unknown): {
     return {
       cancelled: false,
       popupBlocked: true,
-      shouldFallbackToRedirect: true,
       code: code || "auth/popup-blocked",
       message:
         "Your browser blocked the Google sign-in window. Allow pop-ups for Selah Guided Way or open the app in a full browser tab to sign in.",
@@ -296,7 +253,6 @@ export function mapGoogleAuthError(raw: unknown): {
     return {
       cancelled: false,
       popupBlocked: false,
-      shouldFallbackToRedirect: true,
       code: code || null,
       message:
         "Google sign-in pop-ups aren't supported in this browser mode. Please open Selah Guided Way in a regular browser tab or try email sign-in.",
@@ -307,7 +263,6 @@ export function mapGoogleAuthError(raw: unknown): {
     return {
       cancelled: false,
       popupBlocked: false,
-      shouldFallbackToRedirect: false,
       code: code || null,
       message:
         "Google sign-in timed out before completing. Please try again, or open Selah Guided Way in a new browser tab.",
@@ -325,7 +280,6 @@ export function mapGoogleAuthError(raw: unknown): {
     return {
       cancelled: false,
       popupBlocked: false,
-      shouldFallbackToRedirect: false,
       code: code || null,
       message:
         "An account with this email already exists using email & password. Sign in with your password instead, or reset it below.",
@@ -345,9 +299,8 @@ export function mapGoogleAuthError(raw: unknown): {
     return {
       cancelled: false,
       popupBlocked: false,
-      shouldFallbackToRedirect: false,
       code: code || "auth/unauthorized-domain",
-      message: `Google sign-in is blocked because "${host}" is not listed under Firebase Auth Authorized Domains yet. Add it in Firebase Console → Authentication → Settings → Authorized domains, or sign in with email.`,
+      message: `Google sign-in isn't available on "${host}". Open the published Selah Guided Way site to use Google, or sign in with email here.`,
     };
   }
 
@@ -355,7 +308,6 @@ export function mapGoogleAuthError(raw: unknown): {
     return {
       cancelled: false,
       popupBlocked: false,
-      shouldFallbackToRedirect: false,
       code: code || "auth/network-request-failed",
       message: "Network error while contacting Google sign-in. Check your connection and try again.",
     };
@@ -365,7 +317,6 @@ export function mapGoogleAuthError(raw: unknown): {
     return {
       cancelled: false,
       popupBlocked: false,
-      shouldFallbackToRedirect: false,
       code: code || null,
       message:
         "Google sign-in couldn't complete inside this embedded preview. Open Selah Guided Way in a new browser tab to sign in.",
@@ -376,7 +327,6 @@ export function mapGoogleAuthError(raw: unknown): {
   return {
     cancelled: false,
     popupBlocked: false,
-    shouldFallbackToRedirect: false,
     code: code || null,
     message: detail
       ? `Couldn't complete Google sign-in (${detail}). Please try again.`
@@ -406,57 +356,6 @@ function consumePendingDisplayName(): string | undefined {
   }
 }
 
-function markFirebaseRedirectPending(pending: boolean) {
-  if (typeof window === "undefined") return;
-  try {
-    if (pending) sessionStorage.setItem(FIREBASE_REDIRECT_PENDING_KEY, String(Date.now()));
-    else sessionStorage.removeItem(FIREBASE_REDIRECT_PENDING_KEY);
-  } catch {
-    // Ignore storage errors in restricted contexts
-  }
-}
-
-export function hasPendingFirebaseRedirect(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    const raw = sessionStorage.getItem(FIREBASE_REDIRECT_PENDING_KEY);
-    if (!raw) return false;
-    const ts = Number(raw);
-    if (!Number.isFinite(ts) || Date.now() - ts > 10 * 60_000) {
-      sessionStorage.removeItem(FIREBASE_REDIRECT_PENDING_KEY);
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function isNewFirebaseUserSync(
-  fbUser: Pick<FirebaseUser, "uid" | "metadata">,
-  cred?: UserCredential | null,
-): boolean {
-  if (hasCompletedLocalOnboarding(fbUser.uid)) return false;
-  if (cred) {
-    try {
-      const info = getAdditionalUserInfo(cred);
-      if (info && typeof info.isNewUser === "boolean") {
-        return info.isNewUser;
-      }
-    } catch {
-      // Fall through to metadata timestamp check
-    }
-  }
-  const creationTime = fbUser.metadata?.creationTime;
-  if (creationTime) {
-    const createdMs = Date.parse(creationTime);
-    if (!Number.isNaN(createdMs) && Date.now() - createdMs > 5 * 60_000) {
-      return false;
-    }
-  }
-  return !hasCompletedLocalOnboarding(fbUser.uid);
-}
-
 export function isNewSupabaseUserSync(
   user: Pick<User, "id"> & { created_at?: string },
 ): boolean {
@@ -468,90 +367,6 @@ export function isNewSupabaseUserSync(
     }
   }
   return true;
-}
-
-export function mapFirebaseUserToIdentity(fbUser: FirebaseUser): GoogleSignedInIdentity {
-  return {
-    id: fbUser.uid,
-    email: fbUser.email,
-    displayName: fbUser.displayName ?? null,
-    avatarUrl: sanitizeSafeImageUrl(fbUser.photoURL),
-    provider: "firebase",
-    created_at: fbUser.metadata?.creationTime,
-    user_metadata: {
-      display_name: fbUser.displayName ?? undefined,
-      avatar_url: sanitizeSafeImageUrl(fbUser.photoURL) ?? undefined,
-    },
-  };
-}
-
-/**
- * Ensures the signed-in Firebase Google user's Firestore `users/{uid}` profile exists
- * and computes whether they are a brand-new user needing onboarding.
- * Failures to sync profile metadata never undo a verified sign-in.
- */
-export async function syncFirebaseGoogleUserProfile(
-  fbUser: FirebaseUser,
-  preferredDisplayName?: string,
-  cred?: UserCredential | null,
-): Promise<{ isNewUser: boolean }> {
-  const pendingName = consumePendingDisplayName();
-  const explicitName = preferredDisplayName?.trim() || pendingName || undefined;
-  const isNewUser = isNewFirebaseUserSync(fbUser, cred);
-
-  try {
-    await ensureFirebaseUserProfile(fbUser, explicitName);
-  } catch {
-    // Non-fatal: Firestore profile sync must never block a verified login.
-  }
-
-  return { isNewUser };
-}
-
-/**
- * Coalesced one-shot settlement of `getRedirectResult(fbAuth)` after a mobile or
- * popup-blocked fallback to `signInWithRedirect`.
- * Safe to invoke from both `useAuth()` and `/auth` — executes once per page load.
- */
-export function consumeFirebaseRedirectResult(): Promise<FirebaseRedirectSettlement> {
-  if (redirectSettlementPromise) {
-    return redirectSettlementPromise;
-  }
-
-  if (typeof window === "undefined" || !isFirebaseConfigured) {
-    return Promise.resolve({ user: null, isNewUser: false, error: null, code: null });
-  }
-
-  const fbAuth = getFirebaseAuth();
-  if (!fbAuth) {
-    return Promise.resolve({ user: null, isNewUser: false, error: null, code: null });
-  }
-
-  redirectSettlementPromise = (async (): Promise<FirebaseRedirectSettlement> => {
-    try {
-      const cred = await getRedirectResult(fbAuth);
-      markFirebaseRedirectPending(false);
-      if (cred?.user) {
-        const isNewUser = isNewFirebaseUserSync(cred.user, cred);
-        markSignedInState(cred.user.uid);
-        // Sync Firestore profile asynchronously so post-redirect navigation isn't delayed.
-        void syncFirebaseGoogleUserProfile(cred.user, undefined, cred);
-        return { user: cred.user, isNewUser, error: null, code: null };
-      }
-      return { user: null, isNewUser: false, error: null, code: null };
-    } catch (err) {
-      markFirebaseRedirectPending(false);
-      const mapped = mapGoogleAuthError(err);
-      return {
-        user: null,
-        isNewUser: false,
-        error: mapped.cancelled ? null : mapped.message,
-        code: mapped.code,
-      };
-    }
-  })();
-
-  return redirectSettlementPromise;
 }
 
 /**
@@ -699,99 +514,12 @@ export async function completeOAuthPopupIfNeeded(): Promise<boolean> {
   return false;
 }
 
-async function runFirebaseGoogleSignIn(options?: GoogleSignInOptions): Promise<GoogleSignInResult> {
-  const fbAuth = getFirebaseAuth();
-  if (!fbAuth) {
-    return {
-      user: null,
-      firebaseUser: null,
-      provider: null,
-      cancelled: false,
-      redirected: false,
-      isNewUser: false,
-      error: "Firebase sign-in is not available in this browser.",
-    };
-  }
-
-  savePendingDisplayName(options?.preferredDisplayName);
-
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
-
-  try {
-    const cred = await signInWithPopup(fbAuth, provider);
-    markFirebaseRedirectPending(false);
-    const isNewUser = isNewFirebaseUserSync(cred.user, cred);
-    markSignedInState(cred.user.uid);
-    // Sync Firestore profile in the background so navigation happens immediately after popup resolves.
-    void syncFirebaseGoogleUserProfile(cred.user, options?.preferredDisplayName, cred);
-    return {
-      user: mapFirebaseUserToIdentity(cred.user),
-      firebaseUser: cred.user,
-      provider: "firebase",
-      cancelled: false,
-      redirected: false,
-      isNewUser,
-      error: null,
-    };
-  } catch (err) {
-    const mapped = mapGoogleAuthError(err);
-
-    if (mapped.cancelled) {
-      return {
-        user: null,
-        firebaseUser: null,
-        provider: null,
-        cancelled: true,
-        redirected: false,
-        isNewUser: false,
-        error: null,
-      };
-    }
-
-    // If the browser blocked or doesn't support pop-ups and we are in a top-level tab
-    // (not trapped in an embedded iframe), gracefully fall back to signInWithRedirect.
-    if (mapped.shouldFallbackToRedirect && !isRunningInIframe()) {
-      try {
-        markFirebaseRedirectPending(true);
-        await signInWithRedirect(fbAuth, provider);
-        return {
-          user: null,
-          firebaseUser: null,
-          provider: "firebase",
-          cancelled: false,
-          redirected: true,
-          isNewUser: false,
-          error: null,
-        };
-      } catch (redirectErr) {
-        markFirebaseRedirectPending(false);
-        const redirectMapped = mapGoogleAuthError(redirectErr);
-        return {
-          user: null,
-          firebaseUser: null,
-          provider: null,
-          cancelled: redirectMapped.cancelled,
-          redirected: false,
-          isNewUser: false,
-          error: redirectMapped.message,
-        };
-      }
-    }
-
-    return {
-      user: null,
-      firebaseUser: null,
-      provider: null,
-      cancelled: false,
-      redirected: false,
-      isNewUser: false,
-      error: mapped.message,
-    };
-  }
-}
-
-async function runManagedSupabaseGoogleSignIn(
+/**
+ * Google sign-in must open the same account as email sign-in, because saved prayers and
+ * verses belong to that account id. Do not add a second identity provider here (such as
+ * Firebase Auth): it gives a returning person a different id and an empty history.
+ */
+async function runGoogleSignIn(
   options?: GoogleSignInOptions,
 ): Promise<GoogleSignInResult> {
   const redirectUrl = buildOAuthRedirectUrl(options?.redirectPath ?? "/auth");
@@ -807,7 +535,6 @@ async function runManagedSupabaseGoogleSignIn(
       const mapped = mapGoogleAuthError(result.error);
       return {
         user: null,
-        provider: null,
         cancelled: mapped.cancelled,
         redirected: false,
         isNewUser: false,
@@ -818,7 +545,6 @@ async function runManagedSupabaseGoogleSignIn(
     if (result.redirected) {
       return {
         user: null,
-        provider: "supabase",
         cancelled: false,
         redirected: true,
         isNewUser: false,
@@ -830,7 +556,6 @@ async function runManagedSupabaseGoogleSignIn(
     if (error || !data.user) {
       return {
         user: null,
-        provider: null,
         cancelled: false,
         redirected: false,
         isNewUser: false,
@@ -844,7 +569,6 @@ async function runManagedSupabaseGoogleSignIn(
     void syncGoogleUserProfile(data.user, options?.preferredDisplayName);
     return {
       user: data.user,
-      provider: "supabase",
       cancelled: false,
       redirected: false,
       isNewUser,
@@ -854,26 +578,12 @@ async function runManagedSupabaseGoogleSignIn(
     const mapped = mapGoogleAuthError(err);
     return {
       user: null,
-      provider: null,
       cancelled: mapped.cancelled,
       redirected: false,
       isNewUser: false,
       error: mapped.message,
     };
   }
-}
-
-/**
- * Primary Google Sign-In flow:
- * - Uses Firebase Auth (`signInWithPopup`, falling back to `signInWithRedirect` on
- *   blocked/unsupported pop-ups in top-level browsers) whenever Firebase is configured.
- * - Falls back to managed Lovable OAuth only when Firebase is not configured.
- */
-async function runGoogleSignIn(options?: GoogleSignInOptions): Promise<GoogleSignInResult> {
-  if (isFirebaseConfigured && getFirebaseAuth()) {
-    return runFirebaseGoogleSignIn(options);
-  }
-  return runManagedSupabaseGoogleSignIn(options);
 }
 
 /**

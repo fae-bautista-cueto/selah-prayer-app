@@ -282,7 +282,14 @@ const feedbackLimiter = createRateLimiter({
 
 const prayerWriteLimiter = createRateLimiter({
   maxRequests: 20,
-  windowMs: 10 * 60 * 1_000, // 20 prayer/encouragement/connect/report writes per 10 minutes per user
+  windowMs: 10 * 60 * 1_000, // 20 new requests/encouragements/connects/notes/reports per 10 minutes per user
+});
+
+// One-tap actions ("I prayed", undo, approve, accept). The board shows up to 200 requests, so
+// praying through all of it must fit, and it must never use up the limit for messages and reports.
+const prayerActionLimiter = createRateLimiter({
+  maxRequests: 300,
+  windowMs: 10 * 60 * 1_000, // 300 one-tap actions per 10 minutes per user
 });
 
 export function checkDiscoverAiBurstLimit(key: string): RateLimitDecision {
@@ -331,4 +338,8 @@ export function checkFeedbackLimit(userId: string): RateLimitDecision {
 
 export function checkPrayerWriteLimit(userId: string): RateLimitDecision {
   return prayerWriteLimiter.check(`user:${userId}`);
+}
+
+export function checkPrayerActionLimit(userId: string): RateLimitDecision {
+  return prayerActionLimiter.check(`user:${userId}`);
 }
